@@ -7,18 +7,29 @@
 - **Tasarım Dili:** Koyu tema, sade Türkçe arayüz, özel ince üst başlık çubuğu (`frame: false`).
 
 ## Dosya Yapısı
-- `src/main.js` — Electron ana süreci, pencere/tray, IPC köprüsü.
+- `AGENTS.md` — Proje haritası ve ajan çalışma kuralları.
+- `ROADMAP.md` — Faz bazlı proje yol haritası ve ilerleme takibi.
+- `package.json` — Bağımlılıklar (`@huggingface/transformers`), `electron-builder` ayarları (`asarUnpack`, `extraResources`) ve derleme komutları.
+- `.github/workflows/build.yml` — Windows derleme iş akışı (`actions/checkout@v6`, `actions/setup-node@v6`, `actions/upload-artifact@v7`, Win32 Job Guard derlemesi ve RTX CUDA `llama-server` paketleme).
+- `src/main.js` — Electron ana süreci, pencere/tray yönetimi, IPC köprüsü.
 - `src/preload.js` — Güvenli `window.heyst` köprüsü (`contextIsolation: true`).
-- `src/paths.js` — Taşınabilir klasör yolları ve NTFS `NOT_CONTENT_INDEXED`.
+- `src/paths.js` — Taşınabilir klasör yolları (`data/`, `models/`, `backups/`) ve NTFS `NOT_CONTENT_INDEXED`.
 - `src/config.js` — Atomik `data/config.json` okuma/yazma.
-- `src/store.js` — Karakterler, sohbetler, personalar, Lorebook ve dallandırma deposu.
+- `src/store.js` — Karakterler, sohbetler, personalar, Lorebook, Author's Note ve sohbet dallandırma deposu.
+- `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
+- `src/translator.js` — Online çeviri ve yerel 0 VRAM CPU çeviri (`@huggingface/transformers` / `opus-mt-tc-big`).
 - `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, Gemma/Mistral/Qwen uyumlu SSE streaming.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, RTX VRAM ölçümü).
+- `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
+- `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
 - `src/ui/` — `index.html`, `styles.css`, `app.js`, `logs.html` (harici framework yok, saf modern JS/CSS).
 
-## Geliştirme ve Doğrulama Kuralları
-1. Değiştirdiğin her `.js` dosyasında `node --check <dosya>` çalıştırarak sözdizimi hatası olmadığını doğrula.
-2. Mevcut çalışan özellikleri (kuyruklu indirme, Job Guard, `build.yml` Node 24 action sürümleri) bozma.
-3. Yeni npm paketi eklersen `package.json` içinde `dependencies` altına ekle ve `electron-builder` paketlemesiyle (Windows `asar` uyumu) sorun çıkarmadığını kontrol et.
-4. Aynı hatada en fazla 2 kez deneme yap; çözülmüyorsa durup kök nedeni kullanıcıya raporla.
-5. Kullanıcı yerel testten sonra açıkça onay vermeden ASLA `git commit` veya `git push` çalıştırma.
+## Çalışma ve Doğrulama Kuralları
+1. **Sohbet Başlangıcı:** Her yeni sohbet başında `AGENTS.md` ve `ROADMAP.md` dosyalarını oku.
+2. **Önce Plan, Sonra Onay:** Her yeni özellik, faz veya düzeltme isteğinde KOD YAZMADAN ÖNCE kısa ve net bir plan sun; kullanıcıdan onay almadan dosya düzenleme.
+3. **Sözdizimi Kontrolü:** Değiştirdiğin her `.js` dosyasında `node --check <dosya>` çalıştırarak sözdizimi hatası olmadığını doğrula.
+4. **Çekirdek Koruması:** Kalıntısız çalışma kuralını (`%APPDATA%` ve Windows Kayıt Defteri yasağı), Win32 Job Guard mekanizmasını, mevcut çalışan özellikleri (kuyruklu indirme vb.) ve `.github/workflows/build.yml` içindeki Node.js 24 action sürümlerini (`actions/checkout@v6`, `actions/setup-node@v6`, `actions/upload-artifact@v7`) koru.
+5. **Paketleme Uyumu:** Yeni npm paketi eklersen `package.json` içinde `dependencies` altına ekle ve `electron-builder` paketlemesiyle (Windows `asar` / `asarUnpack` uyumu) sorun çıkarmadığını kontrol et.
+6. **Hata Limiti:** Aynı hatada en fazla 2 kez deneme yap; çözülmüyorsa durup kök nedeni kullanıcıya raporla.
+7. **Dokümantasyon Senkronizasyonu:** Bir faz veya özellik tamamlanıp kullanıcı test onayını verdiğinde, commit öncesinde `AGENTS.md` (dosya listesi değiştiyse) ve `ROADMAP.md` (ilgili maddeleri `[x]` yaparak) dosyalarını otomatik güncelle.
+8. **Git Güvenliği:** Kullanıcı yerelde test edip açıkça onay vermeden ASLA `git commit` veya `git push` çalıştırma.
