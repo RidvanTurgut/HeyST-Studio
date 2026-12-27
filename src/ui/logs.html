@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline';" />
+<title>HeyST Studio — Loglar ve Durum</title>
+<style>
+  :root {
+    --bg: #0e1015; --border: #262c3d; --text: #e8edf7; --muted: #8f9bb3; --accent: #5b8cff;
+  }
+  * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; }
+  .bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  button {
+    background: #222836; color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  pre {
+    flex: 1; margin: 0; background: #0a0c10; border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; font-family: Consolas, monospace; font-size: 12px;
+    color: #cdd8ec; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="meta" id="meta">Yükleniyor...</div>
+    <div style="display:flex;gap:6px">
+      <button id="btnRef">Yenile</button>
+      <button id="btnDir">Log Klasörü</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <button id="t_app" class="active">app.log</button>
+    <button id="t_llama">llama.log</button>
+  </div>
+  <pre id="out"></pre>
+
+<script>
+  let activeTab = "app";
+  let lastLogs = { app: "", llama: "" };
+
+  function renderMeta(st) {
+    const guard = st.jobGuardActive
+      ? "Job Object Aktif"
+      : (st.hasJobGuardBinary ? "Job Object Bekleniyor" : "Yedek (IPC + taskkill)");
+    document.getElementById("meta").textContent =
+      `LLM: ${st.llmRunning ? "PID " + st.llmPid + " (:" + st.activePort + ")" : "Kapalı"}  |  ` +
+      `Model: ${st.loadedModelName || "-"}  |  Koruma: ${guard}`;
+  }
+
+  function setTab(name) {
+    activeTab = name;
+    document.getElementById("t_app").classList.toggle("active", name === "app");
+    document.getElementById("t_llama").classList.toggle("active", name === "llama");
+    document.getElementById("out").textContent = lastLogs[name] || "";
+  }
+
+  async function refresh() {
+    lastLogs = await window.heyst.getLogs();
+    document.getElementById("out").textContent = lastLogs[activeTab] || "";
+    const st = await window.heyst.getState();
+    renderMeta(st);
+  }
+
+  document.getElementById("t_app").onclick = () => setTab("app");
+  document.getElementById("t_llama").onclick = () => setTab("llama");
+  document.getElementById("btnRef").onclick = refresh;
+  document.getElementById("btnDir").onclick = () => window.heyst.openLogsFolder();
+
+  window.heyst.onStateChange(renderMeta);
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>
