@@ -1,0 +1,63 @@
+"use strict";
+
+const { contextBridge, ipcRenderer } = require("electron");
+
+function listen(channel, cb) {
+  const handler = (_event, payload) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+contextBridge.exposeInMainWorld("heyst", {
+  // Pencere kontrolleri
+  minimize: () => ipcRenderer.invoke("win:minimize"),
+  toggleMaximize: () => ipcRenderer.invoke("win:toggle-maximize"),
+  closeWindow: () => ipcRenderer.invoke("win:close"),
+  getMaximized: () => ipcRenderer.invoke("win:get-maximized"),
+  onMaximizedChange: (cb) => listen("win:maximized", cb),
+
+  // Uygulama ve LLM
+  getState: () => ipcRenderer.invoke("app:get-state"),
+  saveConfig: (partial) => ipcRenderer.invoke("app:save-config", partial),
+  startModel: (modelPath) => ipcRenderer.invoke("llm:start", modelPath),
+  stopModel: () => ipcRenderer.invoke("llm:stop"),
+  countTokens: (text) => ipcRenderer.invoke("llm:tokenize", text),
+  onStateChange: (cb) => listen("app:state", cb),
+
+  // Karakter & Sohbet deposu
+  listCharacters: () => ipcRenderer.invoke("store:list-characters"),
+  saveCharacter: (charObj) => ipcRenderer.invoke("store:save-character", charObj),
+  deleteCharacter: (id) => ipcRenderer.invoke("store:delete-character", id),
+  listChats: (charId) => ipcRenderer.invoke("store:list-chats", charId),
+  getChat: (chatId) => ipcRenderer.invoke("store:get-chat", chatId),
+  createChat: (charId) => ipcRenderer.invoke("store:create-chat", charId),
+  saveChat: (chat) => ipcRenderer.invoke("store:save-chat", chat),
+  deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
+
+  // Canli sohbet akisi
+  sendChat: (payload) => ipcRenderer.invoke("chat:send", payload),
+  abortChat: () => ipcRenderer.invoke("chat:abort"),
+  onChatDelta: (cb) => listen("chat:delta", cb),
+  onChatDone: (cb) => listen("chat:done", cb),
+  onChatError: (cb) => listen("chat:error", cb),
+
+  // GPU, Yerel Modeller & HF Kuyruk
+  getGpuInfo: () => ipcRenderer.invoke("gpu:get-info"),
+  listLocalModels: () => ipcRenderer.invoke("models:list-local"),
+  pickModelFile: () => ipcRenderer.invoke("models:pick-file"),
+  pickModelsDir: () => ipcRenderer.invoke("models:pick-dir"),
+  hfSearch: (q) => ipcRenderer.invoke("hf:search", q),
+  hfListFiles: (repoId) => ipcRenderer.invoke("hf:list-files", repoId),
+  getDownloadQueue: () => ipcRenderer.invoke("dl:get-queue"),
+  enqueueDownload: (opts) => ipcRenderer.invoke("dl:enqueue", opts),
+  pauseDownload: (id) => ipcRenderer.invoke("dl:pause", id),
+  resumeDownload: (id) => ipcRenderer.invoke("dl:resume", id),
+  cancelDownload: (id) => ipcRenderer.invoke("dl:cancel", id),
+  onDownloadQueue: (cb) => listen("dl:queue", cb),
+  onDownloadComplete: (cb) => listen("dl:complete", cb),
+
+  // Loglar
+  openLogs: () => ipcRenderer.invoke("logs:open"),
+  openLogsFolder: () => ipcRenderer.invoke("logs:open-folder"),
+  getLogs: () => ipcRenderer.invoke("logs:get"),
+});
