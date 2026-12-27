@@ -1,0 +1,157 @@
+name: Build HeyST Studio
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: Compile Win32 Job Guard
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /optimize+ /out:bin\st-job-guard.exe src\native\st-job-guard.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fetch latest RTX CUDA llama-server + DLLs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+
+          $headers = @{
+            "User-Agent" = "HeyST-Studio-Build"
+            "Accept"     = "application/vnd.github+json"
+          }
+          if ($env:GH_TOKEN) {
+            $headers["Authorization"] = "Bearer $($env:GH_TOKEN)"
+          }
+
+          function Get-FullAssets($rel) {
+            $all = @()
+            for ($page = 1; $page -le 4; $page++) {
+              $sep = if ($rel.assets_url -match "\?") { "&" } else { "?" }
+              $items = Invoke-RestMethod -Uri "$($rel.assets_url)$($sep)per_page=100&page=$page" -Headers $headers
+              if (-not $items -or $items.Count -eq 0) { break }
+              $all += $items
+              if ($items.Count -lt 100) { break }
+            }
+            return $all
+          }
+
+          function Parse-Ver($v) {
+            $p = ($v -split "\.") | ForEach-Object { [int]$_ }
+            return @(
+              $(if ($p.Count -ge 1) { $p[0] } else { 0 }),
+              $(if ($p.Count -ge 2) { $p[1] } else { 0 })
+            )
+          }
+
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15" -Headers $headers
+          $ordered = @($releases | Where-Object { -not $_.draft -and -not $_.prerelease }) +
+                     @($releases | Where-Object { -not $_.draft -and $_.prerelease })
+
+          $chosenRel = $null
+          $mainAsset = $null
+          $cudartAsset = $null
+          $chosenVer = ""
+
+          foreach ($rel in ($ordered | Select-Object -First 10)) {
+            $assets = Get-FullAssets $rel
+            $cands = @()
+            foreach ($a in $assets) {
+              $n = $a.name.ToLowerInvariant()
+              if (-not ($n.EndsWith(".zip") -or $n.EndsWith(".tar.gz"))) { continue }
+              if ($n.StartsWith("cudart")) { continue }
+              if (-not $n.Contains("win")) { continue }
+              if ($n -match "arm64|win32|x86_32|debug|vulkan|sycl|hip|rocm|kompute|opencl|-cpu-") { continue }
+              if ($n -match "(?:cuda[-_]?|cublas[-_]?|[-_]cu)([0-9]+(?:\.[0-9]+)*)") {
+                $ver = $Matches[1]
+                $t = Parse-Ver $ver
+                $cands += [PSCustomObject]@{
+                  Asset = $a
+                  Ver   = $ver
+                  Major = $t[0]
+                  Minor = $t[1]
+                  IsZip = $n.EndsWith(".zip")
+                }
+              }
+            }
+            if ($cands.Count -gt 0) {
+              $cuda12 = @($cands | Where-Object { $_.Major -eq 12 })
+              $pool = if ($cuda12.Count -gt 0) { $cuda12 } else { $cands }
+              $best = $pool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Major";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1
+              $chosenRel = $rel
+              $mainAsset = $best.Asset
+              $chosenVer = $best.Ver
+
+              $cudarts = @($assets | Where-Object {
+                $cn = $_.name.ToLowerInvariant()
+                $cn.StartsWith("cudart") -and $cn.Contains("win") -and -not $cn.Contains("arm64") -and ($cn.EndsWith(".zip") -or $cn.EndsWith(".tar.gz"))
+              })
+              if ($cudarts.Count -gt 0) {
+                $exact = $cudarts | Where-Object { $_.name.ToLowerInvariant().Contains($chosenVer) } | Select-Object -First 1
+                $cudartAsset = if ($exact) { $exact } else { $cudarts[0] }
+              }
+              break
+            }
+          }
+
+          if (-not $mainAsset) { throw "Uygun llama.cpp Windows CUDA paketi bulunamadi." }
+
+          Write-Host "Secilen llama.cpp: $($chosenRel.tag_name) | $($mainAsset.name)"
+          if ($cudartAsset) { Write-Host "Secilen cudart: $($cudartAsset.name)" }
+
+          New-Item -ItemType Directory -Force -Path _dl\main, _dl\cudart, bundled-engine | Out-Null
+          $mainPath = "_dl\$($mainAsset.name)"
+          Invoke-WebRequest -Uri $mainAsset.browser_download_url -OutFile $mainPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
+          tar.exe -xf $mainPath -C _dl\main
+
+          $serverExe = Get-ChildItem -Path _dl\main -Recurse -Filter "llama-server.exe" | Select-Object -First 1
+          if (-not $serverExe) { throw "Arsivde llama-server.exe bulunamadi." }
+          Copy-Item -Path $serverExe.FullName -Destination bundled-engine\ -Force
+          Get-ChildItem -Path _dl\main -Recurse -Filter "*.dll" | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination bundled-engine\ -Force
+          }
+
+          if ($cudartAsset) {
+            $cudartPath = "_dl\$($cudartAsset.name)"
+            Invoke-WebRequest -Uri $cudartAsset.browser_download_url -OutFile $cudartPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
+            tar.exe -xf $cudartPath -C _dl\cudart
+            Get-ChildItem -Path _dl\cudart -Recurse -Filter "*.dll" | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination bundled-engine\ -Force
+            }
+          }
+
+          # Hedef PC'de VC++ Redistributable kurulumu gerekmemesi icin temel runtime DLL'lerini ekle
+          foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+            $dest = Join-Path "bundled-engine" $dll
+            $sys = Join-Path "C:\Windows\System32" $dll
+            if (-not (Test-Path $dest) -and (Test-Path $sys)) {
+              Copy-Item -Path $sys -Destination $dest -Force
+            }
+          }
+
+          $count = (Get-ChildItem -Path bundled-engine).Count
+          Write-Host "bundled-engine hazir ($count dosya)."
+          Remove-Item -Recurse -Force _dl
+
+      - name: Install build dependencies
+        run: npm install --save-dev electron electron-builder
+
+      - name: Build unpacked Windows app
+        run: npm run build:dir
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: HeyST-Studio-win-unpacked
+          path: dist/win-unpacked
