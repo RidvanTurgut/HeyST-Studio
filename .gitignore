@@ -1,0 +1,13 @@
+node_modules/
+dist/
+bin/
+bundled-engine/
+engine/
+models/
+data/
+backups/
+_staging/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

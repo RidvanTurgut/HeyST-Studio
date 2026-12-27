@@ -107,7 +107,7 @@ html, body {
   display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden;
 }
 .sidebar.left { width: 252px; border-right: 1px solid var(--border); }
-.sidebar.right { width: 300px; border-left: 1px solid var(--border); }
+.sidebar.right { width: 320px; border-left: 1px solid var(--border); }
 .sidebar.collapsed { width: 0; border: none; }
 
 .sidebar-top { padding: 12px; border-bottom: 1px solid var(--border); }
@@ -118,6 +118,8 @@ html, body {
   font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .05em;
   padding: 0 4px 6px;
 }
+.sec-actions { display: flex; align-items: center; gap: 5px; }
+.sep-dot { color: #4a556e; font-size: 11px; }
 .link-btn { background: none; border: none; color: var(--accent); font-size: 11.5px; cursor: pointer; padding: 0; }
 .link-btn:hover { text-decoration: underline; }
 
@@ -142,7 +144,21 @@ html, body {
 
 .mini-avatar {
   width: 24px; height: 24px; border-radius: 7px; color: #fff; font-weight: 700;
-  font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font-size: 12px; display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; overflow: hidden; background: var(--accent);
+}
+.mini-avatar.lg { width: 38px; height: 38px; border-radius: 10px; font-size: 15px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff;
+  font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; overflow: hidden;
+}
+.avatar.lg { width: 56px; height: 56px; border-radius: 12px; font-size: 22px; }
+.avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.msg-avatar {
+  width: 24px; height: 24px; border-radius: 7px; color: #fff; font-weight: 700;
+  font-size: 11px; display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; overflow: hidden; background: var(--accent);
 }
 .sidebar-footer { padding: 9px 12px; border-top: 1px solid var(--border); }
 .gpu-footer { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -163,10 +179,6 @@ html, body {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .chat-char-info { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.avatar {
-  width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff;
-  font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
 .chat-char-name { font-weight: 600; font-size: 14.5px; }
 .chat-char-tag { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-header-actions { display: flex; gap: 6px; flex-shrink: 0; }
@@ -250,7 +262,7 @@ html, body {
 
 /* --- Ortak Form & Butonlar --- */
 label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
-input[type="text"], input[type="number"], select, textarea {
+input[type="text"], input[type="number"], input[type="password"], select, textarea {
   width: 100%; background: #0c0f15; color: var(--text); border: 1px solid var(--border);
   border-radius: 8px; padding: 7px 10px; font-size: 12.5px; outline: none; font-family: inherit;
 }
@@ -332,3 +344,130 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .ring-fg.paused { stroke: var(--warn); }
 .ring-fg.verifying { stroke: var(--ok); }
 .ring-label { position: absolute; font-size: 8.5px; font-weight: 700; color: var(--text); }
+
+/* --- Toast Bildirimleri (Kalici Banner'dan Ayri) --- */
+.toast-container {
+  position: fixed; top: calc(var(--titlebar-h) + 12px); right: 16px; z-index: 80;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 360px;
+}
+.toast {
+  pointer-events: auto;
+  background: #181e2c; border: 1px solid var(--border); color: var(--text);
+  border-radius: 10px; padding: 9px 14px; font-size: 12.5px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .48);
+  display: flex; align-items: center; gap: 9px;
+  animation: toastIn 0.18s ease-out;
+}
+.toast.ok { border-color: rgba(46, 204, 113, .45); background: #12231c; color: #b8f7d3; }
+.toast.warn { border-color: rgba(241, 196, 15, .45); background: #242012; color: #fae38b; }
+.toast.err { border-color: rgba(255, 107, 107, .5); background: #291418; color: #ffb9b9; }
+.toast.fade-out { opacity: 0; transform: translateY(-6px); transition: opacity 0.25s, transform 0.25s; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* --- Surukle-Birak Kart Katmani --- */
+.drop-overlay {
+  position: fixed; inset: var(--titlebar-h) 0 0 0; z-index: 70;
+  background: rgba(11, 15, 24, 0.84); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.drop-box {
+  border: 2px dashed var(--accent); border-radius: 16px;
+  background: rgba(91, 140, 255, .1); padding: 36px 48px; text-align: center;
+}
+.drop-title { font-size: 18px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+.drop-sub { font-size: 13px; color: #b7c8e8; }
+
+/* --- Sag Cekmece 3 Sekme --- */
+.drawer-tabs {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--border); background: #11141d; flex-shrink: 0;
+}
+.drawer-tab {
+  background: transparent; border: none; border-bottom: 2px solid transparent;
+  color: var(--muted); padding: 10px 6px; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.drawer-tab:hover { color: var(--text); background: rgba(255,255,255,.03); }
+.drawer-tab.active { color: #fff; border-bottom-color: var(--accent); background: rgba(91,140,255,.08); }
+
+.btn-row-tight { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hint-align { display: flex; align-items: flex-end; padding-bottom: 6px; }
+.small-note { font-size: 11px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
+.small-note code { background: #0c0f15; padding: 1px 4px; border-radius: 4px; font-size: 10.5px; color: #c7d5f0; }
+
+/* --- Persona & Lorebook --- */
+.persona-active-card {
+  display: flex; align-items: center; gap: 10px;
+  background: #10141f; border: 1px solid var(--border); border-radius: 10px;
+  padding: 9px; margin-bottom: 8px;
+}
+.persona-active-info { flex: 1; min-width: 0; }
+.persona-desc-preview {
+  font-size: 11px; margin-top: 5px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.lore-list { display: flex; flex-direction: column; gap: 7px; }
+.lore-item {
+  background: #10141f; border: 1px solid var(--border); border-radius: 9px;
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+}
+.lore-item.disabled { opacity: 0.55; }
+.lore-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lore-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.lore-title-wrap input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; flex-shrink: 0; }
+.lore-title { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lore-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.lore-key-chip {
+  font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(91,140,255,.12); border: 1px solid rgba(91,140,255,.28); color: #b5ceff;
+}
+.lore-key-chip.const {
+  background: rgba(46,204,113,.12); border-color: rgba(46,204,113,.35); color: #9af0be;
+}
+.lore-preview { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Yerel Ceviri Karti & Ilerleme --- */
+.local-tr-card {
+  background: #10141f; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+}
+.local-tr-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.local-tr-info { font-size: 11.5px; line-height: 1.45; }
+.local-tr-info code { background: #0b0e14; padding: 1px 4px; border-radius: 4px; font-size: 10.5px; color: #c7d5f0; }
+.tr-progress-wrap { margin-top: 9px; }
+.tr-progress-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 11px; color: #b9c8e8; margin-bottom: 4px;
+  height: 16px; line-height: 16px;
+}
+#localTrStage {
+  flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#localTrPct { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.tr-progress-file {
+  font-size: 10.5px; margin-top: 3px;
+  height: 15px; line-height: 15px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#btnDownloadLocalTr { font-variant-numeric: tabular-nums; }
+.progress-bar { height: 7px; border-radius: 999px; background: #1f2637; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.2s linear; }
+
+/* --- Avatar Picker & Kucuk Modal --- */
+.avatar-picker-row { display: flex; align-items: center; gap: 12px; }
+.avatar-picker-actions { flex: 1; min-width: 0; }
+.modal.sm-modal { max-width: 480px; }
+
+/* --- Mesaj Ceviri Rozeti --- */
+.tr-badge {
+  font-size: 10px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(91,140,255,.14); border: 1px solid rgba(91,140,255,.32);
+  color: #a9c7ff; font-weight: 500;
+}
+.tr-badge.orig {
+  background: rgba(143,155,179,.12); border-color: rgba(143,155,179,.28); color: var(--muted);
+}
+.msg-tools { flex-wrap: wrap; justify-content: flex-end; }
+.msg-tool.active-tool { color: #a9c7ff; border-color: rgba(91,140,255,.35); background: rgba(91,140,255,.1); }

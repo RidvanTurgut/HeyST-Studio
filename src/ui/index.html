@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' file: data:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HeyST Studio</title>
   <link rel="stylesheet" href="styles.css" />
@@ -33,7 +33,7 @@
       </button>
       <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">Modeller</button>
       <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">Loglar</button>
-      <button id="btnToggleRight" class="tb-icon-btn" title="Ayarlar çekmecesini aç/kapat">⚙</button>
+      <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat">⚙</button>
 
       <div class="win-controls">
         <button id="winMin" class="win-btn" title="Küçült">—</button>
@@ -42,6 +42,17 @@
       </div>
     </div>
   </header>
+
+  <!-- Kisa sureli bildirimler (Toast) -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Surukle-Birak Kart Ice Aktarma Katmani -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <div class="drop-title">Karakter Kartını Bırak</div>
+      <div class="drop-sub">SillyTavern V2 / V3 (.png) veya .json kart dosyası içe aktarılır</div>
+    </div>
+  </div>
 
   <!-- Ana 3 sutunlu calisma alani -->
   <div class="workspace">
@@ -54,7 +65,11 @@
       <div class="sidebar-section">
         <div class="sec-head">
           <span>KARAKTERLER</span>
-          <button id="btnNewChar" class="link-btn">+ Ekle</button>
+          <div class="sec-actions">
+            <button id="btnImportCardSidebar" class="link-btn" title="SillyTavern .png / .json kart içe aktar">İçe Aktar</button>
+            <span class="sep-dot">·</span>
+            <button id="btnNewChar" class="link-btn">+ Ekle</button>
+          </div>
         </div>
         <div id="charList" class="nav-list"></div>
       </div>
@@ -73,6 +88,7 @@
 
     <!-- Orta Alan: Sohbet Akisi -->
     <main class="chat-main">
+      <!-- Kalici motor/model uyari cubugu -->
       <div id="bannerBox" class="banner hidden"></div>
 
       <div class="chat-header">
@@ -107,11 +123,18 @@
       </div>
     </main>
 
-    <!-- Sag Cekmece: Hizli Ayarlar -->
+    <!-- Sag Cekmece: 3 Sekmeli (Ayarlar / Roleplay / Ceviri) -->
     <aside id="rightDrawer" class="sidebar right">
-      <div class="drawer-scroll">
+      <div class="drawer-tabs">
+        <button id="dtab_settings" class="drawer-tab active" data-dtab="settings">Ayarlar</button>
+        <button id="dtab_roleplay" class="drawer-tab" data-dtab="roleplay">Roleplay</button>
+        <button id="dtab_translate" class="drawer-tab" data-dtab="translate">Çeviri</button>
+      </div>
+
+      <!-- Sekme 1: Ayarlar (Genel, Yanit Ornekleme, RTX Motor) -->
+      <div id="dpane_settings" class="drawer-scroll">
         <div class="drawer-block">
-          <div class="sec-head"><span>KULLANICI & GENEL</span></div>
+          <div class="sec-head"><span>GENEL</span></div>
           <label>Kullanıcı Adın ({{user}})</label>
           <input type="text" id="cfgUserName" />
           <label class="check-line">
@@ -121,7 +144,7 @@
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>YANIT AYARLARI</span></div>
+          <div class="sec-head"><span>YANIT ÖRNEKLEME</span></div>
           <div class="slider-row">
             <label>Temperature <span id="valTemp">0.80</span></label>
             <input type="range" id="cfgTemp" min="0" max="1.6" step="0.05" />
@@ -149,7 +172,7 @@
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>RTX MOTOR AYARLARI</span></div>
+          <div class="sec-head"><span>RTX MOTOR</span></div>
           <div class="two-col">
             <div>
               <label>Bağlam (-c)</label>
@@ -184,6 +207,169 @@
           <div class="drawer-actions">
             <button id="btnSaveSettings" class="btn primary full">Ayarları Kaydet</button>
             <button id="btnApplyReload" class="btn full">Kaydet ve Motoru Yenile</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sekme 2: Roleplay (Persona, Author's Note, Lorebook) -->
+      <div id="dpane_roleplay" class="drawer-scroll hidden">
+        <!-- Persona -->
+        <div class="drawer-block">
+          <div class="sec-head">
+            <span>PERSONA (KULLANICI PROFİLİ)</span>
+            <button id="btnNewPersona" class="link-btn">+ Yeni</button>
+          </div>
+          <div class="persona-active-card">
+            <div id="activePersonaAvatar" class="mini-avatar lg">K</div>
+            <div class="persona-active-info">
+              <select id="personaSelect"></select>
+              <div id="activePersonaDesc" class="persona-desc-preview muted">Açıklama yok</div>
+            </div>
+          </div>
+          <div class="btn-row-tight">
+            <button id="btnEditPersona" class="btn sm full">Düzenle</button>
+            <button id="btnDeletePersona" class="btn sm danger">Sil</button>
+          </div>
+        </div>
+
+        <!-- Author's Note -->
+        <div class="drawer-block">
+          <div class="sec-head">
+            <span>AUTHOR'S NOTE (YAZAR NOTU)</span>
+            <span class="muted" style="font-weight:400;letter-spacing:0">Sohbet bazlı</span>
+          </div>
+          <label class="check-line" style="margin-top:2px">
+            <input type="checkbox" id="anEnabled" />
+            <span>Bu sohbette aktif</span>
+          </label>
+          <div class="two-col" style="margin-bottom:8px">
+            <div>
+              <label>Derinlik (Depth)</label>
+              <input type="number" id="anDepth" min="0" max="20" value="2" />
+            </div>
+            <div class="hint-align">
+              <span class="muted" style="font-size:11px">Sondan kaç mesaj geriye ekleneceği</span>
+            </div>
+          </div>
+          <label>Yönlendirme Notu</label>
+          <textarea id="anText" rows="3" placeholder="Örn: Sahne gerilimli ve karanlık ilerlesin, kısa diyaloglar kur..."></textarea>
+          <button id="btnSaveAuthorsNote" class="btn sm primary full" style="margin-top:8px">Yazar Notunu Kaydet</button>
+        </div>
+
+        <!-- Lorebook / World Info -->
+        <div class="drawer-block">
+          <div class="sec-head">
+            <span>LOREBOOK / WORLD INFO</span>
+            <button id="btnNewLore" class="link-btn">+ Kayıt</button>
+          </div>
+          <div class="btn-row-tight" style="margin-bottom:8px">
+            <button id="btnImportLore" class="btn sm full">İçe Aktar (.json)</button>
+            <button id="btnExportLore" class="btn sm full">Dışa Aktar (.json)</button>
+          </div>
+          <div id="loreList" class="lore-list"></div>
+        </div>
+      </div>
+
+      <!-- Sekme 3: Ceviri (Mod, Saglayici, Dil, Yerel Model) -->
+      <div id="dpane_translate" class="drawer-scroll hidden">
+        <div class="drawer-block">
+          <div class="sec-head"><span>ÇEVİRİ MODU</span></div>
+          <label>Çalışma Modu</label>
+          <select id="trMode">
+            <option value="off">Kapalı</option>
+            <option value="both">Çift Yönlü Otomatik (Yaz ↔ Cevap)</option>
+            <option value="incoming">Yalnızca Geleni Çevir</option>
+            <option value="manual">Manuel (Mesaj Bazlı)</option>
+          </select>
+
+          <label style="margin-top:10px">Çeviri Sağlayıcısı</label>
+          <select id="trProvider">
+            <option value="google">Google Translate (Online — Varsayılan)</option>
+            <option value="libre">LibreTranslate / Lingva (Online)</option>
+            <option value="deepl">DeepL API (Online)</option>
+            <option value="local">Yerel Çevrimdışı (0 VRAM — CPU)</option>
+          </select>
+
+          <div class="two-col" style="margin-top:10px">
+            <div>
+              <label>Kullanıcı Dili</label>
+              <select id="trUserLang">
+                <option value="tr">Türkçe (tr)</option>
+                <option value="en">İngilizce (en)</option>
+                <option value="de">Almanca (de)</option>
+                <option value="fr">Fransızca (fr)</option>
+                <option value="es">İspanyolca (es)</option>
+                <option value="ja">Japonca (ja)</option>
+                <option value="ru">Rusça (ru)</option>
+                <option value="it">İtalyanca (it)</option>
+                <option value="pt">Portekizce (pt)</option>
+                <option value="ko">Korece (ko)</option>
+              </select>
+            </div>
+            <div>
+              <label>Model Dili</label>
+              <select id="trModelLang">
+                <option value="en">İngilizce (en)</option>
+                <option value="tr">Türkçe (tr)</option>
+                <option value="de">Almanca (de)</option>
+                <option value="fr">Fransızca (fr)</option>
+                <option value="es">İspanyolca (es)</option>
+                <option value="ja">Japonca (ja)</option>
+                <option value="ru">Rusça (ru)</option>
+                <option value="it">İtalyanca (it)</option>
+                <option value="pt">Portekizce (pt)</option>
+                <option value="ko">Korece (ko)</option>
+              </select>
+            </div>
+          </div>
+          <p class="small-note">Roleplay içindeki <code>*italik eylem*</code> ve <code>"diyalog"</code> işaretleri çeviri sırasında otomatik korunur.</p>
+        </div>
+
+        <!-- Saglayiciya ozel ayarlar -->
+        <div id="trLibreBlock" class="drawer-block hidden">
+          <div class="sec-head"><span>LIBRETRANSLATE / LINGVA</span></div>
+          <label>Sunucu URL</label>
+          <input type="text" id="trLibreUrl" placeholder="https://lingva.ml veya http://127.0.0.1:5000" />
+          <label style="margin-top:8px">API Anahtarı (Opsiyonel)</label>
+          <input type="password" id="trLibreKey" placeholder="Gerekliyse girin" />
+        </div>
+
+        <div id="trDeepLBlock" class="drawer-block hidden">
+          <div class="sec-head"><span>DEEPL API</span></div>
+          <label>DeepL API Anahtarı</label>
+          <input type="password" id="trDeepLKey" placeholder="xxxx-xxxx:fx (Free) veya Pro anahtarı" />
+          <p class="small-note"><code>:fx</code> ile biten Free ve standart Pro uçları otomatik ayrılır.</p>
+        </div>
+
+        <div class="drawer-block">
+          <button id="btnSaveTranslation" class="btn primary full">Çeviri Ayarlarını Kaydet</button>
+        </div>
+
+        <!-- Yerel CPU Model Yonetimi -->
+        <div class="drawer-block">
+          <div class="sec-head"><span>YEREL ÇEVİRİ MODELİ (0 VRAM · CPU)</span></div>
+          <div id="localTrStatusCard" class="local-tr-card">
+            <div class="local-tr-row">
+              <span id="localTrBadge" class="tag">Kurulu Değil</span>
+              <span id="localTrSize" class="muted" style="font-size:11px"></span>
+            </div>
+            <div class="local-tr-info muted">
+              EN↔TR nöral model (<code>opus-mt-tc-big</code>, q8 CPU). Dosyalar yalnızca <code>data/translator/</code> altında saklanır.
+            </div>
+            <div id="localTrProgressWrap" class="tr-progress-wrap hidden">
+              <div class="tr-progress-head">
+                <span id="localTrStage">İndiriliyor...</span>
+                <span id="localTrPct">0%</span>
+              </div>
+              <div class="progress-bar">
+                <div id="localTrBar" class="progress-bar-fill" style="width:0%"></div>
+              </div>
+              <div id="localTrFile" class="tr-progress-file muted"></div>
+            </div>
+            <div class="btn-row-tight" style="margin-top:10px">
+              <button id="btnDownloadLocalTr" class="btn sm primary full">Yerel Çeviri Modelini İndir</button>
+              <button id="btnDeleteLocalTr" class="btn sm danger hidden">Sil</button>
+            </div>
           </div>
         </div>
       </div>
@@ -258,7 +444,7 @@
     </div>
   </div>
 
-  <!-- Modal: Karakter Olustur / Duzenle -->
+  <!-- Modal: Karakter Olustur / Duzenle + SillyTavern Kart IO -->
   <div id="charModal" class="modal-backdrop hidden">
     <div class="modal md">
       <div class="modal-head">
@@ -267,7 +453,24 @@
       </div>
       <div class="modal-body">
         <input type="hidden" id="ceId" />
-        <div class="two-col">
+        <input type="hidden" id="ceAvatar" />
+
+        <div class="avatar-picker-row">
+          <div id="ceAvatarPreview" class="avatar lg">K</div>
+          <div class="avatar-picker-actions">
+            <div class="btn-row-tight">
+              <button id="btnPickCharAvatar" class="btn sm">Avatar Seç</button>
+              <button id="btnClearCharAvatar" class="btn sm">Kaldır</button>
+              <button id="btnImportCardModal" class="btn sm">Kart İçe Aktar (.png/.json)</button>
+            </div>
+            <div id="ceExportRow" class="btn-row-tight hidden" style="margin-top:6px">
+              <button id="btnExportCardPng" class="btn sm">Kart Dışa Aktar (.png)</button>
+              <button id="btnExportCardJson" class="btn sm">Kart Dışa Aktar (.json)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col" style="margin-top:10px">
           <div>
             <label>Karakter Adı</label>
             <input type="text" id="ceName" placeholder="Örn: Lyra" />
@@ -289,11 +492,95 @@
         <label style="margin-top:10px">İlk Mesaj (Açılış Sahnesi)</label>
         <textarea id="ceFirst" rows="3" placeholder="Karakterin sohbeti başlatacağı ilk mesaj..."></textarea>
 
+        <label style="margin-top:10px">Karakter Sistem Yönlendirmesi (Opsiyonel)</label>
+        <textarea id="ceSysPrompt" rows="2" placeholder="Yalnızca bu karakter için ek sistem talimatı..."></textarea>
+
         <div class="modal-foot">
           <button id="btnDeleteChar" class="btn danger hidden">Karakteri Sil</button>
           <div style="flex:1"></div>
           <button id="btnCancelChar" class="btn">İptal</button>
           <button id="btnSaveChar" class="btn primary">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Persona Olustur / Duzenle -->
+  <div id="personaModal" class="modal-backdrop hidden">
+    <div class="modal sm-modal">
+      <div class="modal-head">
+        <h2 id="personaModalTitle">Yeni Persona</h2>
+        <button id="btnClosePersona" class="tb-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="peId" />
+        <input type="hidden" id="peAvatar" />
+        <div class="avatar-picker-row">
+          <div id="peAvatarPreview" class="avatar lg">K</div>
+          <div class="avatar-picker-actions">
+            <div class="btn-row-tight">
+              <button id="btnPickPersonaAvatar" class="btn sm">Avatar Seç</button>
+              <button id="btnClearPersonaAvatar" class="btn sm">Kaldır</button>
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:4px">Mesaj balonlarında ve {{user}} bağlamında kullanılır</div>
+          </div>
+        </div>
+        <label style="margin-top:12px">Persona Adı ({{user}})</label>
+        <input type="text" id="peName" placeholder="Örn: Kael" />
+        <label style="margin-top:10px">Görünüm / Açıklama</label>
+        <textarea id="peDesc" rows="4" placeholder="Karakterin seni nasıl göreceğini yaz (görünüş, meslek, kişilik)..."></textarea>
+        <div class="modal-foot">
+          <div style="flex:1"></div>
+          <button id="btnCancelPersona" class="btn">İptal</button>
+          <button id="btnSavePersona" class="btn primary">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Lorebook Kaydi Olustur / Duzenle -->
+  <div id="loreModal" class="modal-backdrop hidden">
+    <div class="modal sm-modal">
+      <div class="modal-head">
+        <h2 id="loreModalTitle">Yeni Lorebook Kaydı</h2>
+        <button id="btnCloseLore" class="tb-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="leId" />
+        <div class="two-col">
+          <div>
+            <label>Başlık</label>
+            <input type="text" id="leTitle" placeholder="Örn: Kızıl Kale" />
+          </div>
+          <div>
+            <label>Öncelik Sırası</label>
+            <input type="number" id="leOrder" value="100" min="0" max="9999" />
+          </div>
+        </div>
+        <label style="margin-top:10px">Anahtar Kelimeler (virgülle ayır)</label>
+        <input type="text" id="leKeys" placeholder="Örn: kızıl kale, red keep, taht odası" />
+        <label style="margin-top:10px">Kapsam</label>
+        <select id="leScope">
+          <option value="">Genel (Tüm karakterler)</option>
+          <option value="char">Yalnızca aktif karakter</option>
+        </select>
+        <label style="margin-top:10px">Bilgi İçeriği</label>
+        <textarea id="leContent" rows="4" placeholder="Anahtar kelime geçtiğinde modele eklenecek evren bilgisi..."></textarea>
+        <div class="two-col" style="margin-top:6px">
+          <label class="check-line">
+            <input type="checkbox" id="leEnabled" checked />
+            <span>Aktif</span>
+          </label>
+          <label class="check-line">
+            <input type="checkbox" id="leConstant" />
+            <span>Her zaman ekle (Sabit)</span>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button id="btnDeleteLore" class="btn danger hidden">Sil</button>
+          <div style="flex:1"></div>
+          <button id="btnCancelLore" class="btn">İptal</button>
+          <button id="btnSaveLore" class="btn primary">Kaydet</button>
         </div>
       </div>
     </div>

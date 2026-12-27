@@ -13,26 +13,46 @@
     "files": [
       "src/**/*",
       "package.json",
-      "!src/native/**"
+      "!src/native/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
     ],
     "asarUnpack": [
-      "src/supervisor.js"
+      "src/supervisor.js",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/sharp/**",
+      "node_modules/@img/**"
     ],
     "extraResources": [
       {
         "from": "bin",
         "to": "bin",
-        "filter": ["*.exe"]
+        "filter": [
+          "*.exe"
+        ]
       },
       {
         "from": "bundled-engine",
         "to": "engine",
-        "filter": ["*.exe", "*.dll"]
+        "filter": [
+          "*.exe",
+          "*.dll"
+        ]
       }
     ],
     "win": {
-      "target": ["dir"],
+      "target": [
+        "dir"
+      ],
       "signAndEditExecutable": false
     }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2"
   }
 }

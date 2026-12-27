@@ -90,10 +90,102 @@ function applyPlaceholders(text, charName, userName) {
     .replace(/\{\{user\}\}/gi, userName || "Kullanici");
 }
 
+function estimateTokensApprox(text) {
+  return Math.ceil(String(text || "").length / 3.5);
+}
+
+// Son birkac mesajdaki anahtar kelimelere gore aktif Lorebook kayitlarini secer
+function selectTriggeredLore(loreEntries, messages, charName, userName, ctxSize = 8192) {
+  if (!Array.isArray(loreEntries) || loreEntries.length === 0) return [];
+  const enabled = loreEntries.filter((e) => e && e.enabled !== false && String(e.content || "").trim());
+  if (enabled.length === 0) return [];
+
+  // Son 6 mesaji tarama havuzuna al
+  const recentText = (Array.isArray(messages) ? messages.slice(-6) : [])
+    .map((m) => String((m && m.content) || ""))
+    .join("\n");
+  const hayLower = recentText.toLowerCase();
+  const hayTr = recentText.toLocaleLowerCase("tr-TR");
+
+  const matched = [];
+  for (const entry of enabled) {
+    let triggered = Boolean(entry.constant);
+    if (!triggered && Array.isArray(entry.keys) && entry.keys.length > 0) {
+      for (const rawKey of entry.keys) {
+        const k = String(rawKey || "").trim();
+        if (!k) continue;
+        if (hayLower.includes(k.toLowerCase()) || hayTr.includes(k.toLocaleLowerCase("tr-TR"))) {
+          triggered = true;
+          break;
+        }
+      }
+    }
+    if (triggered) matched.push(entry);
+  }
+
+  matched.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+
+  // Baglamin en fazla %20'sini veya 1600 tokeni Lorebook'a ayir
+  const maxLoreTokens = Math.min(1600, Math.max(256, Math.floor((Number(ctxSize) || 8192) * 0.2)));
+  let used = 0;
+  const chosen = [];
+  for (const entry of matched) {
+    const content = applyPlaceholders(String(entry.content || "").trim(), charName, userName);
+    const cost = estimateTokensApprox(content);
+    if (used + cost > maxLoreTokens && chosen.length > 0) break;
+    used += cost;
+    chosen.push(content);
+  }
+  return chosen;
+}
+
+// Author's Note'u belirtilen derinlige (depth) enjekte eder;
+// Gemma dahil kati user/assistant sirasi isteyen modellerde 400 hatasini onlemek icin
+// mid-chat system rolu yerine sinirdaki user mesajina birlestirir.
+function injectAuthorsNoteIntoTurns(turns, noteText, depth = 2) {
+  const cleanNote = String(noteText || "").trim();
+  if (!cleanNote || !Array.isArray(turns) || turns.length === 0) return;
+
+  const block = `[Author's Note: ${cleanNote}]`;
+  const d = Math.max(0, Math.min(20, Number.parseInt(depth, 10) || 0));
+  const pos = Math.max(0, Math.min(turns.length, turns.length - d));
+
+  if (pos === 0) {
+    turns[0].content = `${block}\n\n${turns[0].content}`;
+    return;
+  }
+  if (pos >= turns.length) {
+    const last = turns[turns.length - 1];
+    if (last.role === "user") {
+      last.content = `${last.content}\n\n${block}`;
+    } else {
+      turns.push({ role: "user", content: block });
+    }
+    return;
+  }
+
+  // Ic sinir: turns katı user/assistant degistigi icin pos veya pos-1 kesinlikle user'dir
+  if (turns[pos].role === "user") {
+    turns[pos].content = `${block}\n\n${turns[pos].content}`;
+  } else {
+    turns[pos - 1].content = `${turns[pos - 1].content}\n\n${block}`;
+  }
+}
+
 // Gemma dahil tum GGUF sohbet sablonlarinda 400 rol hatasini onler
-function buildNormalizedMessages({ character, userName, systemPrompt, messages, mode }) {
+function buildNormalizedMessages({
+  character,
+  persona,
+  userName,
+  systemPrompt,
+  messages,
+  mode,
+  authorsNote,
+  loreEntries,
+  ctxSize,
+}) {
   const charName = (character && character.name) || "Karakter";
-  const uName = userName || "Kullanici";
+  const uName = (persona && persona.name && persona.name.trim()) || userName || "Kullanici";
 
   const sysParts = [];
   if (systemPrompt && systemPrompt.trim()) {
@@ -113,7 +205,25 @@ function buildNormalizedMessages({ character, userName, systemPrompt, messages, 
     if (character.scenario) {
       cardLines.push(`Scenario: ${applyPlaceholders(character.scenario, charName, uName)}`);
     }
+    if (character.mesExample) {
+      cardLines.push(`Example Dialogue:\n${applyPlaceholders(character.mesExample, charName, uName)}`);
+    }
     sysParts.push(cardLines.join("\n"));
+  }
+
+  if (persona && persona.description && persona.description.trim()) {
+    sysParts.push(
+      `User Persona (${uName}):\n${applyPlaceholders(persona.description.trim(), charName, uName)}`
+    );
+  }
+
+  const triggeredLore = selectTriggeredLore(loreEntries, messages, charName, uName, ctxSize);
+  if (triggeredLore.length > 0) {
+    sysParts.push(`[World Info / Lorebook]\n${triggeredLore.join("\n\n")}`);
+  }
+
+  if (character && character.postHistoryInstructions && character.postHistoryInstructions.trim()) {
+    sysParts.push(applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName));
   }
 
   const out = [];
@@ -147,6 +257,12 @@ function buildNormalizedMessages({ character, userName, systemPrompt, messages, 
   }
   if (turns.length === 0) {
     turns.push({ role: "user", content: "[Begin the scene.]" });
+  }
+
+  // Author's Note enjeksiyonu (kati rol sirasi korunur)
+  if (authorsNote && authorsNote.enabled !== false && String(authorsNote.text || "").trim()) {
+    const resolvedNote = applyPlaceholders(String(authorsNote.text).trim(), charName, uName);
+    injectAuthorsNoteIntoTurns(turns, resolvedNote, authorsNote.depth ?? 2);
   }
 
   return [...out, ...turns];
@@ -315,6 +431,13 @@ class LlmHost extends EventEmitter {
   }
 
   async startModel(overrideModelPath = null) {
+    if (overrideModelPath !== null) {
+      this.config = saveConfig(this.paths.configPath, this.paths.appRoot, {
+        ...this.config,
+        lastModelPath: overrideModelPath,
+      });
+    }
+
     if (!this.paths.bundledEngineExe || !isFile(this.paths.bundledEngineExe)) {
       const err = "Gomulu RTX CUDA llama-server.exe bulunamadi. Uygulama paketini kontrol et.";
       this.state.phase = "error";
@@ -322,13 +445,6 @@ class LlmHost extends EventEmitter {
       this.state.errorDetail = err;
       this._emitChange();
       return { ok: false, error: err };
-    }
-
-    if (overrideModelPath !== null) {
-      this.config = saveConfig(this.paths.configPath, this.paths.appRoot, {
-        ...this.config,
-        lastModelPath: overrideModelPath,
-      });
     }
 
     const modelResolved = this.config.lastModelPath
@@ -489,13 +605,21 @@ class LlmHost extends EventEmitter {
       ...this.config.sampling,
       ...(reqPayload.sampling || {}),
     };
-    const userName = this.config.general.userName || "Kullanici";
+    const persona = reqPayload.persona || null;
+    const userName =
+      (persona && persona.name && persona.name.trim()) ||
+      this.config.general.userName ||
+      "Kullanici";
     const apiMessages = buildNormalizedMessages({
       character: reqPayload.character,
+      persona,
       userName,
       systemPrompt: sampling.systemPrompt,
       messages: reqPayload.messages,
       mode: reqPayload.mode || "chat",
+      authorsNote: reqPayload.authorsNote || null,
+      loreEntries: reqPayload.loreEntries || [],
+      ctxSize: this.config.runtime.ctxSize,
     });
 
     const stopList = [`\n${userName}:`, `\n${userName} :`];
@@ -646,4 +770,7 @@ class LlmHost extends EventEmitter {
 
 module.exports = {
   LlmHost,
+  buildNormalizedMessages,
+  selectTriggeredLore,
+  injectAuthorsNoteIntoTurns,
 };

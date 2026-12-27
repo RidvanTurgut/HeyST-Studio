@@ -33,6 +33,34 @@ contextBridge.exposeInMainWorld("heyst", {
   createChat: (charId) => ipcRenderer.invoke("store:create-chat", charId),
   saveChat: (chat) => ipcRenderer.invoke("store:save-chat", chat),
   deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
+  branchChat: (chatId, upToIndex) => ipcRenderer.invoke("store:branch-chat", chatId, upToIndex),
+
+  // Avatar & SillyTavern Kart IO
+  pickCharacterAvatar: () => ipcRenderer.invoke("char:pick-avatar"),
+  importCardDialog: () => ipcRenderer.invoke("card:import-dialog"),
+  importCardBuffer: (opts) => ipcRenderer.invoke("card:import-buffer", opts),
+  exportCardDialog: (opts) => ipcRenderer.invoke("card:export-dialog", opts),
+
+  // Personalalar
+  listPersonas: () => ipcRenderer.invoke("persona:list"),
+  savePersona: (personaObj) => ipcRenderer.invoke("persona:save", personaObj),
+  deletePersona: (id) => ipcRenderer.invoke("persona:delete", id),
+  setActivePersona: (id) => ipcRenderer.invoke("persona:set-active", id),
+  pickPersonaAvatar: () => ipcRenderer.invoke("persona:pick-avatar"),
+
+  // Lorebook / World Info
+  listLoreEntries: (charId) => ipcRenderer.invoke("lore:list", charId),
+  saveLoreEntry: (entry) => ipcRenderer.invoke("lore:save", entry),
+  deleteLoreEntry: (id) => ipcRenderer.invoke("lore:delete", id),
+  importLoreDialog: (charId) => ipcRenderer.invoke("lore:import-dialog", charId),
+  exportLoreDialog: (charId) => ipcRenderer.invoke("lore:export-dialog", charId),
+
+  // Ceviri
+  translateText: (opts) => ipcRenderer.invoke("translate:text", opts),
+  getLocalTranslatorStatus: () => ipcRenderer.invoke("translate:local-status"),
+  downloadLocalTranslator: () => ipcRenderer.invoke("translate:local-download"),
+  deleteLocalTranslator: () => ipcRenderer.invoke("translate:local-delete"),
+  onTranslateLocalProgress: (cb) => listen("translate:local-progress", cb),
 
   // Canli sohbet akisi
   sendChat: (payload) => ipcRenderer.invoke("chat:send", payload),

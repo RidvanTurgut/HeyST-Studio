@@ -10,12 +10,24 @@ const {
   nativeImage,
   shell,
 } = require("electron");
+const fs = require("fs");
+const path = require("path");
 const { pathToFileURL } = require("url");
 
 const { createPaths, ensureRuntimeDirs, applyNotContentIndexed, isFile } = require("./paths");
 const { loadConfig, toStorablePath, resolveStoredPath } = require("./config");
 const { Store } = require("./store");
 const { LlmHost } = require("./llm-host");
+const {
+  isPngBuffer,
+  parseCharacterCardBuffer,
+  parseCharacterCardFile,
+  exportCharacterCardPng,
+  exportCharacterCardJson,
+  parseLorebookJson,
+  exportLorebookJson,
+} = require("./card-io");
+const { TranslatorService } = require("./translator");
 const {
   getGpuInfo,
   listLocalModels,
@@ -53,6 +65,7 @@ let tray = null;
 let store = null;
 let llm = null;
 let downloader = null;
+let translator = null;
 let gpuInfoCache = null;
 let isQuitting = false;
 let quitPromise = null;
@@ -257,7 +270,44 @@ function mergeConfig(partial) {
     general: { ...cur.general, ...((partial && partial.general) || {}) },
     runtime: { ...cur.runtime, ...((partial && partial.runtime) || {}) },
     sampling: { ...cur.sampling, ...((partial && partial.sampling) || {}) },
+    translation: { ...cur.translation, ...((partial && partial.translation) || {}) },
   };
+}
+
+function getActivePersona() {
+  if (!store || !llm) return null;
+  return store.getPersona(llm.config.activePersonaId);
+}
+
+function getActiveUserName() {
+  const p = getActivePersona();
+  return (p && p.name) || (llm && llm.config.general.userName) || "Kullanici";
+}
+
+function safeFileStem(name, fallback = "karakter") {
+  const clean = String(name || "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/\s+/g, "_")
+    .slice(0, 64)
+    .trim();
+  return clean || fallback;
+}
+
+function importParsedCard(parsed) {
+  let avatarFile = "";
+  if (parsed.avatarBuffer) {
+    avatarFile = store.saveAvatarBuffer(parsed.avatarBuffer, parsed.avatarExt || ".png", "char");
+  }
+  const saved = store.saveCharacter({
+    ...parsed.character,
+    avatar: avatarFile,
+  });
+  let importedLoreCount = 0;
+  if (Array.isArray(parsed.loreEntries) && parsed.loreEntries.length > 0) {
+    const res = store.importLoreEntries(parsed.loreEntries, saved.id);
+    importedLoreCount = res.count;
+  }
+  return { ok: true, character: saved, importedLoreCount };
 }
 
 function registerIpc() {
@@ -290,17 +340,249 @@ function registerIpc() {
   ipcMain.handle("store:delete-character", guard((id) => store.deleteCharacter(id)));
   ipcMain.handle("store:list-chats", guard((charId) => store.listChats(charId)));
   ipcMain.handle("store:get-chat", guard((chatId) => store.getChat(chatId)));
-  ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, llm.config.general.userName)));
+  ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, getActiveUserName())));
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
+  ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
+
+  // Avatar & SillyTavern Kart IO
+  ipcMain.handle("char:pick-avatar", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Avatar Görseli Seç",
+      properties: ["openFile"],
+      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    const fileName = store.saveAvatarFromFile(res.filePaths[0], "char");
+    return { ok: true, fileName, avatarUrl: store.getAvatarUrl(fileName) };
+  }));
+
+  ipcMain.handle("card:import-dialog", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Karakter Kartı İçe Aktar (.png / .json)",
+      properties: ["openFile"],
+      filters: [
+        { name: "SillyTavern Kartları", extensions: ["png", "json"] },
+        { name: "Tüm Dosyalar", extensions: ["*"] },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const parsed = parseCharacterCardFile(res.filePaths[0]);
+      return importParsedCard(parsed);
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("card:import-buffer", guard(async (opts) => {
+    try {
+      const fileName = String((opts && opts.fileName) || "");
+      const rawData = opts && opts.data;
+      const buf =
+        typeof rawData === "string"
+          ? Buffer.from(rawData, "base64")
+          : Buffer.from(rawData || []);
+      if (!buf.length) throw new Error("Boş dosya bırakıldı.");
+      const parsed = parseCharacterCardBuffer(buf, fileName);
+      return importParsedCard(parsed);
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("card:export-dialog", guard(async (opts) => {
+    try {
+      const charId = opts && opts.characterId;
+      const format = String((opts && opts.format) || "png").toLowerCase() === "json" ? "json" : "png";
+      const character = store.getCharacter(charId);
+      if (!character) return { ok: false, error: "Dışa aktarılacak karakter bulunamadı." };
+
+      const defaultName = `${safeFileStem(character.name)}.${format}`;
+      const res = await dialog.showSaveDialog(mainWindow, {
+        title: `Karakter Kartını Dışa Aktar (.${format})`,
+        defaultPath: defaultName,
+        filters:
+          format === "png"
+            ? [{ name: "PNG Karakter Kartı", extensions: ["png"] }]
+            : [{ name: "JSON Karakter Kartı", extensions: ["json"] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+
+      const charLore = store
+        .listLoreEntries(character.id)
+        .filter((e) => e.characterId === character.id);
+
+      if (format === "json") {
+        const jsonText = exportCharacterCardJson(character, charLore);
+        fs.writeFileSync(res.filePath, jsonText, "utf-8");
+        return { ok: true, filePath: res.filePath };
+      }
+
+      let basePng = null;
+      const avatarFull = store.resolveAvatarPath(character.avatar);
+      if (avatarFull) {
+        const rawBuf = fs.readFileSync(avatarFull);
+        if (isPngBuffer(rawBuf)) {
+          basePng = rawBuf;
+        } else {
+          const img = nativeImage.createFromPath(avatarFull);
+          if (!img.isEmpty()) basePng = img.toPNG();
+        }
+      }
+
+      const outPng = exportCharacterCardPng(character, basePng, charLore);
+      fs.writeFileSync(res.filePath, outPng);
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  // Personalalar
+  ipcMain.handle("persona:list", guard(() => ({
+    items: store.listPersonas(),
+    activeId: (getActivePersona() || {}).id || "",
+  })));
+
+  ipcMain.handle("persona:save", guard((personaObj) => {
+    const saved = store.savePersona(personaObj);
+    const active = getActivePersona();
+    if (!llm.config.activePersonaId || (active && active.id === saved.id)) {
+      llm.updateConfig(
+        mergeConfig({
+          activePersonaId: saved.id,
+          general: { userName: saved.name },
+        })
+      );
+    }
+    return saved;
+  }));
+
+  ipcMain.handle("persona:delete", guard((id) => {
+    const res = store.deletePersona(id);
+    if (!res.ok) return res;
+    if (llm.config.activePersonaId === id) {
+      const next = store.listPersonas()[0];
+      if (next) {
+        llm.updateConfig(
+          mergeConfig({
+            activePersonaId: next.id,
+            general: { userName: next.name },
+          })
+        );
+      }
+    }
+    return { ok: true };
+  }));
+
+  ipcMain.handle("persona:set-active", guard((id) => {
+    const target = store.getPersona(id);
+    if (!target) return { ok: false, error: "Persona bulunamadı." };
+    llm.updateConfig(
+      mergeConfig({
+        activePersonaId: target.id,
+        general: { userName: target.name },
+      })
+    );
+    return { ok: true, persona: target };
+  }));
+
+  ipcMain.handle("persona:pick-avatar", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Persona Avatarı Seç",
+      properties: ["openFile"],
+      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    const fileName = store.saveAvatarFromFile(res.filePaths[0], "persona");
+    return { ok: true, fileName, avatarUrl: store.getAvatarUrl(fileName) };
+  }));
+
+  // Lorebook / World Info
+  ipcMain.handle("lore:list", guard((charId) => store.listLoreEntries(charId || "")));
+  ipcMain.handle("lore:save", guard((entry) => store.saveLoreEntry(entry)));
+  ipcMain.handle("lore:delete", guard((id) => store.deleteLoreEntry(id)));
+
+  ipcMain.handle("lore:import-dialog", guard(async (characterId = "") => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Lorebook / World Info İçe Aktar (.json)",
+      properties: ["openFile"],
+      filters: [{ name: "JSON Dosyaları", extensions: ["json"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const text = fs.readFileSync(res.filePaths[0], "utf-8");
+      const entries = parseLorebookJson(text);
+      const imported = store.importLoreEntries(entries, characterId || "");
+      return { ok: true, count: imported.count };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("lore:export-dialog", guard(async (characterId = "") => {
+    const entries = store.listLoreEntries(characterId || "");
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: "Lorebook / World Info Dışa Aktar (.json)",
+      defaultPath: "heyst-lorebook.json",
+      filters: [{ name: "JSON Dosyaları", extensions: ["json"] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      const jsonText = exportLorebookJson(entries);
+      fs.writeFileSync(res.filePath, jsonText, "utf-8");
+      return { ok: true, filePath: res.filePath, count: entries.length };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  // Ceviri (Online + Yerel CPU)
+  ipcMain.handle("translate:text", guard(async (opts) => {
+    try {
+      const mergedCfg = {
+        ...llm.config.translation,
+        ...((opts && opts.configOverride) || {}),
+      };
+      const translated = await translator.translate(opts && opts.text, {
+        sourceLang: opts && opts.sourceLang,
+        targetLang: opts && opts.targetLang,
+        config: mergedCfg,
+      });
+      return { ok: true, text: translated };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("translate:local-status", guard(() => translator.getLocalStatus()));
+  ipcMain.handle("translate:local-download", guard(async () => {
+    return translator.downloadLocalModels((st) => sendMain("translate:local-progress", st));
+  }));
+  ipcMain.handle("translate:local-delete", guard(async () => {
+    const res = await translator.deleteLocalModels();
+    sendMain("translate:local-progress", translator.getLocalStatus());
+    return res;
+  }));
 
   // Canli sohbet akisi
   ipcMain.handle("chat:send", guard((payload) => {
-    llm.streamChat(payload, {
-      onDelta: (d) => sendMain("chat:delta", d),
-      onDone: (d) => sendMain("chat:done", d),
-      onError: (e) => sendMain("chat:error", e),
-    });
+    const persona = getActivePersona();
+    const charId = payload && payload.character ? payload.character.id : "";
+    const loreEntries = store.listLoreEntries(charId);
+    llm.streamChat(
+      {
+        ...payload,
+        persona,
+        loreEntries,
+      },
+      {
+        onDelta: (d) => sendMain("chat:delta", d),
+        onDone: (d) => sendMain("chat:done", d),
+        onError: (e) => sendMain("chat:error", e),
+      }
+    );
     return { ok: true };
   }));
   ipcMain.handle("chat:abort", guard(() => {
@@ -395,6 +677,16 @@ app.whenReady().then(() => {
   const initialConfig = loadConfig(paths.configPath);
   store = new Store(paths);
   llm = new LlmHost(paths, initialConfig);
+  translator = new TranslatorService(paths, (m) => llm.log(m));
+
+  // Ilk acilista aktif persona yoksa varsayilan personayi sec
+  const defaultPersona = store.getPersona(initialConfig.activePersonaId);
+  if (defaultPersona && !initialConfig.activePersonaId) {
+    if (initialConfig.general.userName && defaultPersona.id === "persona_default" && defaultPersona.name === "Kullanıcı" && initialConfig.general.userName !== "Kullanici") {
+      store.savePersona({ ...defaultPersona, name: initialConfig.general.userName });
+    }
+    llm.updateConfig(mergeConfig({ activePersonaId: defaultPersona.id }));
+  }
 
   downloader = new ModelDownloader(paths, (m) => llm.log(m), {
     onUpdate: (queue) => sendMain("dl:queue", queue),

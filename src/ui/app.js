@@ -6,8 +6,12 @@ const RING_CIRC = 2 * Math.PI * 13;
 let appState = null;
 let characters = [];
 let chats = [];
+let personas = [];
+let activePersona = null;
+let loreEntries = [];
 let activeCharacter = null;
 let activeChat = null;
+let localTrStatus = null;
 
 let downloadQueue = [];
 let localModels = [];
@@ -18,7 +22,10 @@ let currentDirectFiles = [];
 
 let activeRequest = null; // { requestId, msgId, swipeIndex, mode, baseText }
 let editingMsgId = null;
+let translatingMsgIds = new Set();
+let dragDepth = 0;
 
+// --- Yardimcilar ---
 function fmtSize(bytes) {
   if (!bytes) return "-";
   if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + " GB";
@@ -45,6 +52,167 @@ function formatRoleplayText(raw) {
   html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
   html = html.replace(/&quot;([^&]+?)&quot;/g, '<span class="quote">&quot;$1&quot;</span>');
   return html;
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+// --- Toast (kisa sureli kullanici bildirimleri) ve Kalici Banner ayrimi ---
+function showToast(type, text, durationMs = 2800) {
+  if (!text) return;
+  const container = $("toastContainer");
+  if (!container) return;
+
+  const toast = document.createElement("div");
+  toast.className = `toast ${type || "ok"}`;
+  toast.textContent = text;
+  container.appendChild(toast);
+
+  const visibleMs = Math.max(2500, Number(durationMs) || 2800);
+  setTimeout(() => {
+    toast.classList.add("fade-out");
+    setTimeout(() => {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 280);
+  }, visibleMs);
+}
+
+function showBanner(type, text, actionLabel = "", actionFn = null) {
+  const box = $("bannerBox");
+  if (!text) {
+    box.className = "banner hidden";
+    box.innerHTML = "";
+    return;
+  }
+  box.className = `banner ${type}`;
+  box.innerHTML = "";
+  const span = document.createElement("span");
+  span.textContent = text;
+  box.appendChild(span);
+
+  if (actionLabel && actionFn) {
+    const btn = document.createElement("button");
+    btn.className = "btn sm primary";
+    btn.textContent = actionLabel;
+    btn.onclick = actionFn;
+    box.appendChild(btn);
+  }
+}
+
+function showModalNotice(type, text) {
+  const box = $("modalNotice");
+  if (!text) {
+    box.className = "banner hidden";
+    box.textContent = "";
+    return;
+  }
+  box.className = `banner ${type}`;
+  box.textContent = text;
+}
+
+// --- Avatar Yardimcisi ---
+function renderAvatarElement(el, info) {
+  if (!el) return;
+  el.innerHTML = "";
+  const name = (info && info.name) || "?";
+  const color = (info && info.color) || "#5b8cff";
+  const avatarUrl = (info && info.avatarUrl) || "";
+  el.style.background = color;
+
+  if (avatarUrl) {
+    const img = document.createElement("img");
+    img.className = "avatar-img";
+    img.src = avatarUrl;
+    img.alt = name;
+    img.onerror = () => {
+      el.innerHTML = "";
+      el.textContent = name.slice(0, 1).toUpperCase();
+    };
+    el.appendChild(img);
+  } else {
+    el.textContent = name.slice(0, 1).toUpperCase();
+  }
+}
+
+// --- Swipe & Ceviri Yapisi Yardimcilari ---
+function normalizeSwipe(raw) {
+  if (raw && typeof raw === "object") {
+    const translated = String(raw.translated || "");
+    return {
+      original: String(raw.original || ""),
+      translated,
+      showTranslated: Boolean(raw.showTranslated && translated),
+      originalLang: String(raw.originalLang || ""),
+      translatedLang: String(raw.translatedLang || ""),
+    };
+  }
+  return {
+    original: String(raw || ""),
+    translated: "",
+    showTranslated: false,
+    originalLang: "",
+    translatedLang: "",
+  };
+}
+
+function getActiveSwipeIndex(msg) {
+  if (!msg || !Array.isArray(msg.swipes) || msg.swipes.length === 0) return 0;
+  return Math.max(0, Math.min(msg.swipes.length - 1, msg.activeSwipe || 0));
+}
+
+function getActiveSwipe(msg) {
+  if (!msg) return normalizeSwipe("");
+  if (Array.isArray(msg.swipes) && msg.swipes.length > 0) {
+    return normalizeSwipe(msg.swipes[getActiveSwipeIndex(msg)]);
+  }
+  return normalizeSwipe(msg.content || "");
+}
+
+function updateActiveSwipe(msg, updater) {
+  if (!Array.isArray(msg.swipes) || msg.swipes.length === 0) {
+    msg.swipes = [normalizeSwipe(msg.content || "")];
+    msg.activeSwipe = 0;
+  }
+  const idx = getActiveSwipeIndex(msg);
+  const cur = normalizeSwipe(msg.swipes[idx]);
+  msg.swipes[idx] = typeof updater === "function" ? updater(cur) : normalizeSwipe(updater);
+  return msg.swipes[idx];
+}
+
+function getDisplayText(msg) {
+  const sw = getActiveSwipe(msg);
+  return sw.showTranslated && sw.translated ? sw.translated : sw.original;
+}
+
+function getTranslationConfig() {
+  return (
+    (appState && appState.config && appState.config.translation) || {
+      mode: "off",
+      provider: "google",
+      userLang: "tr",
+      modelLang: "en",
+      libreUrl: "https://lingva.ml",
+      libreApiKey: "",
+      deeplApiKey: "",
+    }
+  );
+}
+
+function getModelText(msg) {
+  const sw = getActiveSwipe(msg);
+  const tr = getTranslationConfig();
+  if (tr.mode === "both" && tr.userLang !== tr.modelLang) {
+    if (sw.originalLang === tr.modelLang && sw.original) return sw.original;
+    if (sw.translatedLang === tr.modelLang && sw.translated) return sw.translated;
+  }
+  return sw.original;
 }
 
 function createProgressRing(percent, mode = "downloading", mini = false) {
@@ -88,44 +256,30 @@ function createProgressRing(percent, mode = "downloading", mini = false) {
   return wrap;
 }
 
-function showBanner(type, text, actionLabel = "", actionFn = null) {
-  const box = $("bannerBox");
-  if (!text) {
-    box.className = "banner hidden";
-    box.innerHTML = "";
-    return;
+// --- Sag Cekmece Sekme Gecisi ---
+function switchDrawerTab(name) {
+  for (const k of ["settings", "roleplay", "translate"]) {
+    $("dtab_" + k).classList.toggle("active", k === name);
+    $("dpane_" + k).classList.toggle("hidden", k !== name);
   }
-  box.className = `banner ${type}`;
-  box.innerHTML = "";
-  const span = document.createElement("span");
-  span.textContent = text;
-  box.appendChild(span);
-
-  if (actionLabel && actionFn) {
-    const btn = document.createElement("button");
-    btn.className = "btn sm primary";
-    btn.textContent = actionLabel;
-    btn.onclick = actionFn;
-    box.appendChild(btn);
+  if (name === "translate") {
+    refreshLocalTranslatorStatus();
   }
-}
-
-function showModalNotice(type, text) {
-  const box = $("modalNotice");
-  if (!text) {
-    box.className = "banner hidden";
-    box.textContent = "";
-    return;
-  }
-  box.className = `banner ${type}`;
-  box.textContent = text;
 }
 
 // --- Durum & Baslik Cubugu ---
 function renderAppState(st) {
   appState = st;
   const dot = $("modelDot");
-  dot.className = "status-dot " + (st.phase === "ready" ? "ready" : st.phase === "loading" ? "loading" : st.phase === "error" ? "error" : "idle");
+  dot.className =
+    "status-dot " +
+    (st.phase === "ready"
+      ? "ready"
+      : st.phase === "loading"
+      ? "loading"
+      : st.phase === "error"
+      ? "error"
+      : "idle");
 
   if (st.phase === "ready" && st.loadedModelName) {
     $("modelPillText").textContent = st.loadedModelName;
@@ -143,6 +297,7 @@ function renderAppState(st) {
   $("btnAbort").classList.toggle("hidden", !st.generating);
   $("btnContinue").disabled = Boolean(st.generating);
 
+  // Kalici motor/model uyarilari (Toast'lari kesinlikle silmez)
   if (!st.engineReady) {
     showBanner("err", "Gömülü RTX CUDA motoru (llama-server.exe) bulunamadı.");
   } else if (st.phase === "error" && st.errorDetail) {
@@ -161,12 +316,13 @@ function renderAppState(st) {
   }
 
   fillSettingsForm(st.config);
+  fillTranslationForm(st.config);
   updateContextMeter();
 }
 
 function fillSettingsForm(cfg) {
   if (!cfg) return;
-  $("cfgUserName").value = cfg.general.userName || "Kullanici";
+  $("cfgUserName").value = (activePersona && activePersona.name) || cfg.general.userName || "Kullanici";
   $("cfgAutoStart").checked = Boolean(cfg.general.autoStart);
   $("modelsDirInput").value = cfg.general.modelsDir || "models";
 
@@ -214,6 +370,253 @@ function readSettingsForm() {
   };
 }
 
+function updateTranslationProviderFields() {
+  const prov = $("trProvider").value;
+  $("trLibreBlock").classList.toggle("hidden", prov !== "libre");
+  $("trDeepLBlock").classList.toggle("hidden", prov !== "deepl");
+}
+
+function fillTranslationForm(cfg) {
+  if (!cfg || !cfg.translation) return;
+  const t = cfg.translation;
+  $("trMode").value = t.mode || "off";
+  $("trProvider").value = t.provider || "google";
+  $("trUserLang").value = t.userLang || "tr";
+  $("trModelLang").value = t.modelLang || "en";
+  $("trLibreUrl").value = t.libreUrl || "";
+  $("trLibreKey").value = t.libreApiKey || "";
+  $("trDeepLKey").value = t.deeplApiKey || "";
+  updateTranslationProviderFields();
+}
+
+function readTranslationForm() {
+  return {
+    translation: {
+      mode: $("trMode").value,
+      provider: $("trProvider").value,
+      userLang: $("trUserLang").value,
+      modelLang: $("trModelLang").value,
+      libreUrl: $("trLibreUrl").value.trim(),
+      libreApiKey: $("trLibreKey").value.trim(),
+      deeplApiKey: $("trDeepLKey").value.trim(),
+    },
+  };
+}
+
+function renderLocalTranslatorStatus(st) {
+  if (!st) return;
+  localTrStatus = st;
+  const badge = $("localTrBadge");
+  const sizeEl = $("localTrSize");
+  const progWrap = $("localTrProgressWrap");
+  const btnDl = $("btnDownloadLocalTr");
+  const btnDel = $("btnDeleteLocalTr");
+
+  if (st.downloading) {
+    badge.className = "tag tag-queue";
+    badge.textContent = "İndiriliyor...";
+    progWrap.classList.remove("hidden");
+    const p = st.progress || {};
+    $("localTrStage").textContent = p.stage || "İndiriliyor...";
+    $("localTrPct").textContent = `${p.percent || 0}%`;
+    $("localTrBar").style.width = `${p.percent || 0}%`;
+    $("localTrFile").textContent = p.file || "\u00a0";
+    btnDl.disabled = true;
+    btnDl.textContent = `İndiriliyor (${p.percent || 0}%)...`;
+    btnDel.classList.add("hidden");
+  } else if (st.installed) {
+    badge.className = "tag tag-ok";
+    badge.textContent = "✓ Çevrimdışı Hazır";
+    sizeEl.textContent = st.sizeBytes ? fmtSize(st.sizeBytes) : "";
+    progWrap.classList.add("hidden");
+    btnDl.disabled = false;
+    btnDl.textContent = "Modeli Doğrula / Güncelle";
+    btnDel.classList.remove("hidden");
+  } else {
+    badge.className = "tag";
+    badge.textContent = "Kurulu Değil";
+    sizeEl.textContent = st.sizeBytes > 1024 ? fmtSize(st.sizeBytes) : "";
+    progWrap.classList.add("hidden");
+    btnDl.disabled = false;
+    btnDl.textContent = "Yerel Çeviri Modelini İndir";
+    btnDel.classList.toggle("hidden", !(st.sizeBytes > 1024));
+  }
+}
+
+async function refreshLocalTranslatorStatus() {
+  try {
+    const st = await window.heyst.getLocalTranslatorStatus();
+    renderLocalTranslatorStatus(st);
+  } catch {}
+}
+
+// --- Personalalar ---
+async function refreshPersonas() {
+  const res = await window.heyst.listPersonas();
+  personas = (res && res.items) || [];
+  const activeId = (res && res.activeId) || "";
+  activePersona = personas.find((p) => p.id === activeId) || personas[0] || null;
+  renderPersonaPanel();
+}
+
+function renderPersonaPanel() {
+  const sel = $("personaSelect");
+  sel.innerHTML = "";
+  for (const p of personas) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (activePersona && p.id === activePersona.id) opt.selected = true;
+    sel.appendChild(opt);
+  }
+
+  if (activePersona) {
+    renderAvatarElement($("activePersonaAvatar"), activePersona);
+    $("activePersonaDesc").textContent = activePersona.description || "Açıklama eklenmemiş";
+    $("cfgUserName").value = activePersona.name;
+  }
+  $("btnDeletePersona").disabled = personas.length <= 1;
+}
+
+function openPersonaModal(personaObj = null) {
+  $("personaModalTitle").textContent = personaObj ? "Personayı Düzenle" : "Yeni Persona";
+  $("peId").value = personaObj ? personaObj.id : "";
+  $("peAvatar").value = personaObj ? personaObj.avatar || "" : "";
+  $("peName").value = personaObj ? personaObj.name || "" : "";
+  $("peDesc").value = personaObj ? personaObj.description || "" : "";
+  renderAvatarElement($("peAvatarPreview"), {
+    name: (personaObj && personaObj.name) || "K",
+    color: (personaObj && personaObj.color) || "#3b82f6",
+    avatarUrl: (personaObj && personaObj.avatarUrl) || "",
+  });
+  $("personaModal").classList.remove("hidden");
+}
+
+// --- Author's Note (Sohbet Bazli) ---
+function fillAuthorsNoteForm() {
+  const an = (activeChat && activeChat.authorsNote) || { text: "", depth: 2, enabled: true };
+  $("anEnabled").checked = an.enabled !== false;
+  $("anDepth").value = Number.isFinite(Number(an.depth)) ? Number(an.depth) : 2;
+  $("anText").value = an.text || "";
+}
+
+async function saveAuthorsNote(showNotification = true) {
+  if (!activeChat) return;
+  const depthNum = Number.parseInt($("anDepth").value, 10);
+  activeChat.authorsNote = {
+    enabled: $("anEnabled").checked,
+    depth: Number.isFinite(depthNum) ? Math.max(0, Math.min(20, depthNum)) : 2,
+    text: $("anText").value,
+  };
+  await window.heyst.saveChat(activeChat);
+  if (showNotification) {
+    showToast("ok", "Author's Note kaydedildi.");
+  }
+}
+
+// --- Lorebook / World Info ---
+async function refreshLorebook() {
+  const charId = activeCharacter ? activeCharacter.id : "";
+  loreEntries = (await window.heyst.listLoreEntries(charId)) || [];
+  renderLoreList();
+}
+
+function renderLoreList() {
+  const box = $("loreList");
+  box.innerHTML = "";
+  if (!loreEntries.length) {
+    box.innerHTML = '<div class="muted" style="font-size:11.5px;padding:6px 2px">Henüz Lorebook kaydı yok. Yeni kayıt ekleyebilir veya SillyTavern .json dosyası içe aktarabilirsin.</div>';
+    return;
+  }
+
+  for (const entry of loreEntries) {
+    const card = document.createElement("div");
+    card.className = "lore-item" + (entry.enabled === false ? " disabled" : "");
+
+    const top = document.createElement("div");
+    top.className = "lore-top";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "lore-title-wrap";
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.checked = entry.enabled !== false;
+    chk.title = "Aktif / Pasif";
+    chk.onchange = async () => {
+      await window.heyst.saveLoreEntry({ ...entry, enabled: chk.checked });
+      await refreshLorebook();
+    };
+
+    const title = document.createElement("span");
+    title.className = "lore-title";
+    title.textContent = entry.title || "Kayıt";
+    titleWrap.append(chk, title);
+
+    const actions = document.createElement("div");
+    actions.className = "btn-row-tight";
+    const btnEd = document.createElement("button");
+    btnEd.className = "msg-tool";
+    btnEd.textContent = "Düzenle";
+    btnEd.onclick = () => openLoreModal(entry);
+    actions.appendChild(btnEd);
+
+    top.append(titleWrap, actions);
+    card.appendChild(top);
+
+    const keysRow = document.createElement("div");
+    keysRow.className = "lore-keys";
+    if (entry.constant) {
+      const chip = document.createElement("span");
+      chip.className = "lore-key-chip const";
+      chip.textContent = "Sabit";
+      keysRow.appendChild(chip);
+    }
+    if (entry.characterId) {
+      const chip = document.createElement("span");
+      chip.className = "lore-key-chip";
+      chip.textContent = "Karakter";
+      keysRow.appendChild(chip);
+    }
+    for (const k of (entry.keys || []).slice(0, 6)) {
+      const chip = document.createElement("span");
+      chip.className = "lore-key-chip";
+      chip.textContent = k;
+      keysRow.appendChild(chip);
+    }
+    if ((entry.keys || []).length > 6) {
+      const more = document.createElement("span");
+      more.className = "lore-key-chip";
+      more.textContent = `+${entry.keys.length - 6}`;
+      keysRow.appendChild(more);
+    }
+    card.appendChild(keysRow);
+
+    if (entry.content) {
+      const prev = document.createElement("div");
+      prev.className = "lore-preview";
+      prev.textContent = entry.content;
+      card.appendChild(prev);
+    }
+
+    box.appendChild(card);
+  }
+}
+
+function openLoreModal(entry = null) {
+  $("loreModalTitle").textContent = entry ? "Lorebook Kaydını Düzenle" : "Yeni Lorebook Kaydı";
+  $("leId").value = entry ? entry.id : "";
+  $("leTitle").value = entry ? entry.title || "" : "";
+  $("leOrder").value = entry ? entry.order ?? 100 : 100;
+  $("leKeys").value = entry ? (entry.keys || []).join(", ") : "";
+  $("leScope").value = entry && entry.characterId ? "char" : "";
+  $("leContent").value = entry ? entry.content || "" : "";
+  $("leEnabled").checked = entry ? entry.enabled !== false : true;
+  $("leConstant").checked = entry ? Boolean(entry.constant) : false;
+  $("btnDeleteLore").classList.toggle("hidden", !entry);
+  $("loreModal").classList.remove("hidden");
+}
+
 // --- Karakter & Sohbet Yonetimi ---
 async function refreshCharactersAndChats(selectCharId = null, selectChatId = null) {
   characters = await window.heyst.listCharacters();
@@ -246,9 +649,11 @@ async function refreshCharactersAndChats(selectCharId = null, selectChatId = nul
   }
 
   activeChat = loaded;
+  fillAuthorsNoteForm();
   renderChatList();
   renderChatHeader();
   renderMessages();
+  await refreshLorebook();
   updateContextMeter();
 }
 
@@ -264,8 +669,7 @@ function renderCharacterList() {
 
     const av = document.createElement("span");
     av.className = "mini-avatar";
-    av.style.background = c.color || "#5b8cff";
-    av.textContent = (c.name || "?").slice(0, 1).toUpperCase();
+    renderAvatarElement(av, c);
 
     const lbl = document.createElement("span");
     lbl.className = "nav-label";
@@ -318,6 +722,7 @@ function renderChatList() {
       if (loaded) {
         activeChat = loaded;
         await window.heyst.saveConfig({ lastChatId: loaded.id });
+        fillAuthorsNoteForm();
         renderChatList();
         renderMessages();
         updateContextMeter();
@@ -329,19 +734,64 @@ function renderChatList() {
 
 function renderChatHeader() {
   if (!activeCharacter) return;
-  $("chatAvatar").textContent = (activeCharacter.name || "?").slice(0, 1).toUpperCase();
-  $("chatAvatar").style.background = activeCharacter.color || "#5b8cff";
+  renderAvatarElement($("chatAvatar"), activeCharacter);
   $("chatCharName").textContent = activeCharacter.name;
   $("chatCharTag").textContent = activeCharacter.tagline || "";
 }
 
-function getActiveText(msg) {
-  if (!msg) return "";
-  if (Array.isArray(msg.swipes) && msg.swipes.length > 0) {
-    const idx = Math.max(0, Math.min(msg.swipes.length - 1, msg.activeSwipe || 0));
-    return msg.swipes[idx] || "";
+// --- Mesaj Bazli Ceviri ---
+async function translateSingleMessage(msg) {
+  if (!msg || translatingMsgIds.has(msg.id)) return;
+  const sw = getActiveSwipe(msg);
+  const sourceText = sw.original.trim();
+  if (!sourceText) return;
+
+  const tr = getTranslationConfig();
+  let sourceLang = tr.modelLang || "en";
+  let targetLang = tr.userLang || "tr";
+
+  if (msg.role === "user") {
+    if (sw.originalLang === tr.userLang || !sw.originalLang) {
+      sourceLang = tr.userLang || "tr";
+      targetLang = tr.modelLang || "en";
+    }
+  } else {
+    sourceLang = tr.modelLang || "en";
+    targetLang = tr.userLang || "tr";
   }
-  return msg.content || "";
+
+  if (sourceLang === targetLang) {
+    sourceLang = "auto";
+    targetLang = tr.userLang || "tr";
+  }
+
+  translatingMsgIds.add(msg.id);
+  renderMessages(false);
+
+  try {
+    const res = await window.heyst.translateText({
+      text: sourceText,
+      sourceLang,
+      targetLang,
+    });
+    if (!res || !res.ok) {
+      showToast("err", (res && res.error) || "Çeviri başarısız oldu.", 3500);
+      return;
+    }
+    updateActiveSwipe(msg, (cur) => ({
+      ...cur,
+      translated: res.text,
+      originalLang: cur.originalLang || sourceLang,
+      translatedLang: targetLang,
+      showTranslated: true,
+    }));
+    await window.heyst.saveChat(activeChat);
+  } catch (err) {
+    showToast("err", String(err.message || err), 3500);
+  } finally {
+    translatingMsgIds.delete(msg.id);
+    renderMessages(false);
+  }
 }
 
 function renderMessages(scrollBottom = true) {
@@ -349,12 +799,17 @@ function renderMessages(scrollBottom = true) {
   list.innerHTML = "";
   if (!activeChat || !Array.isArray(activeChat.messages)) return;
 
-  const userName = (appState && appState.config && appState.config.general.userName) || "Kullanici";
+  const userName =
+    (activePersona && activePersona.name) ||
+    (appState && appState.config && appState.config.general.userName) ||
+    "Kullanici";
   const charName = (activeCharacter && activeCharacter.name) || "Karakter";
 
   activeChat.messages.forEach((msg, idx) => {
     const isLast = idx === activeChat.messages.length - 1;
     const isStreamingThis = Boolean(activeRequest && activeRequest.msgId === msg.id);
+    const isTranslatingThis = translatingMsgIds.has(msg.id);
+    const sw = getActiveSwipe(msg);
 
     const card = document.createElement("div");
     card.className = "msg " + (msg.role === "user" ? "user" : "assistant");
@@ -365,7 +820,27 @@ function renderMessages(scrollBottom = true) {
 
     const author = document.createElement("div");
     author.className = "msg-author";
-    author.textContent = msg.role === "user" ? userName : charName;
+
+    const av = document.createElement("span");
+    av.className = "msg-avatar";
+    if (msg.role === "user") {
+      renderAvatarElement(av, activePersona || { name: userName, color: "#3b82f6" });
+    } else {
+      renderAvatarElement(av, activeCharacter || { name: charName, color: "#5b8cff" });
+    }
+    author.appendChild(av);
+
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = msg.role === "user" ? userName : charName;
+    author.appendChild(nameSpan);
+
+    if (sw.translated) {
+      const badge = document.createElement("span");
+      badge.className = "tr-badge" + (sw.showTranslated ? "" : " orig");
+      badge.textContent = sw.showTranslated ? "Çeviri" : "Orijinal";
+      author.appendChild(badge);
+    }
+
     if (msg.meta && msg.meta.tokPerSec) {
       const sp = document.createElement("span");
       sp.className = "muted";
@@ -409,6 +884,52 @@ function renderMessages(scrollBottom = true) {
     }
 
     if (!isStreamingThis) {
+      // Cevir & Orijinali Gor / Ceviriyi Gor gecisi
+      if (sw.translated) {
+        const btnToggleTr = document.createElement("button");
+        btnToggleTr.className = "msg-tool" + (sw.showTranslated ? " active-tool" : "");
+        btnToggleTr.textContent = sw.showTranslated ? "Orijinali Gör" : "Çeviriyi Gör";
+        btnToggleTr.onclick = async () => {
+          updateActiveSwipe(msg, (cur) => ({ ...cur, showTranslated: !cur.showTranslated }));
+          await window.heyst.saveChat(activeChat);
+          renderMessages(false);
+        };
+        tools.appendChild(btnToggleTr);
+
+        const btnReTr = document.createElement("button");
+        btnReTr.className = "msg-tool";
+        btnReTr.textContent = isTranslatingThis ? "..." : "↻";
+        btnReTr.title = "Güncel sağlayıcıyla yeniden çevir";
+        btnReTr.disabled = isTranslatingThis;
+        btnReTr.onclick = () => translateSingleMessage(msg);
+        tools.appendChild(btnReTr);
+      } else {
+        const btnTr = document.createElement("button");
+        btnTr.className = "msg-tool";
+        btnTr.textContent = isTranslatingThis ? "Çevriliyor..." : "Çevir";
+        btnTr.disabled = isTranslatingThis;
+        btnTr.onclick = () => translateSingleMessage(msg);
+        tools.appendChild(btnTr);
+      }
+
+      // Sohbet Dallandirma (Branch)
+      const btnBranch = document.createElement("button");
+      btnBranch.className = "msg-tool";
+      btnBranch.textContent = "Dallandır";
+      btnBranch.title = "Bu mesaja kadar olan geçmişi yeni bir sohbet olarak kopyala";
+      btnBranch.onclick = async () => {
+        if (activeRequest) return;
+        try {
+          const branched = await window.heyst.branchChat(activeChat.id, idx);
+          await window.heyst.saveConfig({ lastChatId: branched.id });
+          await refreshCharactersAndChats(activeCharacter.id, branched.id);
+          showToast("ok", "Sohbet bu noktadan dallandırıldı.");
+        } catch (err) {
+          showToast("err", String(err.message || err), 3200);
+        }
+      };
+      tools.appendChild(btnBranch);
+
       if (msg.role === "assistant" && isLast && idx > 0) {
         const btnRegen = document.createElement("button");
         btnRegen.className = "msg-tool";
@@ -429,7 +950,10 @@ function renderMessages(scrollBottom = true) {
       const btnCopy = document.createElement("button");
       btnCopy.className = "msg-tool";
       btnCopy.textContent = "Kopyala";
-      btnCopy.onclick = () => navigator.clipboard.writeText(getActiveText(msg));
+      btnCopy.onclick = () => {
+        navigator.clipboard.writeText(getDisplayText(msg));
+        showToast("ok", "Mesaj kopyalandı.");
+      };
       tools.appendChild(btnCopy);
 
       const btnDel = document.createElement("button");
@@ -451,7 +975,7 @@ function renderMessages(scrollBottom = true) {
     if (editingMsgId === msg.id) {
       const ta = document.createElement("textarea");
       ta.className = "edit-area";
-      ta.value = getActiveText(msg);
+      ta.value = getDisplayText(msg);
 
       const actions = document.createElement("div");
       actions.className = "edit-actions";
@@ -466,12 +990,12 @@ function renderMessages(scrollBottom = true) {
       btnSave.className = "btn sm primary";
       btnSave.textContent = "Kaydet";
       btnSave.onclick = async () => {
-        if (!Array.isArray(msg.swipes) || msg.swipes.length === 0) {
-          msg.swipes = [ta.value];
-          msg.activeSwipe = 0;
-        } else {
-          msg.swipes[msg.activeSwipe] = ta.value;
-        }
+        updateActiveSwipe(msg, (cur) => {
+          if (cur.showTranslated && cur.translated) {
+            return { ...cur, translated: ta.value };
+          }
+          return { ...cur, original: ta.value, translated: msg.role === "user" ? "" : cur.translated };
+        });
         editingMsgId = null;
         await window.heyst.saveChat(activeChat);
         renderMessages(false);
@@ -482,7 +1006,9 @@ function renderMessages(scrollBottom = true) {
     } else {
       const body = document.createElement("div");
       body.className = "msg-body";
-      body.innerHTML = formatRoleplayText(getActiveText(msg)) + (isStreamingThis ? '<span class="cursor-blink"></span>' : "");
+      body.innerHTML =
+        formatRoleplayText(getDisplayText(msg)) +
+        (isStreamingThis ? '<span class="cursor-blink"></span>' : "");
       card.appendChild(body);
     }
 
@@ -500,7 +1026,7 @@ async function updateContextMeter() {
     $("ctxMeter").textContent = `Bağlam: 0 / ${maxCtx} token`;
     return;
   }
-  const combined = activeChat.messages.map((m) => getActiveText(m)).join("\n");
+  const combined = activeChat.messages.map((m) => getModelText(m)).join("\n");
   const approx = await window.heyst.countTokens(combined);
   $("ctxMeter").textContent = `Bağlam: ~${approx} / ${maxCtx} token`;
 }
@@ -511,7 +1037,7 @@ function buildHistoryPayload(excludeLastAssistant = false) {
   const slice = excludeLastAssistant ? msgs.slice(0, -1) : msgs;
   return slice.map((m) => ({
     role: m.role,
-    content: getActiveText(m),
+    content: getModelText(m),
   }));
 }
 
@@ -529,10 +1055,38 @@ async function sendUserMessage() {
   input.value = "";
   autoGrowInput();
 
+  const tr = getTranslationConfig();
+  const userSwipe = {
+    original: text,
+    translated: "",
+    showTranslated: false,
+    originalLang: tr.mode === "both" ? tr.userLang : "",
+    translatedLang: tr.mode === "both" ? tr.modelLang : "",
+  };
+
+  if (tr.mode === "both" && tr.userLang !== tr.modelLang) {
+    $("speedMeter").textContent = "Mesaj çevriliyor...";
+    const trRes = await window.heyst.translateText({
+      text,
+      sourceLang: tr.userLang,
+      targetLang: tr.modelLang,
+    });
+    if (trRes && trRes.ok && trRes.text) {
+      userSwipe.translated = trRes.text;
+    } else {
+      showToast(
+        "warn",
+        `Giden mesaj çevrilemedi, orijinal gönderiliyor: ${(trRes && trRes.error) || ""}`,
+        3500
+      );
+    }
+    $("speedMeter").textContent = "";
+  }
+
   const userMsg = {
     id: `m_${Date.now()}_u`,
     role: "user",
-    swipes: [text],
+    swipes: [userSwipe],
     activeSwipe: 0,
     createdAt: Date.now(),
     meta: {},
@@ -540,7 +1094,15 @@ async function sendUserMessage() {
   const aiMsg = {
     id: `m_${Date.now()}_a`,
     role: "assistant",
-    swipes: [""],
+    swipes: [
+      {
+        original: "",
+        translated: "",
+        showTranslated: false,
+        originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
+        translatedLang: "",
+      },
+    ],
     activeSwipe: 0,
     createdAt: Date.now(),
     meta: {},
@@ -563,6 +1125,7 @@ async function sendUserMessage() {
     requestId,
     character: activeCharacter,
     messages: buildHistoryPayload(true),
+    authorsNote: activeChat.authorsNote,
     mode: "chat",
   });
 }
@@ -572,8 +1135,15 @@ async function regenerateLast() {
   const last = activeChat.messages[activeChat.messages.length - 1];
   if (last.role !== "assistant") return;
 
-  if (!Array.isArray(last.swipes)) last.swipes = [getActiveText(last)];
-  last.swipes.push("");
+  const tr = getTranslationConfig();
+  if (!Array.isArray(last.swipes)) last.swipes = [getActiveSwipe(last)];
+  last.swipes.push({
+    original: "",
+    translated: "",
+    showTranslated: false,
+    originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
+    translatedLang: "",
+  });
   last.activeSwipe = last.swipes.length - 1;
 
   const requestId = `req_${Date.now()}`;
@@ -590,6 +1160,7 @@ async function regenerateLast() {
     requestId,
     character: activeCharacter,
     messages: buildHistoryPayload(true),
+    authorsNote: activeChat.authorsNote,
     mode: "chat",
   });
 }
@@ -601,12 +1172,21 @@ async function continueLast() {
     return;
   }
 
+  const tr = getTranslationConfig();
   let last = activeChat.messages[activeChat.messages.length - 1];
   if (last.role !== "assistant") {
     const aiMsg = {
       id: `m_${Date.now()}_a`,
       role: "assistant",
-      swipes: [""],
+      swipes: [
+        {
+          original: "",
+          translated: "",
+          showTranslated: false,
+          originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
+          translatedLang: "",
+        },
+      ],
       activeSwipe: 0,
       createdAt: Date.now(),
       meta: {},
@@ -615,7 +1195,7 @@ async function continueLast() {
     last = aiMsg;
   }
 
-  const baseText = getActiveText(last);
+  const baseText = getActiveSwipe(last).original;
   const requestId = `req_${Date.now()}`;
   activeRequest = {
     requestId,
@@ -630,8 +1210,42 @@ async function continueLast() {
     requestId,
     character: activeCharacter,
     messages: buildHistoryPayload(false),
+    authorsNote: activeChat.authorsNote,
     mode: "continue",
   });
+}
+
+// --- Kart Ice / Disa Aktarim ---
+async function handleCardImportResult(res) {
+  if (!res || res.canceled) return;
+  if (!res.ok) {
+    showToast("err", res.error || "Kart içe aktarılamadı.", 3800);
+    return;
+  }
+  const ch = res.character;
+  $("charModal").classList.add("hidden");
+  await window.heyst.saveConfig({ lastCharacterId: ch.id });
+  await refreshCharactersAndChats(ch.id, null);
+  const loreNote = res.importedLoreCount ? ` (+${res.importedLoreCount} Lorebook kaydı)` : "";
+  showToast("ok", `Karakter içe aktarıldı: ${ch.name}${loreNote}`, 3200);
+}
+
+async function handleDroppedCardFiles(fileList) {
+  const files = Array.from(fileList || []).filter((f) => /\.(png|json)$/i.test(f.name));
+  if (!files.length) {
+    showToast("warn", "Yalnızca .png veya .json karakter kartları desteklenir.");
+    return;
+  }
+  for (const file of files) {
+    try {
+      const buf = await file.arrayBuffer();
+      const b64 = arrayBufferToBase64(buf);
+      const res = await window.heyst.importCardBuffer({ fileName: file.name, data: b64 });
+      await handleCardImportResult(res);
+    } catch (err) {
+      showToast("err", `Kart okunamadı (${file.name}): ${err.message || err}`, 3800);
+    }
+  }
 }
 
 // --- Model Yoneticisi & Kuyruk ---
@@ -1064,12 +1678,20 @@ async function enqueueModel(f) {
 function openCharModal(charObj = null) {
   $("charModalTitle").textContent = charObj ? "Karakteri Düzenle" : "Yeni Karakter";
   $("ceId").value = charObj ? charObj.id : "";
+  $("ceAvatar").value = charObj ? charObj.avatar || "" : "";
   $("ceName").value = charObj ? charObj.name : "";
   $("ceTagline").value = charObj ? charObj.tagline || "" : "";
   $("ceDesc").value = charObj ? charObj.description || "" : "";
   $("cePers").value = charObj ? charObj.personality || "" : "";
   $("ceScen").value = charObj ? charObj.scenario || "" : "";
   $("ceFirst").value = charObj ? charObj.firstMessage || "" : "";
+  $("ceSysPrompt").value = charObj ? charObj.systemPrompt || "" : "";
+  renderAvatarElement($("ceAvatarPreview"), {
+    name: (charObj && charObj.name) || "K",
+    color: (charObj && charObj.color) || "#5b8cff",
+    avatarUrl: (charObj && charObj.avatarUrl) || "",
+  });
+  $("ceExportRow").classList.toggle("hidden", !charObj);
   $("btnDeleteChar").classList.toggle("hidden", !charObj || characters.length <= 1);
   $("charModal").classList.remove("hidden");
 }
@@ -1097,6 +1719,36 @@ function bindEvents() {
   $("btnOpenLogs").onclick = () => window.heyst.openLogs();
   $("btnStopVram").onclick = () => window.heyst.stopModel();
 
+  // Sag cekmece sekmeleri
+  document.querySelectorAll(".drawer-tab[data-dtab]").forEach((btn) => {
+    btn.onclick = () => switchDrawerTab(btn.dataset.dtab);
+  });
+
+  // Surukle-Birak Kart Ice Aktarma
+  document.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+    e.preventDefault();
+    dragDepth += 1;
+    $("dropOverlay").classList.remove("hidden");
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+    e.preventDefault();
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (dragDepth > 0) dragDepth -= 1;
+    if (dragDepth === 0) $("dropOverlay").classList.add("hidden");
+  });
+  document.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $("dropOverlay").classList.add("hidden");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      await handleDroppedCardFiles(e.dataTransfer.files);
+    }
+  });
+
+  // Model Yoneticisi
   $("btnCloseModels").onclick = () => $("modelsModal").classList.add("hidden");
   $("mtab_local").onclick = () => switchModelTab("local");
   $("mtab_hf").onclick = () => switchModelTab("hf");
@@ -1147,6 +1799,44 @@ function bindEvents() {
     await refreshCharactersAndChats(activeCharacter.id, ch.id);
   };
 
+  $("btnImportCardSidebar").onclick = async () => {
+    const res = await window.heyst.importCardDialog();
+    await handleCardImportResult(res);
+  };
+  $("btnImportCardModal").onclick = async () => {
+    const res = await window.heyst.importCardDialog();
+    await handleCardImportResult(res);
+  };
+
+  $("btnExportCardPng").onclick = async () => {
+    const id = $("ceId").value;
+    if (!id) return;
+    const res = await window.heyst.exportCardDialog({ characterId: id, format: "png" });
+    if (res && res.ok) showToast("ok", "Karakter kartı (.png) dışa aktarıldı.");
+    else if (res && !res.canceled) showToast("err", res.error || "Dışa aktarma başarısız.", 3500);
+  };
+  $("btnExportCardJson").onclick = async () => {
+    const id = $("ceId").value;
+    if (!id) return;
+    const res = await window.heyst.exportCardDialog({ characterId: id, format: "json" });
+    if (res && res.ok) showToast("ok", "Karakter kartı (.json) dışa aktarıldı.");
+    else if (res && !res.canceled) showToast("err", res.error || "Dışa aktarma başarısız.", 3500);
+  };
+
+  $("btnPickCharAvatar").onclick = async () => {
+    const res = await window.heyst.pickCharacterAvatar();
+    if (!res || !res.ok) return;
+    $("ceAvatar").value = res.fileName;
+    renderAvatarElement($("ceAvatarPreview"), {
+      name: $("ceName").value || "K",
+      avatarUrl: res.avatarUrl,
+    });
+  };
+  $("btnClearCharAvatar").onclick = () => {
+    $("ceAvatar").value = "";
+    renderAvatarElement($("ceAvatarPreview"), { name: $("ceName").value || "K" });
+  };
+
   $("btnNewChar").onclick = () => openCharModal(null);
   $("btnEditChar").onclick = () => openCharModal(activeCharacter);
   $("btnCloseChar").onclick = () => $("charModal").classList.add("hidden");
@@ -1155,16 +1845,19 @@ function bindEvents() {
   $("btnSaveChar").onclick = async () => {
     const saved = await window.heyst.saveCharacter({
       id: $("ceId").value || undefined,
+      avatar: $("ceAvatar").value,
       name: $("ceName").value,
       tagline: $("ceTagline").value,
       description: $("ceDesc").value,
       personality: $("cePers").value,
       scenario: $("ceScen").value,
       firstMessage: $("ceFirst").value,
+      systemPrompt: $("ceSysPrompt").value,
     });
     $("charModal").classList.add("hidden");
     await window.heyst.saveConfig({ lastCharacterId: saved.id });
     await refreshCharactersAndChats(saved.id, null);
+    showToast("ok", `Karakter kaydedildi: ${saved.name}`);
   };
 
   $("btnDeleteChar").onclick = async () => {
@@ -1175,7 +1868,148 @@ function bindEvents() {
     activeCharacter = null;
     activeChat = null;
     await refreshCharactersAndChats();
+    showToast("ok", "Karakter silindi.");
   };
+
+  // Persona Olaylari
+  $("personaSelect").onchange = async () => {
+    const id = $("personaSelect").value;
+    if (!id) return;
+    await window.heyst.setActivePersona(id);
+    await refreshPersonas();
+    renderMessages(false);
+    showToast("ok", `Aktif persona: ${activePersona ? activePersona.name : ""}`);
+  };
+  $("btnNewPersona").onclick = () => openPersonaModal(null);
+  $("btnEditPersona").onclick = () => openPersonaModal(activePersona);
+  $("btnClosePersona").onclick = () => $("personaModal").classList.add("hidden");
+  $("btnCancelPersona").onclick = () => $("personaModal").classList.add("hidden");
+
+  $("btnPickPersonaAvatar").onclick = async () => {
+    const res = await window.heyst.pickPersonaAvatar();
+    if (!res || !res.ok) return;
+    $("peAvatar").value = res.fileName;
+    renderAvatarElement($("peAvatarPreview"), {
+      name: $("peName").value || "K",
+      color: "#3b82f6",
+      avatarUrl: res.avatarUrl,
+    });
+  };
+  $("btnClearPersonaAvatar").onclick = () => {
+    $("peAvatar").value = "";
+    renderAvatarElement($("peAvatarPreview"), { name: $("peName").value || "K", color: "#3b82f6" });
+  };
+
+  $("btnSavePersona").onclick = async () => {
+    const saved = await window.heyst.savePersona({
+      id: $("peId").value || undefined,
+      name: $("peName").value,
+      description: $("peDesc").value,
+      avatar: $("peAvatar").value,
+    });
+    await window.heyst.setActivePersona(saved.id);
+    $("personaModal").classList.add("hidden");
+    await refreshPersonas();
+    renderMessages(false);
+    showToast("ok", `Persona kaydedildi: ${saved.name}`);
+  };
+
+  $("btnDeletePersona").onclick = async () => {
+    if (!activePersona) return;
+    const res = await window.heyst.deletePersona(activePersona.id);
+    if (!res || !res.ok) {
+      showToast("warn", (res && res.error) || "Persona silinemedi.");
+      return;
+    }
+    await refreshPersonas();
+    renderMessages(false);
+    showToast("ok", "Persona silindi.");
+  };
+
+  // Author's Note
+  $("btnSaveAuthorsNote").onclick = () => saveAuthorsNote(true);
+  $("anEnabled").onchange = () => saveAuthorsNote(false);
+
+  // Lorebook
+  $("btnNewLore").onclick = () => openLoreModal(null);
+  $("btnCloseLore").onclick = () => $("loreModal").classList.add("hidden");
+  $("btnCancelLore").onclick = () => $("loreModal").classList.add("hidden");
+
+  $("btnSaveLore").onclick = async () => {
+    await window.heyst.saveLoreEntry({
+      id: $("leId").value || undefined,
+      title: $("leTitle").value,
+      order: Number($("leOrder").value) || 100,
+      keys: $("leKeys").value,
+      characterId: $("leScope").value === "char" && activeCharacter ? activeCharacter.id : "",
+      content: $("leContent").value,
+      enabled: $("leEnabled").checked,
+      constant: $("leConstant").checked,
+    });
+    $("loreModal").classList.add("hidden");
+    await refreshLorebook();
+    showToast("ok", "Lorebook kaydı kaydedildi.");
+  };
+
+  $("btnDeleteLore").onclick = async () => {
+    const id = $("leId").value;
+    if (!id) return;
+    await window.heyst.deleteLoreEntry(id);
+    $("loreModal").classList.add("hidden");
+    await refreshLorebook();
+    showToast("ok", "Lorebook kaydı silindi.");
+  };
+
+  $("btnImportLore").onclick = async () => {
+    const res = await window.heyst.importLoreDialog("");
+    if (!res || res.canceled) return;
+    if (!res.ok) {
+      showToast("err", res.error || "Lorebook içe aktarılamadı.", 3500);
+      return;
+    }
+    await refreshLorebook();
+    showToast("ok", `${res.count} Lorebook kaydı içe aktarıldı.`);
+  };
+
+  $("btnExportLore").onclick = async () => {
+    const res = await window.heyst.exportLoreDialog("");
+    if (!res || res.canceled) return;
+    if (!res.ok) {
+      showToast("err", res.error || "Lorebook dışa aktarılamadı.", 3500);
+      return;
+    }
+    showToast("ok", `${res.count} Lorebook kaydı dışa aktarıldı.`);
+  };
+
+  // Ceviri Ayarlari & Yerel Model
+  $("trProvider").onchange = () => updateTranslationProviderFields();
+
+  $("btnSaveTranslation").onclick = async () => {
+    await window.heyst.saveConfig(readTranslationForm());
+    showToast("ok", "Çeviri ayarları kaydedildi.");
+  };
+
+  $("btnDownloadLocalTr").onclick = async () => {
+    const res = await window.heyst.downloadLocalTranslator();
+    if (res && res.ok) {
+      showToast("ok", "Yerel EN↔TR çeviri modeli kuruldu (Çevrimdışı hazır).", 3500);
+    } else if (res && res.error) {
+      showToast("err", `İndirme hatası: ${res.error}`, 4500);
+    }
+  };
+
+  $("btnDeleteLocalTr").onclick = async () => {
+    const res = await window.heyst.deleteLocalTranslator();
+    if (res && res.ok) {
+      showToast("ok", "Yerel çeviri modeli silindi.");
+    } else if (res && res.error) {
+      showToast("err", res.error, 3500);
+    }
+  };
+
+  window.heyst.onTranslateLocalProgress((st) => {
+    renderLocalTranslatorStatus(st);
+  });
 
   // Composer
   $("msgInput").addEventListener("input", autoGrowInput);
@@ -1189,20 +2023,30 @@ function bindEvents() {
   $("btnContinue").onclick = () => continueLast();
   $("btnAbort").onclick = () => window.heyst.abortChat();
 
-  // Sag cekmece ayarlari
+  // Sag cekmece Ayarlar sekmesi
   $("cfgTemp").oninput = () => { $("valTemp").textContent = Number($("cfgTemp").value).toFixed(2); };
   $("cfgMinP").oninput = () => { $("valMinP").textContent = Number($("cfgMinP").value).toFixed(2); };
   $("cfgRep").oninput = () => { $("valRep").textContent = Number($("cfgRep").value).toFixed(2); };
 
   $("btnSaveSettings").onclick = async () => {
-    await window.heyst.saveConfig(readSettingsForm());
+    const form = readSettingsForm();
+    if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {
+      await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
+      await refreshPersonas();
+    }
+    await window.heyst.saveConfig(form);
     renderMessages(false);
-    showBanner("ok", "Ayarlar kaydedildi.");
-    setTimeout(() => showBanner("", ""), 2200);
+    showToast("ok", "Ayarlar kaydedildi.", 2800);
   };
 
   $("btnApplyReload").onclick = async () => {
-    await window.heyst.saveConfig(readSettingsForm());
+    const form = readSettingsForm();
+    if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {
+      await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
+      await refreshPersonas();
+    }
+    await window.heyst.saveConfig(form);
+    showToast("ok", "Ayarlar kaydedildi, motor yenileniyor...", 2800);
     await window.heyst.startModel();
   };
 
@@ -1235,7 +2079,12 @@ function bindEvents() {
         ? activeRequest.baseText + (d.fullText.startsWith(" ") ? "" : " ") + d.fullText
         : d.fullText;
 
-    msg.swipes[activeRequest.swipeIndex] = combined;
+    const prev = normalizeSwipe(msg.swipes[activeRequest.swipeIndex]);
+    msg.swipes[activeRequest.swipeIndex] = {
+      ...prev,
+      original: combined,
+      showTranslated: false,
+    };
     $("speedMeter").textContent = d.liveTps ? `${d.liveTps.toFixed(1)} tok/s` : "";
 
     const bodyEl = document.querySelector(`.msg[data-msg-id="${msg.id}"] .msg-body`);
@@ -1248,20 +2097,70 @@ function bindEvents() {
 
   window.heyst.onChatDone(async (d) => {
     if (!activeRequest || d.requestId !== activeRequest.requestId || !activeChat) return;
-    const msg = activeChat.messages.find((m) => m.id === activeRequest.msgId);
+    const req = activeRequest;
+    const msg = activeChat.messages.find((m) => m.id === req.msgId);
+    let finalOriginal = d.fullText || "";
+
     if (msg) {
-      const combined =
-        activeRequest.mode === "continue" && activeRequest.baseText
-          ? activeRequest.baseText + (d.fullText && !d.fullText.startsWith(" ") ? " " : "") + d.fullText
-          : d.fullText;
-      msg.swipes[activeRequest.swipeIndex] = combined;
+      finalOriginal =
+        req.mode === "continue" && req.baseText
+          ? req.baseText + (d.fullText && !d.fullText.startsWith(" ") ? " " : "") + d.fullText
+          : d.fullText || "";
+
+      const prev = normalizeSwipe(msg.swipes[req.swipeIndex]);
+      msg.swipes[req.swipeIndex] = {
+        ...prev,
+        original: finalOriginal,
+        translated: "",
+        showTranslated: false,
+      };
       msg.meta = { tokPerSec: d.tokPerSec, tokens: d.completionTokens };
     }
+
     activeRequest = null;
     $("speedMeter").textContent = d.tokPerSec ? `Son yanıt: ${d.tokPerSec} tok/s` : "";
     await window.heyst.saveChat(activeChat);
     renderMessages(true);
     updateContextMeter();
+
+    // Otomatik gelen yanit cevirisi (both veya incoming)
+    const tr = getTranslationConfig();
+    if (
+      msg &&
+      finalOriginal.trim() &&
+      (tr.mode === "both" || tr.mode === "incoming") &&
+      tr.userLang !== tr.modelLang
+    ) {
+      translatingMsgIds.add(msg.id);
+      $("speedMeter").textContent = "Yanıt çevriliyor...";
+      renderMessages(false);
+      try {
+        const res = await window.heyst.translateText({
+          text: finalOriginal,
+          sourceLang: tr.modelLang,
+          targetLang: tr.userLang,
+        });
+        if (res && res.ok && res.text) {
+          const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
+          msg.swipes[req.swipeIndex] = {
+            ...cur,
+            originalLang: tr.modelLang,
+            translatedLang: tr.userLang,
+            translated: res.text,
+            showTranslated: true,
+          };
+          await window.heyst.saveChat(activeChat);
+        } else {
+          showToast("warn", `Otomatik çeviri başarısız: ${(res && res.error) || ""}`, 3800);
+        }
+      } catch (err) {
+        showToast("warn", `Otomatik çeviri hatası: ${err.message || err}`, 3800);
+      } finally {
+        translatingMsgIds.delete(msg.id);
+        $("speedMeter").textContent = d.tokPerSec ? `Son yanıt: ${d.tokPerSec} tok/s` : "";
+        renderMessages(true);
+      }
+    }
   });
 
   window.heyst.onChatError((e) => {
@@ -1275,15 +2174,18 @@ function bindEvents() {
 // --- Baslangic ---
 (async () => {
   bindEvents();
-  const [st, gpu, queue, isMax] = await Promise.all([
+  const [st, gpu, queue, isMax, localTr] = await Promise.all([
     window.heyst.getState(),
     window.heyst.getGpuInfo(),
     window.heyst.getDownloadQueue(),
     window.heyst.getMaximized(),
+    window.heyst.getLocalTranslatorStatus(),
   ]);
 
   $("winMax").textContent = isMax ? "❐" : "□";
   downloadQueue = Array.isArray(queue) ? queue : [];
+  renderLocalTranslatorStatus(localTr);
+  await refreshPersonas();
   renderAppState(st);
   await refreshLocalModels();
   await refreshCharactersAndChats();
