@@ -4,7 +4,7 @@
 - **Platform:** Windows odaklı, kurulumsuz, Electron + gömülü RTX CUDA `llama-server` kullanan modern yerel roleplay uygulaması.
 - **Sıfır Sistem Kirliliği:** Tüm çalışma verisi uygulama kökündeki `data/`, `models/`, `backups/` altında tutulur. `%APPDATA%` veya Windows Kayıt Defteri kesinlikle kullanılmaz.
 - **Süreç Güvenliği:** `src/supervisor.js` + `src/native/st-job-guard.cs` (Win32 Job Object) sızıntısız kapanış sağlar; bu mekanizmayı bozma.
-- **Tasarım Dili:** Koyu tema, sade Türkçe arayüz, özel ince üst başlık çubuğu (`frame: false`).
+- **Tasarım Dili:** Seçilebilir koyu tema paletleri, sade Türkçe arayüz, özel ince üst başlık çubuğu (`frame: false`), taşınabilir `data/avatars/` ve `data/backgrounds/` görselleri ve etkileşimli kadrajlama.
 
 ## Dosya Yapısı
 - `AGENTS.md` — Proje haritası ve ajan çalışma kuralları.
