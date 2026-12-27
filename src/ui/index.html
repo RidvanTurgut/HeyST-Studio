@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HeyST Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ozel ince ust baslik cubugu -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <button id="btnToggleLeft" class="tb-icon-btn" title="Sol paneli aç/kapat">☰</button>
+      <div class="brand">
+        <span class="brand-dot">H</span>
+        <span class="brand-name">HeyST Studio</span>
+      </div>
+
+      <button id="modelPill" class="model-pill" title="Model seç, değiştir veya indir">
+        <span id="modelDot" class="status-dot idle"></span>
+        <span id="modelPillText">Model seçilmedi</span>
+        <span class="pill-caret">▾</span>
+      </button>
+
+      <button id="btnStopVram" class="tb-chip hidden" title="Modeli durdur ve VRAM boşalt">VRAM Boşalt</button>
+    </div>
+
+    <div class="tb-right">
+      <button id="tbDownloadBadge" class="tb-dl-badge hidden" title="Aktif indirmeleri aç">
+        <span id="tbDownloadRing"></span>
+        <span id="tbDownloadText">0%</span>
+      </button>
+      <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">Modeller</button>
+      <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">Loglar</button>
+      <button id="btnToggleRight" class="tb-icon-btn" title="Ayarlar çekmecesini aç/kapat">⚙</button>
+
+      <div class="win-controls">
+        <button id="winMin" class="win-btn" title="Küçült">—</button>
+        <button id="winMax" class="win-btn" title="Büyüt">□</button>
+        <button id="winClose" class="win-btn close" title="Kapat">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ana 3 sutunlu calisma alani -->
+  <div class="workspace">
+    <!-- Sol Panel: Karakterler & Sohbetler -->
+    <aside id="leftSidebar" class="sidebar left">
+      <div class="sidebar-top">
+        <button id="btnNewChat" class="btn primary full">+ Yeni Sohbet</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sec-head">
+          <span>KARAKTERLER</span>
+          <button id="btnNewChar" class="link-btn">+ Ekle</button>
+        </div>
+        <div id="charList" class="nav-list"></div>
+      </div>
+
+      <div class="sidebar-section flex-grow">
+        <div class="sec-head">
+          <span>SOHBETLER</span>
+        </div>
+        <div id="chatList" class="nav-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="gpuFooter" class="gpu-footer">RTX kontrol ediliyor...</div>
+      </div>
+    </aside>
+
+    <!-- Orta Alan: Sohbet Akisi -->
+    <main class="chat-main">
+      <div id="bannerBox" class="banner hidden"></div>
+
+      <div class="chat-header">
+        <div class="chat-char-info">
+          <div id="chatAvatar" class="avatar">A</div>
+          <div class="chat-char-text">
+            <div id="chatCharName" class="chat-char-name">Anlatıcı</div>
+            <div id="chatCharTag" class="chat-char-tag"></div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <button id="btnEditChar" class="btn sm">Karakteri Düzenle</button>
+          <button id="btnResetChat" class="btn sm">Sohbeti Yenile</button>
+        </div>
+      </div>
+
+      <div id="messageList" class="message-list"></div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
+          <div class="composer-actions">
+            <button id="btnContinue" class="btn sm" title="Karakterin son yanıtını kaldığı yerden sürdür">Devam Et</button>
+            <button id="btnSend" class="btn primary">Gönder</button>
+            <button id="btnAbort" class="btn danger hidden">Durdur</button>
+          </div>
+        </div>
+        <div class="composer-meta">
+          <span id="ctxMeter">Bağlam: 0 / 8192 token</span>
+          <span id="speedMeter"></span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Sag Cekmece: Hizli Ayarlar -->
+    <aside id="rightDrawer" class="sidebar right">
+      <div class="drawer-scroll">
+        <div class="drawer-block">
+          <div class="sec-head"><span>KULLANICI & GENEL</span></div>
+          <label>Kullanıcı Adın ({{user}})</label>
+          <input type="text" id="cfgUserName" />
+          <label class="check-line">
+            <input type="checkbox" id="cfgAutoStart" />
+            <span>Açılışta son modeli otomatik yükle</span>
+          </label>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span>YANIT AYARLARI</span></div>
+          <div class="slider-row">
+            <label>Temperature <span id="valTemp">0.80</span></label>
+            <input type="range" id="cfgTemp" min="0" max="1.6" step="0.05" />
+          </div>
+          <div class="slider-row">
+            <label>Min-P <span id="valMinP">0.05</span></label>
+            <input type="range" id="cfgMinP" min="0" max="0.5" step="0.01" />
+          </div>
+          <div class="slider-row">
+            <label>Repeat Penalty <span id="valRep">1.10</span></label>
+            <input type="range" id="cfgRep" min="1.0" max="1.4" step="0.01" />
+          </div>
+          <div class="two-col">
+            <div>
+              <label>Maks. Yanıt Token</label>
+              <input type="number" id="cfgMaxTokens" min="64" max="8192" step="64" />
+            </div>
+            <div>
+              <label>Top-P</label>
+              <input type="number" id="cfgTopP" min="0.1" max="1" step="0.05" />
+            </div>
+          </div>
+          <label style="margin-top:8px">Genel Sistem Yönlendirmesi</label>
+          <textarea id="cfgSysPrompt" rows="4"></textarea>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span>RTX MOTOR AYARLARI</span></div>
+          <div class="two-col">
+            <div>
+              <label>Bağlam (-c)</label>
+              <input type="number" id="cfgCtx" min="1024" max="65536" step="1024" />
+            </div>
+            <div>
+              <label>GPU Katman (-ngl)</label>
+              <input type="number" id="cfgNgl" min="0" max="200" />
+            </div>
+          </div>
+          <div class="two-col" style="margin-top:8px">
+            <div>
+              <label>Çekirdek (-t)</label>
+              <input type="number" id="cfgThreads" min="1" max="64" />
+            </div>
+            <div>
+              <label>KV Cache</label>
+              <select id="cfgKv">
+                <option value="q8_0">q8_0 (Önerilen)</option>
+                <option value="q4_0">q4_0 (En az VRAM)</option>
+                <option value="">f16 (Sıkıştırmasız)</option>
+              </select>
+            </div>
+          </div>
+          <label class="check-line">
+            <input type="checkbox" id="cfgFlashAttn" />
+            <span>Flash Attention (-fa on)</span>
+          </label>
+          <label>Ek parametreler</label>
+          <input type="text" id="cfgExtraArgs" placeholder="İsteğe bağlı" />
+
+          <div class="drawer-actions">
+            <button id="btnSaveSettings" class="btn primary full">Ayarları Kaydet</button>
+            <button id="btnApplyReload" class="btn full">Kaydet ve Motoru Yenile</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Model Yoneticisi & Hugging Face Indirici -->
+  <div id="modelsModal" class="modal-backdrop hidden">
+    <div class="modal lg">
+      <div class="modal-head">
+        <h2>Model Yöneticisi</h2>
+        <button id="btnCloseModels" class="tb-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="modalNotice" class="banner hidden" style="margin-bottom:10px"></div>
+
+        <!-- Ustte sabit indirme kuyrugu -->
+        <div id="queueBox" class="queue-box hidden">
+          <div class="queue-head">
+            <span>İndirme Kuyruğu</span>
+            <span id="queueSummary" class="muted"></span>
+          </div>
+          <div id="queueList"></div>
+        </div>
+
+        <div class="tabs">
+          <button id="mtab_local" class="btn tab active">Yerel / İndirilenler</button>
+          <button id="mtab_hf" class="btn tab">Hugging Face Ara</button>
+          <button id="mtab_url" class="btn tab">Doğrudan Link / Repo</button>
+        </div>
+
+        <div id="mpane_local">
+          <div class="row">
+            <div class="field">
+              <label>İndirme Klasörü</label>
+              <input type="text" id="modelsDirInput" readonly />
+            </div>
+            <button id="btnPickModelsDir" class="btn">Klasör Değiştir</button>
+            <button id="btnPickModelFile" class="btn">Bilgisayardan .gguf Ekle</button>
+          </div>
+          <div id="localModelsList" class="list-box"></div>
+        </div>
+
+        <div id="mpane_hf" class="hidden">
+          <div class="row">
+            <div class="field">
+              <input type="text" id="hfQuery" placeholder="Model ara: NemoMix 12B, Gemma 4 12B, Mistral Nemo..." />
+            </div>
+            <button id="btnHfSearch" class="btn primary">Ara</button>
+          </div>
+          <div class="chip-row">
+            <button class="btn chip" data-q="NemoMix-Unleashed-12B">NemoMix 12B</button>
+            <button class="btn chip" data-q="gemma-4-12B">Gemma 4 12B</button>
+            <button class="btn chip" data-q="gemma-3-12b-it">Gemma 3 12B</button>
+            <button class="btn chip" data-q="Mistral-Nemo-Instruct">Mistral Nemo 12B</button>
+          </div>
+          <div id="hfResults" class="list-box hidden"></div>
+          <div id="hfFiles" class="list-box hidden"></div>
+        </div>
+
+        <div id="mpane_url" class="hidden">
+          <div class="row">
+            <div class="field">
+              <label>Hugging Face repo adı (kullanici/model-GGUF) veya doğrudan .gguf bağlantısı</label>
+              <input type="text" id="directInput" placeholder="https://huggingface.co/.../model-Q4_K_M.gguf" />
+            </div>
+            <button id="btnDirectGo" class="btn primary">Getir / İndir</button>
+          </div>
+          <div id="directFiles" class="list-box hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Karakter Olustur / Duzenle -->
+  <div id="charModal" class="modal-backdrop hidden">
+    <div class="modal md">
+      <div class="modal-head">
+        <h2 id="charModalTitle">Yeni Karakter</h2>
+        <button id="btnCloseChar" class="tb-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="ceId" />
+        <div class="two-col">
+          <div>
+            <label>Karakter Adı</label>
+            <input type="text" id="ceName" placeholder="Örn: Lyra" />
+          </div>
+          <div>
+            <label>Kısa Etiket / Rol</label>
+            <input type="text" id="ceTagline" placeholder="Örn: Siberpunk dedektif" />
+          </div>
+        </div>
+        <label style="margin-top:10px">Açıklama</label>
+        <textarea id="ceDesc" rows="3" placeholder="Karakterin geçmişi, görünümü ve rolü..."></textarea>
+
+        <label style="margin-top:10px">Kişilik</label>
+        <textarea id="cePers" rows="2" placeholder="Konuşma tarzı, huyu, tepkileri..."></textarea>
+
+        <label style="margin-top:10px">Senaryo</label>
+        <textarea id="ceScen" rows="2" placeholder="Hikayenin geçtiği ortam ve başlangıç durumu..."></textarea>
+
+        <label style="margin-top:10px">İlk Mesaj (Açılış Sahnesi)</label>
+        <textarea id="ceFirst" rows="3" placeholder="Karakterin sohbeti başlatacağı ilk mesaj..."></textarea>
+
+        <div class="modal-foot">
+          <button id="btnDeleteChar" class="btn danger hidden">Karakteri Sil</button>
+          <div style="flex:1"></div>
+          <button id="btnCancelChar" class="btn">İptal</button>
+          <button id="btnSaveChar" class="btn primary">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
