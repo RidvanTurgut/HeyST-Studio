@@ -146,7 +146,7 @@ jobs:
           Remove-Item -Recurse -Force _dl
 
       - name: Install build dependencies
-        run: npm install --save-dev electron electron-builder
+        run: npm ci
 
       - name: Build unpacked Windows app
         run: npm run build:dir

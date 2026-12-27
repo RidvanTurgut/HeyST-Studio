@@ -19,6 +19,12 @@ let localModelsByName = new Map();
 let currentHfRepos = [];
 let currentHfFiles = [];
 let currentDirectFiles = [];
+let recommendedData = null;
+let selectedRecTier = "all";
+let recTierInitialized = false;
+let resolvingRecIds = new Set();
+let gpuInfo = null;
+let inspectedBackup = null;
 
 let activeRequest = null; // { requestId, msgId, swipeIndex, mode, baseText }
 let editingMsgId = null;
@@ -317,7 +323,46 @@ function renderAppState(st) {
 
   fillSettingsForm(st.config);
   fillTranslationForm(st.config);
+  renderActiveModelProfile(st);
   updateContextMeter();
+}
+
+function renderActiveModelProfile(st) {
+  const nameEl = $("activeProfileModel");
+  const badgeEl = $("activeProfileBadge");
+  const noteEl = $("activeProfileNote");
+  const resetBtn = $("btnResetProfile");
+  if (!nameEl || !badgeEl || !noteEl || !resetBtn) return;
+
+  if (!st || !st.config || !st.config.lastModelPath || !st.modelExists) {
+    nameEl.textContent = "Model seçilmedi";
+    badgeEl.className = "tag";
+    badgeEl.textContent = "Varsayılan";
+    noteEl.textContent = "Model seçildiğinde dosya imzalı ayarlar otomatik hatırlanır.";
+    resetBtn.classList.add("hidden");
+    return;
+  }
+
+  const baseName = st.config.lastModelPath.split(/[\\/]/).pop();
+  nameEl.textContent = baseName;
+  nameEl.title = baseName;
+
+  if (st.activeModelHasProfile) {
+    badgeEl.className = "tag tag-ok";
+    badgeEl.textContent = "Kayıtlı Profil";
+    const dt = st.activeModelProfileUpdatedAt
+      ? new Date(st.activeModelProfileUpdatedAt).toLocaleDateString("tr-TR")
+      : "";
+    noteEl.textContent = dt
+      ? `Dosya imzalı profil aktif (güncelleme: ${dt}).`
+      : "Bu modele özel ayarlar kaydedildi ve geçişte otomatik uygulanır.";
+    resetBtn.classList.remove("hidden");
+  } else {
+    badgeEl.className = "tag";
+    badgeEl.textContent = "Varsayılan";
+    noteEl.textContent = "Ayarları kaydettiğinde bu model için dosya imzalı profil oluşturulur.";
+    resetBtn.classList.add("hidden");
+  }
 }
 
 function fillSettingsForm(cfg) {
@@ -1250,9 +1295,12 @@ async function handleDroppedCardFiles(fileList) {
 
 // --- Model Yoneticisi & Kuyruk ---
 function switchModelTab(name) {
-  for (const k of ["local", "hf", "url"]) {
+  for (const k of ["local", "recommended", "hf", "url"]) {
     $("mtab_" + k).classList.toggle("active", k === name);
     $("mpane_" + k).classList.toggle("hidden", k !== name);
+  }
+  if (name === "recommended") {
+    loadRecommendedModels();
   }
 }
 
@@ -1261,6 +1309,205 @@ function openModelsModal(tab = "local") {
   $("modelsModal").classList.remove("hidden");
   switchModelTab(tab);
   refreshLocalModels();
+}
+
+function findLocalModelForRecommended(item) {
+  const repoLeaf = String(item.repoId || "").split("/").pop().replace(/-GGUF$/i, "").toLowerCase();
+  const quant = String(item.preferredQuant || "").toLowerCase();
+  for (const m of localModels) {
+    const nm = String(m.name || "").toLowerCase();
+    const matchesRepo =
+      (repoLeaf && nm.includes(repoLeaf.replace(/^google_/, ""))) ||
+      (repoLeaf.includes("nemomix") && nm.includes("nemomix")) ||
+      (repoLeaf.includes("mag-mell") && (nm.includes("mag-mell") || nm.includes("magmell"))) ||
+      (repoLeaf.includes("stheno") && nm.includes("stheno"));
+    if (matchesRepo && (!quant || nm.includes(quant))) {
+      return m;
+    }
+  }
+  return null;
+}
+
+function findQueueForRecommended(item) {
+  const repoLower = String(item.repoId || "").toLowerCase();
+  const quantLower = String(item.preferredQuant || "").toLowerCase();
+  const exact = downloadQueue.find(
+    (q) =>
+      String(q.repoId || "").toLowerCase() === repoLower &&
+      (!quantLower || String(q.fileName || "").toLowerCase().includes(quantLower))
+  );
+  if (exact) return exact;
+  return null;
+}
+
+async function loadRecommendedModels() {
+  try {
+    recommendedData = await window.heyst.getRecommendedModels();
+    if (!recTierInitialized && recommendedData && recommendedData.detectedTier) {
+      selectedRecTier = recommendedData.detectedTier;
+      recTierInitialized = true;
+    }
+    renderRecommendedModels();
+  } catch (err) {
+    showModalNotice("err", `Önerilen modeller yüklenemedi: ${err.message || err}`);
+  }
+}
+
+async function startRecommendedDownload(item) {
+  if (!item || resolvingRecIds.has(item.id)) return;
+  showModalNotice("", "");
+  resolvingRecIds.add(item.id);
+  renderRecommendedModels();
+  try {
+    const res = await window.heyst.downloadRecommendedModel({
+      itemId: item.id,
+      modelsDir: $("modelsDirInput").value.trim() || "models",
+    });
+    if (!res || !res.ok) {
+      showModalNotice("err", (res && res.error) || "İndirme başlatılamadı.");
+      return;
+    }
+    if (res.enqueueResult && res.enqueueResult.alreadyExists) {
+      await refreshLocalModels();
+      showModalNotice("ok", `Model zaten mevcut: ${res.enqueueResult.fileName}`);
+    } else if (res.file) {
+      showToast("ok", `Kuyruğa eklendi: ${res.file.fileName}`);
+    }
+  } catch (err) {
+    showModalNotice("err", String(err.message || err));
+  } finally {
+    resolvingRecIds.delete(item.id);
+    renderRecommendedModels();
+  }
+}
+
+function renderRecommendedModels() {
+  const list = $("recommendedList");
+  if (!list) return;
+  list.innerHTML = "";
+
+  const detectedTier = (recommendedData && recommendedData.detectedTier) || "all";
+  const vramMb = (recommendedData && recommendedData.totalVramMb) || 0;
+  const gpuSummary = $("recGpuSummary");
+  if (gpuSummary) {
+    if (vramMb > 0) {
+      const gb = (vramMb / 1024).toFixed(1);
+      const tierTxt = detectedTier === "16gb" ? "16+ GB" : detectedTier === "12gb" ? "12 GB" : "8 GB";
+      gpuSummary.textContent = `Algılanan: ${gb} GB VRAM (Önerilen: ${tierTxt})`;
+    } else {
+      gpuSummary.textContent = "NVIDIA VRAM algılanamadı";
+    }
+  }
+
+  document.querySelectorAll(".rec-tier-btn").forEach((btn) => {
+    const t = btn.dataset.tier;
+    btn.classList.toggle("active", t === selectedRecTier);
+    btn.classList.toggle("rec-detected", detectedTier !== "all" && t === detectedTier);
+  });
+
+  const items = (recommendedData && recommendedData.items) || [];
+  const filtered = selectedRecTier === "all"
+    ? items
+    : items.filter((it) => it.tier === selectedRecTier);
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="muted" style="font-size:12px;padding:8px">Bu filtreye uygun model bulunamadı.</div>';
+    return;
+  }
+
+  for (const item of filtered) {
+    const card = document.createElement("div");
+    card.className = "rec-card";
+
+    const top = document.createElement("div");
+    top.className = "rec-card-top";
+    const nm = document.createElement("div");
+    nm.className = "rec-card-name";
+    nm.textContent = item.name;
+    const tierBadge = document.createElement("span");
+    tierBadge.className = "rec-card-tier";
+    tierBadge.textContent = item.tierLabel;
+    top.append(nm, tierBadge);
+
+    const tags = document.createElement("div");
+    tags.className = "rec-tags";
+    const qTag = document.createElement("span");
+    qTag.className = "rec-tag quant";
+    qTag.textContent = item.preferredQuant;
+    tags.appendChild(qTag);
+    for (const tg of item.tags || []) {
+      const span = document.createElement("span");
+      span.className = "rec-tag";
+      span.textContent = tg;
+      tags.appendChild(span);
+    }
+
+    const desc = document.createElement("div");
+    desc.className = "rec-card-desc";
+    desc.textContent = item.desc;
+
+    const meta = document.createElement("div");
+    meta.className = "rec-meta-row";
+    const sizeSpan = document.createElement("span");
+    sizeSpan.textContent = `~${fmtSize(item.approxBytes)}`;
+    const fitSpan = document.createElement("span");
+    const fitLevel = (item.fit && item.fit.level) || "unknown";
+    fitSpan.className =
+      fitLevel === "good" ? "fit-good" : fitLevel === "tight" ? "fit-tight" : fitLevel === "over" ? "fit-over" : "";
+    fitSpan.textContent = (item.fit && item.fit.label) || "Bilinmiyor";
+    meta.append(sizeSpan, fitSpan);
+
+    const actions = document.createElement("div");
+    actions.className = "rec-actions";
+
+    const q = findQueueForRecommended(item);
+    const local = findLocalModelForRecommended(item);
+    const isResolving = resolvingRecIds.has(item.id);
+
+    if (q) {
+      if (q.status === "downloading" || q.status === "verifying" || q.status === "paused") {
+        actions.appendChild(createProgressRing(q.percent, q.status, true));
+      }
+      appendQueueControls(actions, q);
+    } else if (local) {
+      const tag = document.createElement("span");
+      tag.className = "tag tag-ok";
+      tag.textContent = "✓ İndirildi";
+      const btnUse = document.createElement("button");
+      btnUse.className = "btn sm primary";
+      btnUse.textContent = "Yükle";
+      btnUse.onclick = async () => {
+        $("modelsModal").classList.add("hidden");
+        await window.heyst.startModel(local.path);
+      };
+      actions.append(tag, btnUse);
+    } else {
+      const btnDl = document.createElement("button");
+      btnDl.className = "btn sm primary";
+      btnDl.disabled = isResolving;
+      btnDl.textContent = isResolving
+        ? "Çözümleniyor..."
+        : downloadQueue.length > 0
+        ? "Sıraya Ekle"
+        : "İndir";
+      btnDl.onclick = () => startRecommendedDownload(item);
+      actions.appendChild(btnDl);
+    }
+
+    const btnVers = document.createElement("button");
+    btnVers.className = "btn sm";
+    btnVers.textContent = "Sürümler";
+    btnVers.onclick = () => {
+      switchModelTab("hf");
+      $("hfQuery").value = item.repoId;
+      $("hfResults").classList.add("hidden");
+      loadRepoFiles(item.repoId, $("hfFiles"), "hf");
+    };
+    actions.appendChild(btnVers);
+
+    card.append(top, tags, desc, meta, actions);
+    list.appendChild(card);
+  }
 }
 
 function findQueueItemForFile(fileName, url) {
@@ -1438,6 +1685,14 @@ function renderLocalModelsList() {
     const right = document.createElement("div");
     right.className = "list-right";
 
+    if (m.hasProfile) {
+      const pTag = document.createElement("span");
+      pTag.className = "tag tag-profile";
+      pTag.title = "Bu model için kayıtlı dosya imzalı profil mevcut";
+      pTag.textContent = "Profil";
+      right.appendChild(pTag);
+    }
+
     const isLoaded = appState && appState.llmRunning && loadedPath.toLowerCase() === m.path.toLowerCase();
     if (isLoaded) {
       const tag = document.createElement("span");
@@ -1606,6 +1861,7 @@ function renderFileList(container, files) {
 function rerenderModelViews() {
   renderQueueBox();
   renderLocalModelsList();
+  if (!$("mpane_recommended").classList.contains("hidden")) renderRecommendedModels();
   if (currentHfRepos.length && !$("hfResults").classList.contains("hidden")) renderHfRepos();
   if (currentHfFiles.length && !$("hfFiles").classList.contains("hidden")) renderFileList($("hfFiles"), currentHfFiles);
   if (currentDirectFiles.length && !$("directFiles").classList.contains("hidden")) renderFileList($("directFiles"), currentDirectFiles);
@@ -1674,6 +1930,97 @@ async function enqueueModel(f) {
   }
 }
 
+// --- Faz 3: Moduler .stbak Yedekleme & Geri Yukleme ---
+function showBackupNotice(type, text) {
+  const box = $("backupNotice");
+  if (!box) return;
+  if (!text) {
+    box.className = "banner hidden";
+    box.textContent = "";
+    return;
+  }
+  box.className = `banner ${type}`;
+  box.textContent = text;
+}
+
+function switchBackupTab(name) {
+  $("btab_create").classList.toggle("active", name === "create");
+  $("btab_restore").classList.toggle("active", name === "restore");
+  $("bpane_create").classList.toggle("hidden", name !== "create");
+  $("bpane_restore").classList.toggle("hidden", name !== "restore");
+  showBackupNotice("", "");
+}
+
+async function refreshBackupStats() {
+  try {
+    const stats = await window.heyst.getBackupStats();
+    $("bakStatProfiles").textContent = `${stats.modelProfiles || 0} kayıtlı profil`;
+    $("bakStatChars").textContent = `${stats.characters || 0} karakter · ${stats.chats || 0} sohbet · ${stats.avatars || 0} avatar`;
+    $("bakStatPersonas").textContent = `${stats.personas || 0} persona · ${stats.loreEntries || 0} Lorebook kaydı`;
+  } catch {}
+}
+
+function openBackupModal(tab = "create") {
+  inspectedBackup = null;
+  $("restorePreview").classList.add("hidden");
+  $("restoreFileLabel").textContent = "Henüz dosya seçilmedi";
+  $("btnRunRestore").disabled = true;
+  showBackupNotice("", "");
+  switchBackupTab(tab);
+  $("backupModal").classList.remove("hidden");
+  refreshBackupStats();
+}
+
+function renderRestorePreview(info) {
+  inspectedBackup = info;
+  $("restoreFileLabel").textContent = info.fileName;
+  $("restoreMetaName").textContent = info.fileName;
+  const dateTxt = info.createdAt ? new Date(info.createdAt).toLocaleString("tr-TR") : "-";
+  $("restoreMetaInfo").textContent = `${dateTxt} · ${fmtSize(info.fileSize)} · HeyST v${info.appVersion || "1.0.0"}`;
+
+  const counts = info.counts || {};
+  const setModRow = (key, wrapId, chkId, statId, presentText) => {
+    const present = Boolean(info.modules && info.modules[key]);
+    $(wrapId).classList.toggle("disabled", !present);
+    $(chkId).disabled = !present;
+    $(chkId).checked = present;
+    $(statId).textContent = present ? presentText : "Bu yedek dosyasında yer almıyor";
+  };
+
+  setModRow("settings", "resWrapSettings", "resModSettings", "resStatSettings", "config.json (motor, örnekleme ve çeviri)");
+  setModRow("modelProfiles", "resWrapProfiles", "resModProfiles", "resStatProfiles", `${counts.modelProfiles || 0} kayıtlı profil`);
+  setModRow(
+    "charactersAndChats",
+    "resWrapChars",
+    "resModChars",
+    "resStatChars",
+    `${counts.characters || 0} karakter · ${counts.chats || 0} sohbet`
+  );
+  setModRow(
+    "personasAndLore",
+    "resWrapPersonas",
+    "resModPersonas",
+    "resStatPersonas",
+    `${counts.personas || 0} persona · ${counts.loreEntries || 0} Lorebook kaydı`
+  );
+
+  $("restorePreview").classList.remove("hidden");
+  updateRestoreButtonState();
+}
+
+function updateRestoreButtonState() {
+  if (!inspectedBackup) {
+    $("btnRunRestore").disabled = true;
+    return;
+  }
+  const anyChecked =
+    ($("resModSettings").checked && !$("resModSettings").disabled) ||
+    ($("resModProfiles").checked && !$("resModProfiles").disabled) ||
+    ($("resModChars").checked && !$("resModChars").disabled) ||
+    ($("resModPersonas").checked && !$("resModPersonas").disabled);
+  $("btnRunRestore").disabled = !anyChecked;
+}
+
 // --- Karakter Modali ---
 function openCharModal(charObj = null) {
   $("charModalTitle").textContent = charObj ? "Karakteri Düzenle" : "Yeni Karakter";
@@ -1715,6 +2062,7 @@ function bindEvents() {
   $("btnToggleRight").onclick = () => $("rightDrawer").classList.toggle("collapsed");
   $("modelPill").onclick = () => openModelsModal("local");
   $("btnOpenModels").onclick = () => openModelsModal("local");
+  $("btnOpenBackup").onclick = () => openBackupModal("create");
   $("tbDownloadBadge").onclick = () => openModelsModal("hf");
   $("btnOpenLogs").onclick = () => window.heyst.openLogs();
   $("btnStopVram").onclick = () => window.heyst.stopModel();
@@ -1751,8 +2099,94 @@ function bindEvents() {
   // Model Yoneticisi
   $("btnCloseModels").onclick = () => $("modelsModal").classList.add("hidden");
   $("mtab_local").onclick = () => switchModelTab("local");
+  $("mtab_recommended").onclick = () => switchModelTab("recommended");
   $("mtab_hf").onclick = () => switchModelTab("hf");
   $("mtab_url").onclick = () => switchModelTab("url");
+  document.querySelectorAll(".rec-tier-btn").forEach((btn) => {
+    btn.onclick = () => {
+      selectedRecTier = btn.dataset.tier || "all";
+      renderRecommendedModels();
+    };
+  });
+
+  // Moduler .stbak Yedekleme & Geri Yukleme
+  $("btnCloseBackup").onclick = () => $("backupModal").classList.add("hidden");
+  $("btab_create").onclick = () => switchBackupTab("create");
+  $("btab_restore").onclick = () => switchBackupTab("restore");
+  $("btnOpenBackupsFolder").onclick = () => window.heyst.openBackupsFolder();
+  $("btnOpenBackupsFolder2").onclick = () => window.heyst.openBackupsFolder();
+
+  $("btnCreateBackup").onclick = async () => {
+    showBackupNotice("", "");
+    const selectedModules = {
+      settings: $("bakModSettings").checked,
+      modelProfiles: $("bakModProfiles").checked,
+      charactersAndChats: $("bakModChars").checked,
+      personasAndLore: $("bakModPersonas").checked,
+    };
+    if (!Object.values(selectedModules).some(Boolean)) {
+      return showBackupNotice("warn", "En az bir modül seçmelisin.");
+    }
+    const res = await window.heyst.createBackupDialog(selectedModules);
+    if (!res || res.canceled) return;
+    if (!res.ok) return showBackupNotice("err", res.error || "Yedek oluşturulamadı.");
+    showBackupNotice("ok", `Yedek oluşturuldu: ${res.fileName} (${fmtSize(res.sizeBytes)})`);
+    showToast("ok", `Yedek alındı: ${res.fileName}`, 3200);
+  };
+
+  $("btnPickRestoreFile").onclick = async () => {
+    showBackupNotice("", "");
+    const res = await window.heyst.inspectBackupDialog();
+    if (!res || res.canceled) return;
+    if (!res.ok) {
+      inspectedBackup = null;
+      $("restorePreview").classList.add("hidden");
+      $("btnRunRestore").disabled = true;
+      return showBackupNotice("err", res.error || "Yedek dosyası okunamadı.");
+    }
+    renderRestorePreview(res);
+  };
+
+  for (const id of ["resModSettings", "resModProfiles", "resModChars", "resModPersonas"]) {
+    $(id).onchange = updateRestoreButtonState;
+  }
+
+  $("btnRunRestore").onclick = async () => {
+    if (!inspectedBackup) return;
+    showBackupNotice("", "");
+    const selectedModules = {
+      settings: $("resModSettings").checked && !$("resModSettings").disabled,
+      modelProfiles: $("resModProfiles").checked && !$("resModProfiles").disabled,
+      charactersAndChats: $("resModChars").checked && !$("resModChars").disabled,
+      personasAndLore: $("resModPersonas").checked && !$("resModPersonas").disabled,
+    };
+    $("btnRunRestore").disabled = true;
+    try {
+      const res = await window.heyst.restoreBackup({
+        filePath: inspectedBackup.filePath,
+        selectedModules,
+      });
+      if (!res || !res.ok) {
+        updateRestoreButtonState();
+        return showBackupNotice("err", (res && res.error) || "Geri yükleme başarısız.");
+      }
+      const nextState = res.state || (await window.heyst.getState());
+      renderAppState(nextState);
+      await refreshPersonas();
+      await refreshLocalModels();
+      await refreshCharactersAndChats();
+      await refreshBackupStats();
+      showBackupNotice(
+        "ok",
+        `Geri yükleme tamamlandı. Güvenlik kopyası: ${res.safetyBackupName}`
+      );
+      showToast("ok", `Yedek geri yüklendi (güvenlik kopyası alındı).`, 3600);
+    } catch (err) {
+      showBackupNotice("err", String(err.message || err));
+    } finally {
+      updateRestoreButtonState();
+    }
+  };
 
   $("btnHfSearch").onclick = () => searchHf();
   $("hfQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") searchHf(); });
@@ -2028,15 +2462,56 @@ function bindEvents() {
   $("cfgMinP").oninput = () => { $("valMinP").textContent = Number($("cfgMinP").value).toFixed(2); };
   $("cfgRep").oninput = () => { $("valRep").textContent = Number($("cfgRep").value).toFixed(2); };
 
+  $("btnApplyRtxRecommended").onclick = async () => {
+    const rec = await window.heyst.recommendModelSettings();
+    if (!rec || !rec.ok) {
+      return showToast("err", "Önerilen ayarlar hesaplanamadı.");
+    }
+    $("cfgCtx").value = rec.runtime.ctxSize;
+    $("cfgNgl").value = rec.runtime.gpuLayers;
+    $("cfgThreads").value = rec.runtime.threads;
+    $("cfgKv").value = rec.runtime.kvCacheQuant;
+    $("cfgFlashAttn").checked = Boolean(rec.runtime.flashAttn);
+
+    $("cfgTemp").value = rec.sampling.temperature;
+    $("valTemp").textContent = Number(rec.sampling.temperature).toFixed(2);
+    $("cfgMinP").value = rec.sampling.minP;
+    $("valMinP").textContent = Number(rec.sampling.minP).toFixed(2);
+    $("cfgTopP").value = rec.sampling.topP;
+    $("cfgRep").value = rec.sampling.repeatPenalty;
+    $("valRep").textContent = Number(rec.sampling.repeatPenalty).toFixed(2);
+    $("cfgMaxTokens").value = rec.sampling.maxTokens;
+
+    showToast("ok", `${rec.note} Değişikliği uygulamak için 'Kaydet ve Motoru Yenile'ye tıkla.`, 4200);
+  };
+
+  $("btnResetProfile").onclick = async () => {
+    const res = await window.heyst.resetCurrentModelProfile();
+    if (!res || !res.ok) {
+      return showToast("warn", (res && res.error) || "Profil sıfırlanamadı.");
+    }
+    if (res.state) renderAppState(res.state);
+    await refreshLocalModels();
+    showToast("ok", "Model profili sıfırlandı.");
+  };
+
   $("btnSaveSettings").onclick = async () => {
     const form = readSettingsForm();
     if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {
       await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
       await refreshPersonas();
     }
-    await window.heyst.saveConfig(form);
+    const nextState = await window.heyst.saveConfig({ ...form, _saveProfile: true });
+    renderAppState(nextState);
+    await refreshLocalModels();
     renderMessages(false);
-    showToast("ok", "Ayarlar kaydedildi.", 2800);
+    showToast(
+      "ok",
+      nextState.activeModelHasProfile
+        ? "Ayarlar ve model profili kaydedildi."
+        : "Ayarlar kaydedildi.",
+      2800
+    );
   };
 
   $("btnApplyReload").onclick = async () => {
@@ -2045,8 +2520,10 @@ function bindEvents() {
       await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
       await refreshPersonas();
     }
-    await window.heyst.saveConfig(form);
-    showToast("ok", "Ayarlar kaydedildi, motor yenileniyor...", 2800);
+    const nextState = await window.heyst.saveConfig({ ...form, _saveProfile: true });
+    renderAppState(nextState);
+    await refreshLocalModels();
+    showToast("ok", "Ayarlar ve model profili kaydedildi, motor yenileniyor...", 2800);
     await window.heyst.startModel();
   };
 
@@ -2190,6 +2667,7 @@ function bindEvents() {
   await refreshLocalModels();
   await refreshCharactersAndChats();
 
+  gpuInfo = gpu;
   if (gpu && gpu.detected) {
     $("gpuFooter").textContent = `${gpu.name} · ${(gpu.totalMb / 1024).toFixed(1)} GB VRAM`;
   } else {

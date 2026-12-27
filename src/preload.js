@@ -72,10 +72,26 @@ contextBridge.exposeInMainWorld("heyst", {
   // GPU, Yerel Modeller & HF Kuyruk
   getGpuInfo: () => ipcRenderer.invoke("gpu:get-info"),
   listLocalModels: () => ipcRenderer.invoke("models:list-local"),
+  getRecommendedModels: () => ipcRenderer.invoke("models:recommended"),
+  downloadRecommendedModel: (opts) => ipcRenderer.invoke("models:download-recommended", opts),
   pickModelFile: () => ipcRenderer.invoke("models:pick-file"),
   pickModelsDir: () => ipcRenderer.invoke("models:pick-dir"),
   hfSearch: (q) => ipcRenderer.invoke("hf:search", q),
   hfListFiles: (repoId) => ipcRenderer.invoke("hf:list-files", repoId),
+
+  // Model Profilleri & Tek Tik RTX Ayari
+  getCurrentModelProfile: () => ipcRenderer.invoke("profile:get-current"),
+  listModelProfiles: () => ipcRenderer.invoke("profile:list"),
+  saveCurrentModelProfile: (payload) => ipcRenderer.invoke("profile:save-current", payload),
+  resetCurrentModelProfile: () => ipcRenderer.invoke("profile:reset-current"),
+  recommendModelSettings: (modelPath) => ipcRenderer.invoke("profile:recommend-settings", modelPath),
+
+  // Moduler .stbak Yedekleme & Geri Yukleme
+  getBackupStats: () => ipcRenderer.invoke("backup:stats"),
+  createBackupDialog: (selectedModules) => ipcRenderer.invoke("backup:create-dialog", selectedModules),
+  inspectBackupDialog: () => ipcRenderer.invoke("backup:inspect-dialog"),
+  restoreBackup: (opts) => ipcRenderer.invoke("backup:restore", opts),
+  openBackupsFolder: () => ipcRenderer.invoke("backup:open-folder"),
   getDownloadQueue: () => ipcRenderer.invoke("dl:get-queue"),
   enqueueDownload: (opts) => ipcRenderer.invoke("dl:enqueue", opts),
   pauseDownload: (id) => ipcRenderer.invoke("dl:pause", id),

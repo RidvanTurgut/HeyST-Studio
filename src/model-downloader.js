@@ -554,6 +554,7 @@ class ModelDownloader {
 
 module.exports = {
   getGpuInfo,
+  computeVramFit,
   listLocalModels,
   searchHuggingFace,
   listRepoGgufFiles,

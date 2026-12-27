@@ -79,6 +79,7 @@ function createPaths(app) {
     charactersPath: path.join(dataDir, "characters.json"),
     personasPath: path.join(dataDir, "personas.json"),
     lorebooksPath: path.join(dataDir, "lorebooks.json"),
+    modelProfilesPath: path.join(dataDir, "model-profiles.json"),
     configPath: path.join(dataDir, "config.json"),
     logsDir: path.join(dataDir, "logs"),
     appLogPath: path.join(dataDir, "logs", "app.log"),

@@ -20,6 +20,9 @@
 - `src/translator.js` — Online çeviri ve yerel 0 VRAM CPU çeviri (`@huggingface/transformers` / `opus-mt-tc-big`).
 - `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, Gemma/Mistral/Qwen uyumlu SSE streaming.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, RTX VRAM ölçümü).
+- `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
+- `src/model-profiles.js` — Dosya imzalı (boyut + baş/son SHA-256) model bazlı ayar profilleri ve tek tık RTX öneri hesaplayıcısı.
+- `src/backup.js` — Harici bağımlılıksız, SHA-256 doğrulamalı modüler `.stbak` yedekleme ve otomatik güvenlik kopyalı geri yükleme modülü.
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
 - `src/ui/` — `index.html`, `styles.css`, `app.js`, `logs.html` (harici framework yok, saf modern JS/CSS).

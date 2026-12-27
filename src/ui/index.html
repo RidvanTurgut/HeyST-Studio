@@ -32,6 +32,7 @@
         <span id="tbDownloadText">0%</span>
       </button>
       <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">Modeller</button>
+      <button id="btnOpenBackup" class="tb-btn" title="Modüler .stbak Yedekleme ve Geri Yükleme">Yedek</button>
       <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">Loglar</button>
       <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat">⚙</button>
 
@@ -172,7 +173,18 @@
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>RTX MOTOR</span></div>
+          <div class="sec-head">
+            <span>RTX MOTOR</span>
+            <button id="btnResetProfile" class="link-btn hidden" title="Bu modelin kayıtlı profilini sıfırla">Profili Sıfırla</button>
+          </div>
+          <div id="activeProfileCard" class="profile-status-card">
+            <div class="profile-status-top">
+              <span id="activeProfileModel" class="profile-model-name">Model seçilmedi</span>
+              <span id="activeProfileBadge" class="tag">Varsayılan</span>
+            </div>
+            <div id="activeProfileNote" class="profile-note muted">Model bazlı ayarlar dosya imzasıyla otomatik hatırlanır.</div>
+          </div>
+          <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="RTX VRAM ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur">RTX İçin Önerilen Ayarları Uygula</button>
           <div class="two-col">
             <div>
               <label>Bağlam (-c)</label>
@@ -397,6 +409,7 @@
 
         <div class="tabs">
           <button id="mtab_local" class="btn tab active">Yerel / İndirilenler</button>
+          <button id="mtab_recommended" class="btn tab">★ Önerilen Modeller</button>
           <button id="mtab_hf" class="btn tab">Hugging Face Ara</button>
           <button id="mtab_url" class="btn tab">Doğrudan Link / Repo</button>
         </div>
@@ -411,6 +424,19 @@
             <button id="btnPickModelFile" class="btn">Bilgisayardan .gguf Ekle</button>
           </div>
           <div id="localModelsList" class="list-box"></div>
+        </div>
+
+        <div id="mpane_recommended" class="hidden">
+          <div class="rec-toolbar">
+            <div class="chip-row" style="margin-bottom:0">
+              <button class="btn chip rec-tier-btn active" data-tier="all">Tümü</button>
+              <button class="btn chip rec-tier-btn" data-tier="8gb">8 GB</button>
+              <button class="btn chip rec-tier-btn" data-tier="12gb">12 GB</button>
+              <button class="btn chip rec-tier-btn" data-tier="16gb">16+ GB</button>
+            </div>
+            <span id="recGpuSummary" class="muted" style="font-size:11.5px">VRAM algılanıyor...</span>
+          </div>
+          <div id="recommendedList" class="rec-grid"></div>
         </div>
 
         <div id="mpane_hf" class="hidden">
@@ -581,6 +607,121 @@
           <div style="flex:1"></div>
           <button id="btnCancelLore" class="btn">İptal</button>
           <button id="btnSaveLore" class="btn primary">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Moduler .stbak Yedekleme & Geri Yukleme -->
+  <div id="backupModal" class="modal-backdrop hidden">
+    <div class="modal md">
+      <div class="modal-head">
+        <h2>Yedekleme ve Geri Yükleme (.stbak)</h2>
+        <button id="btnCloseBackup" class="tb-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="backupNotice" class="banner hidden" style="margin-bottom:10px"></div>
+
+        <div class="tabs">
+          <button id="btab_create" class="btn tab active">Yedek Al</button>
+          <button id="btab_restore" class="btn tab">Geri Yükle</button>
+        </div>
+
+        <div id="bpane_create">
+          <p class="small-note" style="margin-top:0;margin-bottom:10px">
+            Seçtiğin modüller sıkıştırılmış ve SHA-256 bütünlük doğrulamalı tek bir <code>.stbak</code> dosyasına paketlenir.
+          </p>
+          <div class="backup-module-list">
+            <label class="backup-mod-item">
+              <input type="checkbox" id="bakModSettings" checked />
+              <div class="backup-mod-text">
+                <div class="backup-mod-title">1. Uygulama &amp; Çeviri Ayarları</div>
+                <div id="bakStatSettings" class="backup-mod-sub muted">config.json (motor, örnekleme ve çeviri)</div>
+              </div>
+            </label>
+            <label class="backup-mod-item">
+              <input type="checkbox" id="bakModProfiles" checked />
+              <div class="backup-mod-text">
+                <div class="backup-mod-title">2. Model Profilleri</div>
+                <div id="bakStatProfiles" class="backup-mod-sub muted">0 kayıtlı profil</div>
+              </div>
+            </label>
+            <label class="backup-mod-item">
+              <input type="checkbox" id="bakModChars" checked />
+              <div class="backup-mod-text">
+                <div class="backup-mod-title">3. Karakterler, Avatarlar &amp; Sohbetler</div>
+                <div id="bakStatChars" class="backup-mod-sub muted">0 karakter · 0 sohbet</div>
+              </div>
+            </label>
+            <label class="backup-mod-item">
+              <input type="checkbox" id="bakModPersonas" checked />
+              <div class="backup-mod-text">
+                <div class="backup-mod-title">4. Personalar &amp; Lorebook</div>
+                <div id="bakStatPersonas" class="backup-mod-sub muted">0 persona · 0 Lorebook kaydı</div>
+              </div>
+            </label>
+          </div>
+          <div class="modal-foot">
+            <button id="btnOpenBackupsFolder" class="btn">backups/ Klasörünü Aç</button>
+            <div style="flex:1"></div>
+            <button id="btnCreateBackup" class="btn primary">Yedek Oluştur (.stbak)</button>
+          </div>
+        </div>
+
+        <div id="bpane_restore" class="hidden">
+          <div class="row">
+            <button id="btnPickRestoreFile" class="btn primary">Yedek Dosyası Seç (.stbak)</button>
+            <span id="restoreFileLabel" class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Henüz dosya seçilmedi</span>
+          </div>
+
+          <div id="restorePreview" class="hidden">
+            <div class="restore-meta-card">
+              <div class="restore-meta-top">
+                <strong id="restoreMetaName">yedek.stbak</strong>
+                <span class="tag tag-ok">✓ SHA-256 Doğrulandı</span>
+              </div>
+              <div id="restoreMetaInfo" class="muted" style="font-size:11.5px;margin-top:4px"></div>
+            </div>
+
+            <div class="backup-module-list" style="margin-top:10px">
+              <label class="backup-mod-item" id="resWrapSettings">
+                <input type="checkbox" id="resModSettings" checked />
+                <div class="backup-mod-text">
+                  <div class="backup-mod-title">1. Uygulama &amp; Çeviri Ayarları</div>
+                  <div id="resStatSettings" class="backup-mod-sub muted">-</div>
+                </div>
+              </label>
+              <label class="backup-mod-item" id="resWrapProfiles">
+                <input type="checkbox" id="resModProfiles" checked />
+                <div class="backup-mod-text">
+                  <div class="backup-mod-title">2. Model Profilleri</div>
+                  <div id="resStatProfiles" class="backup-mod-sub muted">-</div>
+                </div>
+              </label>
+              <label class="backup-mod-item" id="resWrapChars">
+                <input type="checkbox" id="resModChars" checked />
+                <div class="backup-mod-text">
+                  <div class="backup-mod-title">3. Karakterler, Avatarlar &amp; Sohbetler</div>
+                  <div id="resStatChars" class="backup-mod-sub muted">-</div>
+                </div>
+              </label>
+              <label class="backup-mod-item" id="resWrapPersonas">
+                <input type="checkbox" id="resModPersonas" checked />
+                <div class="backup-mod-text">
+                  <div class="backup-mod-title">4. Personalar &amp; Lorebook</div>
+                  <div id="resStatPersonas" class="backup-mod-sub muted">-</div>
+                </div>
+              </label>
+            </div>
+
+            <p class="small-note">Geri yükleme başlamadan önce mevcut verileriniz <code>backups/</code> klasörüne otomatik güvenlik kopyası olarak kaydedilir.</p>
+          </div>
+
+          <div class="modal-foot">
+            <button id="btnOpenBackupsFolder2" class="btn">backups/ Klasörünü Aç</button>
+            <div style="flex:1"></div>
+            <button id="btnRunRestore" class="btn primary" disabled>Seçilenleri Geri Yükle</button>
+          </div>
         </div>
       </div>
     </div>

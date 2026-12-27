@@ -35,6 +35,21 @@ const {
   listRepoGgufFiles,
   ModelDownloader,
 } = require("./model-downloader");
+const {
+  getRecommendedModels,
+  resolveRecommendedDownload,
+} = require("./recommended-models");
+const {
+  computeRecommendedSettings,
+  ModelProfileStore,
+} = require("./model-profiles");
+const {
+  formatTimestampCompact,
+  getBackupStats,
+  createBackupFile,
+  inspectBackupFile,
+  restoreBackupFile,
+} = require("./backup");
 
 // 1) Tum Electron verisini kurulum klasorune izole et
 const paths = createPaths(app);
@@ -63,6 +78,7 @@ let mainWindow = null;
 let logsWindow = null;
 let tray = null;
 let store = null;
+let profileStore = null;
 let llm = null;
 let downloader = null;
 let translator = null;
@@ -329,7 +345,28 @@ function registerIpc() {
 
   // Uygulama & LLM
   ipcMain.handle("app:get-state", guard(() => llm.getSnapshot()));
-  ipcMain.handle("app:save-config", guard((partial) => llm.updateConfig(mergeConfig(partial))));
+  ipcMain.handle("app:save-config", guard((partial) => {
+    const cleanPartial = partial && typeof partial === "object" ? { ...partial } : {};
+    const saveProfileFlag = Boolean(cleanPartial._saveProfile);
+    delete cleanPartial._saveProfile;
+
+    const snap = llm.updateConfig(mergeConfig(cleanPartial));
+    if (
+      (saveProfileFlag || cleanPartial.runtime || cleanPartial.sampling) &&
+      profileStore &&
+      snap.modelExists &&
+      snap.modelResolved
+    ) {
+      profileStore.saveForModelFile(snap.modelResolved, {
+        runtime: snap.config.runtime,
+        sampling: snap.config.sampling,
+      });
+      const updatedSnap = llm.getSnapshot();
+      broadcastState(updatedSnap);
+      return updatedSnap;
+    }
+    return snap;
+  }));
   ipcMain.handle("llm:start", guard((modelPath) => llm.startModel(modelPath !== undefined ? modelPath : null)));
   ipcMain.handle("llm:stop", guard(() => llm.stopModel()));
   ipcMain.handle("llm:tokenize", guard((text) => llm.countTokens(text)));
@@ -598,8 +635,173 @@ function registerIpc() {
 
   ipcMain.handle("models:list-local", guard(() => {
     const dir = resolveStoredPath(llm.config.general.modelsDir, paths.appRoot, "models");
-    return { modelsDir: llm.config.general.modelsDir, items: listLocalModels(dir, paths.appRoot) };
+    const items = listLocalModels(dir, paths.appRoot).map((m) => {
+      const absPath = resolveStoredPath(m.path, paths.appRoot);
+      const { info, profile } = profileStore ? profileStore.getForModelFile(absPath) : { info: null, profile: null };
+      return {
+        ...m,
+        signature: info ? info.signature : "",
+        hasProfile: Boolean(profile),
+      };
+    });
+    return { modelsDir: llm.config.general.modelsDir, items };
   }));
+
+  ipcMain.handle("models:recommended", guard(async () => {
+    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+    return getRecommendedModels(gpuInfoCache.totalMb);
+  }));
+
+  ipcMain.handle("models:download-recommended", guard(async (opts) => {
+    try {
+      const itemId = String((opts && opts.itemId) || "").trim();
+      if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+      const resolved = await resolveRecommendedDownload(
+        itemId,
+        gpuInfoCache.totalMb,
+        listRepoGgufFiles
+      );
+      if (!resolved.ok) return resolved;
+
+      const targetDir = resolveStoredPath(
+        (opts && opts.modelsDir) || llm.config.general.modelsDir,
+        paths.appRoot,
+        "models"
+      );
+      const enqueueResult = downloader.enqueue({
+        repoId: resolved.file.repoId,
+        url: resolved.file.url,
+        fileName: resolved.file.fileName,
+        expectedSize: resolved.file.size,
+        sha256: resolved.file.sha256,
+        targetDir,
+      });
+      return { ok: true, item: resolved.item, file: resolved.file, enqueueResult };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  // Model Profilleri & Tek Tik RTX Onerisi
+  ipcMain.handle("profile:get-current", guard(async () => {
+    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+    const modelResolved = llm.config.lastModelPath
+      ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
+      : "";
+    if (!modelResolved || !isFile(modelResolved)) {
+      return { ok: true, modelExists: false, info: null, profile: null, gpu: gpuInfoCache };
+    }
+    const { info, profile } = profileStore.getForModelFile(modelResolved);
+    return { ok: true, modelExists: true, info, profile, gpu: gpuInfoCache };
+  }));
+
+  ipcMain.handle("profile:list", guard(() => profileStore.listProfiles()));
+
+  ipcMain.handle("profile:save-current", guard((payload) => {
+    const modelResolved = llm.config.lastModelPath
+      ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
+      : "";
+    if (!modelResolved || !isFile(modelResolved)) {
+      return { ok: false, error: "Kaydedilecek geçerli bir model dosyası seçili değil." };
+    }
+    const nextCfg = mergeConfig({
+      runtime: (payload && payload.runtime) || llm.config.runtime,
+      sampling: (payload && payload.sampling) || llm.config.sampling,
+    });
+    const saved = profileStore.saveForModelFile(modelResolved, {
+      runtime: nextCfg.runtime,
+      sampling: nextCfg.sampling,
+    });
+    const snap = llm.updateConfig(nextCfg);
+    return { ok: true, profile: saved, state: snap };
+  }));
+
+  ipcMain.handle("profile:reset-current", guard(() => {
+    const modelResolved = llm.config.lastModelPath
+      ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
+      : "";
+    if (!modelResolved || !isFile(modelResolved)) {
+      return { ok: false, error: "Seçili model dosyası bulunamadı." };
+    }
+    const deleted = profileStore.deleteForModelFile(modelResolved);
+    const snap = llm.getSnapshot();
+    broadcastState(snap);
+    return { ok: true, deleted, state: snap };
+  }));
+
+  ipcMain.handle("profile:recommend-settings", guard(async (overridePath) => {
+    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+    const rawPath = overridePath || llm.config.lastModelPath || "";
+    const modelResolved = rawPath ? resolveStoredPath(rawPath, paths.appRoot) : "";
+    const rec = computeRecommendedSettings({
+      filePath: modelResolved && isFile(modelResolved) ? modelResolved : "",
+      fileName: modelResolved ? path.basename(modelResolved) : "",
+      totalVramMb: gpuInfoCache.totalMb,
+      baseConfig: llm.config,
+    });
+    return { ok: true, ...rec };
+  }));
+
+  // Moduler .stbak Yedekleme & Geri Yukleme
+  ipcMain.handle("backup:stats", guard(() => ({
+    ...getBackupStats(paths, profileStore),
+    backupsDir: paths.backupsDir,
+  })));
+
+  ipcMain.handle("backup:create-dialog", guard(async (selectedModules) => {
+    const defaultName = `heyst-backup-${formatTimestampCompact()}.stbak`;
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: "Yedek Oluştur (.stbak)",
+      defaultPath: path.join(paths.backupsDir, defaultName),
+      filters: [{ name: "HeyST Studio Yedeği (.stbak)", extensions: ["stbak"] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      const target = res.filePath.toLowerCase().endsWith(".stbak")
+        ? res.filePath
+        : `${res.filePath}.stbak`;
+      return createBackupFile(paths, target, selectedModules, app.getVersion());
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("backup:inspect-dialog", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Geri Yüklenecek Yedek Dosyasını Seç (.stbak)",
+      defaultPath: paths.backupsDir,
+      properties: ["openFile"],
+      filters: [
+        { name: "HeyST Studio Yedeği (.stbak)", extensions: ["stbak"] },
+        { name: "Tüm Dosyalar", extensions: ["*"] },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      return inspectBackupFile(res.filePaths[0]);
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("backup:restore", guard(async (opts) => {
+    if (llm.state.generating) {
+      return { ok: false, error: "Yanıt üretilirken geri yükleme yapılamaz. Önce durdurun." };
+    }
+    try {
+      const filePath = String((opts && opts.filePath) || "");
+      const selectedModules = opts && opts.selectedModules;
+      const result = restoreBackupFile(paths, filePath, selectedModules, app.getVersion());
+      profileStore.reload();
+      const snap = llm.reloadConfigFromDisk();
+      llm.log(`Yedek geri yuklendi (${path.basename(filePath)}). Guvenlik kopyasi: ${result.safetyBackupName}`);
+      return { ...result, state: snap };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("backup:open-folder", guard(() => shell.openPath(paths.backupsDir)));
 
   ipcMain.handle("models:pick-file", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
@@ -676,7 +878,8 @@ process.on("SIGTERM", () => gracefulQuit());
 app.whenReady().then(() => {
   const initialConfig = loadConfig(paths.configPath);
   store = new Store(paths);
-  llm = new LlmHost(paths, initialConfig);
+  profileStore = new ModelProfileStore(paths.modelProfilesPath);
+  llm = new LlmHost(paths, initialConfig, profileStore);
   translator = new TranslatorService(paths, (m) => llm.log(m));
 
   // Ilk acilista aktif persona yoksa varsayilan personayi sec

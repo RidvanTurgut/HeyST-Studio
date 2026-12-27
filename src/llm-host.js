@@ -8,7 +8,7 @@ const net = require("net");
 const path = require("path");
 
 const { isFile } = require("./paths");
-const { resolveStoredPath, saveConfig } = require("./config");
+const { resolveStoredPath, loadConfig, saveConfig } = require("./config");
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -269,10 +269,12 @@ function buildNormalizedMessages({
 }
 
 class LlmHost extends EventEmitter {
-  constructor(paths, initialConfig) {
+  constructor(paths, initialConfig, profileStore = null) {
     super();
     this.paths = paths;
     this.config = initialConfig;
+    this.profileStore = profileStore;
+    this._sigCache = { key: "", info: null };
 
     this.supervisor = null;
     this.reqSeq = 1;
@@ -320,19 +322,55 @@ class LlmHost extends EventEmitter {
     this.emit("change", this.getSnapshot());
   }
 
+  _getActiveModelProfileMeta(modelResolved) {
+    if (!this.profileStore || !modelResolved || !isFile(modelResolved)) {
+      return { activeModelSignature: "", activeModelHasProfile: false, activeModelProfileUpdatedAt: 0 };
+    }
+    try {
+      const st = fs.statSync(modelResolved);
+      const cacheKey = `${modelResolved}:${st.mtimeMs}:${st.size}`;
+      let info = this._sigCache.key === cacheKey ? this._sigCache.info : null;
+      if (!info) {
+        const res = this.profileStore.getForModelFile(modelResolved);
+        info = res.info;
+        this._sigCache = { key: cacheKey, info };
+      }
+      const profile = info ? this.profileStore.getBySignature(info.signature) : null;
+      return {
+        activeModelSignature: info ? info.signature : "",
+        activeModelHasProfile: Boolean(profile),
+        activeModelProfileUpdatedAt: profile ? Number(profile.updatedAt || 0) : 0,
+      };
+    } catch {
+      return { activeModelSignature: "", activeModelHasProfile: false, activeModelProfileUpdatedAt: 0 };
+    }
+  }
+
   getSnapshot() {
     const modelResolved = this.config.lastModelPath
       ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot)
       : "";
+    const modelExists = isFile(modelResolved);
+    const profileMeta = modelExists
+      ? this._getActiveModelProfileMeta(modelResolved)
+      : { activeModelSignature: "", activeModelHasProfile: false, activeModelProfileUpdatedAt: 0 };
     return {
       config: this.config,
       engineReady: Boolean(this.paths.bundledEngineExe),
-      modelExists: isFile(modelResolved),
+      modelExists,
       modelResolved,
       hasJobGuardBinary: Boolean(this.paths.jobGuardPath),
       appRoot: this.paths.appRoot,
+      ...profileMeta,
       ...this.state,
     };
+  }
+
+  reloadConfigFromDisk() {
+    this.config = loadConfig(this.paths.configPath);
+    this._sigCache = { key: "", info: null };
+    this._emitChange();
+    return this.getSnapshot();
   }
 
   getLogs(maxLines = 140) {
@@ -431,11 +469,24 @@ class LlmHost extends EventEmitter {
   }
 
   async startModel(overrideModelPath = null) {
+    const prevResolved = this.config.lastModelPath
+      ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot)
+      : "";
+    let isSwitchingModel = false;
+
     if (overrideModelPath !== null) {
+      const nextResolved = overrideModelPath
+        ? resolveStoredPath(overrideModelPath, this.paths.appRoot)
+        : "";
+      isSwitchingModel =
+        Boolean(nextResolved) &&
+        nextResolved.toLowerCase() !== prevResolved.toLowerCase();
+
       this.config = saveConfig(this.paths.configPath, this.paths.appRoot, {
         ...this.config,
         lastModelPath: overrideModelPath,
       });
+      this._sigCache = { key: "", info: null };
     }
 
     if (!this.paths.bundledEngineExe || !isFile(this.paths.bundledEngineExe)) {
@@ -458,6 +509,19 @@ class LlmHost extends EventEmitter {
       this.state.errorDetail = err;
       this._emitChange();
       return { ok: false, error: err };
+    }
+
+    // Baska bir modele geciliyorsa kayitli dosya-imzali profili otomatik uygula
+    if (isSwitchingModel && this.profileStore) {
+      const { info, profile } = this.profileStore.getForModelFile(modelResolved);
+      if (profile) {
+        this.config = saveConfig(this.paths.configPath, this.paths.appRoot, {
+          ...this.config,
+          runtime: { ...this.config.runtime, ...(profile.runtime || {}) },
+          sampling: { ...this.config.sampling, ...(profile.sampling || {}) },
+        });
+        this.log(`Model profili yuklendi: ${path.basename(modelResolved)} (${info ? info.signature : "-"})`);
+      }
     }
 
     this.abortGeneration();

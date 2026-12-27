@@ -471,3 +471,77 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 }
 .msg-tools { flex-wrap: wrap; justify-content: flex-end; }
 .msg-tool.active-tool { color: #a9c7ff; border-color: rgba(91,140,255,.35); background: rgba(91,140,255,.1); }
+
+/* --- Faz 3: Onerilen Modeller Katalogu --- */
+.rec-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; margin-bottom: 10px;
+}
+.btn.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.chip.rec-detected { border-color: rgba(46,204,113,.55); }
+.rec-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 9px;
+  max-height: 360px; overflow-y: auto; padding-right: 2px;
+}
+.rec-card {
+  background: #0c0f15; border: 1px solid var(--border); border-radius: 10px;
+  padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
+}
+.rec-card:hover { border-color: #36415c; }
+.rec-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.rec-card-name { font-weight: 600; font-size: 13px; color: #fff; line-height: 1.3; }
+.rec-card-tier { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.rec-card-desc { font-size: 11.5px; color: #b5c0d6; line-height: 1.42; flex: 1; }
+.rec-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rec-tag {
+  font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+  background: #171c28; border: 1px solid var(--border); color: #9eb0cf;
+}
+.rec-tag.quant { color: #b7d0ff; border-color: rgba(91,140,255,.35); background: rgba(91,140,255,.1); }
+.rec-meta-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; color: var(--muted); padding-top: 2px;
+}
+.rec-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.tag-profile { color: #a7d8ff; border-color: rgba(91,140,255,.35); background: rgba(91,140,255,.1); }
+
+/* --- Faz 3: Aktif Model Profil Karti --- */
+.profile-status-card {
+  background: #10141f; border: 1px solid var(--border); border-radius: 9px;
+  padding: 8px 10px; margin-bottom: 8px;
+}
+.profile-status-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.profile-model-name {
+  font-size: 12px; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+}
+.profile-note { font-size: 11px; margin-top: 4px; line-height: 1.38; }
+
+/* --- Faz 3: Moduler .stbak Yedekleme Modali --- */
+.backup-module-list { display: flex; flex-direction: column; gap: 7px; }
+.backup-mod-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  background: #0c0f15; border: 1px solid var(--border); border-radius: 9px;
+  padding: 10px 12px; cursor: pointer; margin-bottom: 0;
+}
+.backup-mod-item:hover { border-color: #3a455f; }
+.backup-mod-item.disabled { opacity: 0.45; cursor: not-allowed; }
+.backup-mod-item input[type="checkbox"] {
+  accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0;
+}
+.backup-mod-text { flex: 1; min-width: 0; }
+.backup-mod-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.backup-mod-sub { font-size: 11.5px; margin-top: 2px; }
+.restore-meta-card {
+  background: #101726; border: 1px solid #2b3a59; border-radius: 9px;
+  padding: 10px 12px;
+}
+.restore-meta-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12.5px;
+}
+@media (max-width: 720px) {
+  .rec-grid { grid-template-columns: 1fr; }
+}
