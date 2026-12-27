@@ -1,0 +1,38 @@
+{
+  "name": "heyst-studio",
+  "version": "1.0.0",
+  "description": "HeyST Studio — Modern, kurulumsuz, RTX odakli yerel roleplay uygulamasi",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:dir": "electron-builder --win dir"
+  },
+  "build": {
+    "appId": "local.heyststudio.app",
+    "productName": "HeyST Studio",
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!src/native/**"
+    ],
+    "asarUnpack": [
+      "src/supervisor.js"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": ["*.exe"]
+      },
+      {
+        "from": "bundled-engine",
+        "to": "engine",
+        "filter": ["*.exe", "*.dll"]
+      }
+    ],
+    "win": {
+      "target": ["dir"],
+      "signAndEditExecutable": false
+    }
+  }
+}
