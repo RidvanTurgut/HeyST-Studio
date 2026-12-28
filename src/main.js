@@ -58,6 +58,11 @@ const {
   getEffectiveVisuals,
   buildPackInstallPayload,
 } = require("./roleplay-packs");
+const {
+  checkForUpdates,
+  downloadUpdate,
+  launchUpdaterAndQuit,
+} = require("./updater");
 
 // 1) Tum Electron verisini kurulum klasorune izole et
 const paths = createPaths(app);
@@ -1411,6 +1416,110 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("logs:open", guard(() => openLogsWindow()));
   ipcMain.handle("logs:open-folder", guard(() => shell.openPath(paths.logsDir)));
   ipcMain.handle("logs:get", guard(() => llm.getLogs(140)));
+
+  // Otomatik Guncelleyici
+  let updateState = {
+    state: "idle",
+    currentVersion: app.getVersion(),
+    hasUpdate: false,
+    latestVersion: app.getVersion(),
+    releaseName: "",
+    releaseNotes: "",
+    releaseUrl: "",
+    assetName: "",
+    assetUrl: "",
+    assetSize: 0,
+    percent: 0,
+    downloadedBytes: 0,
+    totalBytes: 0,
+    error: "",
+  };
+  let updateBusy = false;
+
+  const setUpdateState = (patch) => {
+    updateState = { ...updateState, ...patch };
+    sendMain("updater:status", updateState);
+    return updateState;
+  };
+
+  ipcMain.handle("updater:get-status", guard(() => updateState));
+
+  ipcMain.handle("updater:check", guard(async () => {
+    if (updateBusy) return updateState;
+    setUpdateState({ state: "checking", error: "" });
+    const res = await checkForUpdates(app.getVersion());
+    if (!res.ok) {
+      return setUpdateState({
+        state: "error",
+        hasUpdate: false,
+        error: res.error || "Güncelleme kontrol edilemedi.",
+      });
+    }
+    return setUpdateState({
+      state: res.hasUpdate ? "available" : "up-to-date",
+      hasUpdate: res.hasUpdate,
+      currentVersion: res.currentVersion,
+      latestVersion: res.latestVersion,
+      releaseName: res.releaseName || "",
+      releaseNotes: res.releaseNotes || "",
+      releaseUrl: res.releaseUrl || "",
+      assetName: res.assetName || "",
+      assetUrl: res.assetUrl || "",
+      assetSize: res.assetSize || 0,
+      error: "",
+    });
+  }));
+
+  ipcMain.handle("updater:download-and-install", guard(async () => {
+    if (updateBusy) return { ok: false, error: "Güncelleme zaten indiriliyor." };
+    if (!updateState.hasUpdate || !updateState.assetUrl) {
+      return { ok: false, error: "İndirilecek güncelleme paketi bulunamadı." };
+    }
+    updateBusy = true;
+    try {
+      setUpdateState({ state: "downloading", percent: 0, downloadedBytes: 0, totalBytes: updateState.assetSize || 0, error: "" });
+      const installerPath = await downloadUpdate(updateState.assetUrl, paths.stagingDir, (p) => {
+        setUpdateState({
+          state: "downloading",
+          percent: p.percent,
+          downloadedBytes: p.downloadedBytes,
+          totalBytes: p.totalBytes || updateState.assetSize || 0,
+        });
+      });
+      setUpdateState({ state: "installing", percent: 100 });
+      launchUpdaterAndQuit(installerPath, paths.appRoot, () => gracefulQuit());
+      return { ok: true };
+    } catch (err) {
+      updateBusy = false;
+      const msg = err.message || String(err);
+      setUpdateState({ state: "error", error: msg });
+      return { ok: false, error: msg };
+    }
+  }));
+
+  // Acilista arka planda sessiz surum kontrolu
+  setTimeout(async () => {
+    if (isQuitting || updateBusy) return;
+    try {
+      const res = await checkForUpdates(app.getVersion());
+      if (res && res.ok && res.hasUpdate) {
+        setUpdateState({
+          state: "available",
+          hasUpdate: true,
+          currentVersion: res.currentVersion,
+          latestVersion: res.latestVersion,
+          releaseName: res.releaseName || "",
+          releaseNotes: res.releaseNotes || "",
+          releaseUrl: res.releaseUrl || "",
+          assetName: res.assetName || "",
+          assetUrl: res.assetUrl || "",
+          assetSize: res.assetSize || 0,
+          error: "",
+        });
+        if (llm) llm.log(`Yeni surum mevcut: v${res.latestVersion} (mevcut: v${res.currentVersion})`);
+      }
+    } catch {}
+  }, 4000);
 }
 
 app.on("second-instance", () => {

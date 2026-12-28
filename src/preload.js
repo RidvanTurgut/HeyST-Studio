@@ -118,4 +118,10 @@ contextBridge.exposeInMainWorld("heyst", {
   openLogs: () => ipcRenderer.invoke("logs:open"),
   openLogsFolder: () => ipcRenderer.invoke("logs:open-folder"),
   getLogs: () => ipcRenderer.invoke("logs:get"),
+
+  // Otomatik Guncelleyici
+  checkUpdates: () => ipcRenderer.invoke("updater:check"),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke("updater:download-and-install"),
+  getUpdateStatus: () => ipcRenderer.invoke("updater:get-status"),
+  onUpdateStatus: (cb) => listen("updater:status", cb),
 });

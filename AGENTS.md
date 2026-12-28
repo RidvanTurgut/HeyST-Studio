@@ -26,7 +26,11 @@
 - `src/roleplay-packs.js` — 10 adet SFW, 8B–24B optimize çift dilli (`TR + EN`) hazır Roleplay paketi kataloğu ve görsel katman birleştirici.
 - `src/roleplay-pack-visuals.json` — 10 hazır paketin gömülü varsayılan portre, `1:1` kadraj ve `16:9` arka plan eşleştirmeleri (son kullanıcı özelleştirmeleri `data/pack-visual-overrides.json` altında saklanır).
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
+- `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
+- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
+- `src/native/heyst-uninstall.cs` — Verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
+- `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
 - `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
 
 ## Çalışma ve Doğrulama Kuralları

@@ -4656,10 +4656,122 @@ function bindEvents() {
   });
 }
 
+// --- Otomatik Guncelleyici UI ---
+let currentUpdateState = null;
+
+function renderUpdateState(u) {
+  if (!u) return;
+  currentUpdateState = u;
+  const pill = $("btnUpdatePill");
+  const pillText = $("btnUpdatePillText");
+  const verBadge = $("appVersionBadge");
+  if (verBadge && u.currentVersion) {
+    verBadge.textContent = `Sürüm: v${u.currentVersion}`;
+  }
+
+  if (pill) {
+    const showPill = Boolean(u.hasUpdate && (u.state === "available" || u.state === "downloading" || u.state === "installing"));
+    pill.classList.toggle("hidden", !showPill);
+    if (pillText) {
+      if (u.state === "downloading") pillText.textContent = `İndiriliyor %${u.percent || 0}`;
+      else if (u.state === "installing") pillText.textContent = "Kuruluyor...";
+      else pillText.textContent = u.latestVersion ? `v${u.latestVersion} Hazır` : "Güncelleme Hazır";
+    }
+  }
+
+  if ($("updCurrentVer")) $("updCurrentVer").textContent = `v${u.currentVersion || "0.1.1"}`;
+  if ($("updLatestVer")) $("updLatestVer").textContent = `v${u.latestVersion || u.currentVersion || "0.1.1"}`;
+  if ($("updNotesBox")) {
+    $("updNotesBox").textContent = (u.releaseNotes || "Bu sürüm için sürüm notu eklenmemiş.").trim();
+  }
+
+  const progWrap = $("updProgressWrap");
+  const progFill = $("updProgressFill");
+  const progLabel = $("updProgressLabel");
+  const errEl = $("updErrorText");
+  const btnStart = $("btnStartUpdate");
+
+  if (progWrap) progWrap.classList.toggle("hidden", u.state !== "downloading" && u.state !== "installing");
+  if (progFill) progFill.style.width = `${u.percent || 0}%`;
+  if (progLabel) {
+    if (u.state === "installing") {
+      progLabel.textContent = "Kurulum başlatılıyor, uygulama yeniden açılacak...";
+    } else if (u.totalBytes > 0) {
+      const dlMb = (u.downloadedBytes / (1024 * 1024)).toFixed(1);
+      const totMb = (u.totalBytes / (1024 * 1024)).toFixed(1);
+      progLabel.textContent = `İndiriliyor: ${dlMb} / ${totMb} MB (%${u.percent || 0})`;
+    } else {
+      progLabel.textContent = `İndiriliyor (%${u.percent || 0})...`;
+    }
+  }
+  if (errEl) {
+    const showErr = u.state === "error" && Boolean(u.error);
+    errEl.classList.toggle("hidden", !showErr);
+    if (showErr) errEl.textContent = u.error;
+  }
+  if (btnStart) {
+    const busy = u.state === "downloading" || u.state === "installing";
+    btnStart.disabled = busy || !u.assetUrl;
+    btnStart.textContent = u.state === "installing" ? "Başlatılıyor..." : busy ? `İndiriliyor %${u.percent || 0}` : "İndir ve Güncelle";
+  }
+}
+
+function bindUpdaterUi() {
+  if (!window.heyst || typeof window.heyst.onUpdateStatus !== "function") return;
+  window.heyst.onUpdateStatus((u) => renderUpdateState(u));
+
+  const openModal = () => {
+    if (currentUpdateState) renderUpdateState(currentUpdateState);
+    if ($("updateModal")) $("updateModal").classList.remove("hidden");
+  };
+  const closeModal = () => {
+    if (currentUpdateState && (currentUpdateState.state === "downloading" || currentUpdateState.state === "installing")) return;
+    if ($("updateModal")) $("updateModal").classList.add("hidden");
+  };
+
+  if ($("btnUpdatePill")) $("btnUpdatePill").addEventListener("click", openModal);
+  if ($("btnCloseUpdateModal")) $("btnCloseUpdateModal").addEventListener("click", closeModal);
+  if ($("btnUpdateLater")) $("btnUpdateLater").addEventListener("click", closeModal);
+
+  if ($("btnStartUpdate")) {
+    $("btnStartUpdate").addEventListener("click", async () => {
+      const res = await window.heyst.downloadAndInstallUpdate();
+      if (res && !res.ok) {
+        showToast("err", res.error || "Güncelleme başlatılamadı.", 4000);
+      }
+    });
+  }
+
+  if ($("btnCheckUpdates")) {
+    $("btnCheckUpdates").addEventListener("click", async () => {
+      const btn = $("btnCheckUpdates");
+      btn.disabled = true;
+      btn.textContent = "Denetleniyor...";
+      try {
+        const u = await window.heyst.checkUpdates();
+        renderUpdateState(u);
+        if (u && u.state === "available") {
+          openModal();
+        } else if (u && u.state === "up-to-date") {
+          showToast("ok", `Uygulama güncel (v${u.currentVersion}).`, 2800);
+        } else if (u && u.state === "error") {
+          showToast("warn", u.error || "Güncelleme denetlenemedi.", 3500);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Güncellemeleri Denetle";
+      }
+    });
+  }
+
+  window.heyst.getUpdateStatus().then((u) => renderUpdateState(u)).catch(() => {});
+}
+
 // --- Baslangic ---
 (async () => {
   hydrateStaticIcons();
   bindEvents();
+  bindUpdaterUi();
   const [st, gpu, queue, isMax, localTr] = await Promise.all([
     window.heyst.getState(),
     window.heyst.getGpuInfo(),

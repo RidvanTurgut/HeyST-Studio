@@ -26,7 +26,7 @@
 - [x] İki katmanlı görsel eşleştirici/özelleştirici (`src/roleplay-pack-visuals.json` + `data/pack-visual-overrides.json` + sıfırlama + `.stbak` yedeği), "Anlatıcı" kaldırma, boş başlangıç sahnesi, sol panel `5×2` Son 10 Karakter gridi + Hızlı Kart ve tüm sohbet geçmişi (`✕` ile kalıcı silme).
 - [x] Faz 5 sonu kullanıcı görsel eşleştirmesi (`src/roleplay-pack-visuals.json`): **10/10 tamamlandı** (`102` avatar ve `43` sahne arka planı 3 haneli WebP setiyle eşleştirildi).
 
-## Faz 6 — Çevrimdışı Kurulum (`Setup.exe`), `Uninstall.exe` & Otomatik Güncelleyici `[ ]` Bekliyor
-- [ ] Gömülü RTX CUDA motorunu içeren, sıfır Kayıt Defteri ve `%APPDATA%` dışı `HeyST-Studio-Setup.exe` kurulum sihirbazı (kullanıcı dizin seçimi, RTX kontrolü, masaüstü `.lnk` kısayolu, `data/` ve `backups/` için `attrib +I`).
-- [ ] Verileri koru / her şeyi sil seçenekli ve masaüstü kısayolunu temizleyen `Uninstall.exe`.
-- [ ] `RidvanTurgut/HeyST-Studio` GitHub Releases üzerinden açılışta arka plan sürüm kontrolü ve Discord tarzı yeşil güncelleme bildirimi (`data/`, `models/`, `backups/` korunarak güvenli güncelleme).
+## Faz 6 — Çevrimdışı Kurulum (`Setup.exe`), `Uninstall.exe` & Otomatik Güncelleyici `[x]` Tamamlandı
+- [x] Gömülü RTX CUDA motorunu içeren, sıfır Kayıt Defteri ve `%APPDATA%` dışı `HeyST-Studio-Setup.exe` kurulum sihirbazı (kullanıcı dizin seçimi, RTX kontrolü, masaüstü `.lnk` kısayolu, `data/` ve `backups/` için `attrib +I`).
+- [x] Verileri koru / her şeyi sil seçenekli ve masaüstü kısayolunu temizleyen `Uninstall.exe`.
+- [x] `RidvanTurgut/HeyST-Studio` GitHub Releases üzerinden açılışta arka plan sürüm kontrolü ve Discord tarzı yeşil güncelleme bildirimi (`data/`, `models/`, `backups/` korunarak güvenli güncelleme).
