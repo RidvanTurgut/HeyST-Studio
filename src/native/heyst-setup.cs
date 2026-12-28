@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -27,6 +28,9 @@ namespace HeySTSetup
             string updateDir = null;
             int waitPid = 0;
             bool relaunch = false;
+            string autoInstallDir = null;
+            bool autoDesktop = true;
+            bool autoLaunch = true;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -43,15 +47,27 @@ namespace HeySTSetup
                 {
                     relaunch = true;
                 }
+                else if (args[i] == "--install-dir" && i + 1 < args.Length)
+                {
+                    autoInstallDir = args[++i];
+                }
+                else if (args[i] == "--desktop" && i + 1 < args.Length)
+                {
+                    autoDesktop = args[++i] != "0";
+                }
+                else if (args[i] == "--launch" && i + 1 < args.Length)
+                {
+                    autoLaunch = args[++i] != "0";
+                }
             }
 
             if (!string.IsNullOrEmpty(updateDir))
             {
-                Application.Run(new SetupForm(updateDir, waitPid, relaunch));
+                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false));
             }
             else
             {
-                Application.Run(new SetupForm(null, 0, false));
+                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch));
             }
         }
     }
@@ -118,6 +134,9 @@ namespace HeySTSetup
         private readonly string _updateDir;
         private readonly int _waitPid;
         private readonly bool _relaunch;
+        private readonly string _autoInstallDir;
+        private readonly bool _autoDesktop;
+        private readonly bool _autoLaunch;
 
         private readonly Color BgColor = Color.FromArgb(15, 18, 24);
         private readonly Color PanelColor = Color.FromArgb(24, 29, 39);
@@ -141,12 +160,18 @@ namespace HeySTSetup
         private bool _working;
         private bool _completed;
 
-        public SetupForm(string updateDir, int waitPid, bool relaunch)
+        [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch)
         {
             _isUpdateMode = !string.IsNullOrEmpty(updateDir);
             _updateDir = updateDir;
             _waitPid = waitPid;
             _relaunch = relaunch;
+            _autoInstallDir = autoInstallDir;
+            _autoDesktop = autoDesktop;
+            _autoLaunch = autoLaunch;
 
             Text = _isUpdateMode ? "HeyST Studio — Güncelleniyor" : "HeyST Studio — Kurulum Sihirbazı";
             ClientSize = _isUpdateMode ? new Size(460, 175) : new Size(540, 395);
@@ -162,6 +187,13 @@ namespace HeySTSetup
             if (!_isUpdateMode)
             {
                 DetectGpuAsync();
+                if (!string.IsNullOrEmpty(_autoInstallDir))
+                {
+                    _txtPath.Text = _autoInstallDir;
+                    _chkDesktop.Checked = _autoDesktop;
+                    _chkLaunch.Checked = _autoLaunch;
+                    Shown += delegate { BeginInstall(_autoInstallDir, _autoDesktop); };
+                }
             }
             else
             {
@@ -251,14 +283,14 @@ namespace HeySTSetup
 
             // Install path
             Label lblDir = new Label();
-            lblDir.Text = "Kurulum Klasörü (Taşınabilir, yönetici izni gerekmez):";
+            lblDir.Text = "Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):";
             lblDir.ForeColor = TextColor;
             lblDir.Location = new Point(24, 158);
             lblDir.AutoSize = true;
             Controls.Add(lblDir);
 
             _txtPath = new TextBox();
-            _txtPath.Text = @"C:\HeyST-Studio";
+            _txtPath.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HeyST-Studio");
             _txtPath.BackColor = PanelColor;
             _txtPath.ForeColor = TextColor;
             _txtPath.BorderStyle = BorderStyle.FixedSingle;
@@ -429,6 +461,34 @@ namespace HeySTSetup
                 return;
             }
 
+            bool createDesktop = _chkDesktop.Checked;
+            bool launchAfter = _chkLaunch.Checked;
+
+            if (!CanWriteToDirectory(targetDir) && !IsAdmin())
+            {
+                try
+                {
+                    string selfExe = Assembly.GetExecutingAssembly().Location;
+                    ProcessStartInfo psi = new ProcessStartInfo(selfExe);
+                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2}", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0");
+                    psi.Verb = "runas";
+                    psi.UseShellExecute = true;
+                    Process.Start(psi);
+                    Close();
+                }
+                catch
+                {
+                    MessageBox.Show(this, "Seçilen klasöre yazmak için yönetici izni gerekiyor.\nİsterseniz başka bir klasör (ör. D:\\HeyST-Studio) seçebilirsiniz.", "HeyST Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            BeginInstall(targetDir, createDesktop);
+        }
+
+        private void BeginInstall(string targetDir, bool createDesktop)
+        {
+            if (_working) return;
             _working = true;
             _btnInstall.Enabled = false;
             _btnClose.Enabled = false;
@@ -436,13 +496,12 @@ namespace HeySTSetup
             _txtPath.Enabled = false;
             _chkDesktop.Enabled = false;
 
-            bool createDesktop = _chkDesktop.Checked;
-
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     Directory.CreateDirectory(targetDir);
+                    GrantUsersModifyPermission(targetDir);
                     ExtractEmbeddedArchive(targetDir, false);
 
                     string dataDir = Path.Combine(targetDir, "data");
@@ -458,6 +517,7 @@ namespace HeySTSetup
                     {
                         CreateDesktopShortcut(targetDir);
                     }
+                    RefreshShellIconCache();
 
                     SafeInvoke(delegate
                     {
@@ -513,6 +573,7 @@ namespace HeySTSetup
                     Directory.CreateDirectory(backupsDir);
                     ApplyNotIndexed(dataDir);
                     ApplyNotIndexed(backupsDir);
+                    RefreshShellIconCache();
 
                     SetStatus("Güncelleme tamamlandı!");
                     SafeInvoke(delegate { _progress.Value = 100; });
@@ -692,6 +753,55 @@ namespace HeySTSetup
         private static void ApplyNotIndexed(string dir)
         {
             RunProcessHidden("attrib", "+I \"" + dir + "\"");
+        }
+
+        private static bool IsAdmin()
+        {
+            try
+            {
+                using (WindowsIdentity id = WindowsIdentity.GetCurrent())
+                {
+                    WindowsPrincipal principal = new WindowsPrincipal(id);
+                    return principal.IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch { return false; }
+        }
+
+        private static bool CanWriteToDirectory(string dir)
+        {
+            try
+            {
+                string check = dir;
+                while (!string.IsNullOrEmpty(check) && !Directory.Exists(check))
+                {
+                    string parent = Path.GetDirectoryName(check);
+                    if (parent == check) break;
+                    check = parent;
+                }
+                if (string.IsNullOrEmpty(check) || !Directory.Exists(check)) return false;
+                string probe = Path.Combine(check, ".heyst-write-test-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static void GrantUsersModifyPermission(string dir)
+        {
+            // S-1-5-32-545 = BUILTIN\Users (tum Windows dillerinde gecerli)
+            RunProcessHidden("icacls", "\"" + dir.TrimEnd('\\') + "\" /grant *S-1-5-32-545:(OI)(CI)M /Q");
+        }
+
+        private static void RefreshShellIconCache()
+        {
+            try
+            {
+                SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch { }
+            RunProcessHidden("ie4uinit.exe", "-show");
         }
 
         private static void LaunchApp(string targetDir)

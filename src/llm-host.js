@@ -561,9 +561,18 @@ class LlmHost extends EventEmitter {
       if (rt.kvCacheQuant) {
         args.push("-ctk", rt.kvCacheQuant, "-ctv", rt.kvCacheQuant);
       }
-      args.push(...parseExtraArgs(rt.extraArgs));
+      const extra = parseExtraArgs(rt.extraArgs);
+      const hasJinjaFlag = extra.some((a) => a === "--jinja" || a === "--no-jinja");
+      if (rt.jinja !== false && !hasJinjaFlag) {
+        args.push("--jinja");
+      }
+      const hasTemplateFlag = extra.some((a) => a === "--chat-template");
+      if (rt.chatTemplate && String(rt.chatTemplate).trim() && !hasTemplateFlag) {
+        args.push("--chat-template", String(rt.chatTemplate).trim());
+      }
+      args.push(...extra);
 
-      this.log(`llama-server baslatiliyor: ${modelName} (port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn}, kv=${rt.kvCacheQuant || "f16"})`);
+      this.log(`llama-server baslatiliyor: ${modelName} (port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn}, kv=${rt.kvCacheQuant || "f16"}, jinja=${rt.jinja !== false}, tpl=${rt.chatTemplate || "auto"})`);
       const started = await this._sendSupervisor({
         type: "start-llm",
         payload: {

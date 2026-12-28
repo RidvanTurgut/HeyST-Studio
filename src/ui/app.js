@@ -1559,6 +1559,8 @@ function fillSettingsForm(cfg) {
   $("cfgThreads").value = cfg.runtime.threads;
   $("cfgKv").value = cfg.runtime.kvCacheQuant || "";
   $("cfgFlashAttn").checked = Boolean(cfg.runtime.flashAttn);
+  if ($("cfgChatTemplate")) $("cfgChatTemplate").value = cfg.runtime.chatTemplate || "";
+  if ($("cfgJinja")) $("cfgJinja").checked = cfg.runtime.jinja !== false;
   $("cfgExtraArgs").value = cfg.runtime.extraArgs || "";
 }
 
@@ -1583,6 +1585,8 @@ function readSettingsForm() {
       threads: Number($("cfgThreads").value),
       kvCacheQuant: $("cfgKv").value,
       flashAttn: $("cfgFlashAttn").checked,
+      chatTemplate: $("cfgChatTemplate") ? $("cfgChatTemplate").value : "",
+      jinja: $("cfgJinja") ? $("cfgJinja").checked : true,
       extraArgs: $("cfgExtraArgs").value.trim(),
     },
   };

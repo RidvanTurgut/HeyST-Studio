@@ -6,12 +6,12 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)
 ![GPU](https://img.shields.io/badge/GPU-NVIDIA%20RTX%20CUDA-76B900?style=flat-square&logo=nvidia)
-![Sürüm](https://img.shields.io/badge/Sürüm-v0.1.2%20(Erken%20Geliştirme)-5865F2?style=flat-square)
+![Sürüm](https://img.shields.io/badge/Sürüm-v0.1.3%20(Erken%20Geliştirme)-5865F2?style=flat-square)
 ![Kayıt Defteri](https://img.shields.io/badge/Sistem%20Kirliliği-Sıfır%20(Taşınabilir)-23A55A?style=flat-square)
 
 **HeyST Studio**, Windows için geliştirilmiş; **kurulumsuz / taşınabilir**, gömülü **RTX CUDA `llama-server`** motoruna sahip, tamamen yerel ve gizlilik odaklı modern bir **roleplay uygulamasıdır**.
 
-> **Erken Geliştirme Uyarısı:** HeyST Studio şu anda **v0.1.2** erken geliştirme aşamasındadır. Tüm temel özellikler çalışır durumdadır; hata bildirimleri ve öneriler için GitHub Issues bölümünü kullanabilirsiniz.
+> **Erken Geliştirme Uyarısı:** HeyST Studio şu anda **v0.1.3** erken geliştirme aşamasındadır. Tüm temel özellikler çalışır durumdadır; hata bildirimleri ve öneriler için GitHub Issues bölümünü kullanabilirsiniz.
 
 ---
 
@@ -81,7 +81,7 @@
 ### Kurulum (`HeyST-Studio-Setup.exe`)
 1. [GitHub Releases](https://github.com/RidvanTurgut/HeyST-Studio/releases) sayfasından en güncel **`HeyST-Studio-Setup.exe`** dosyasını indirin.
 2. Kurulum sihirbazını çalıştırın (yönetici izni gerektirmez).
-3. İsterseniz varsayılan `C:\HeyST-Studio` yerine başka bir klasör seçebilirsiniz.
+3. İsterseniz varsayılan `C:\Program Files\HeyST-Studio` yerine başka bir klasör seçebilirsiniz. Kurulum sırasında klasöre kullanıcı yazma izni tanımlanır; böylece `%APPDATA%` kullanmadan verileriniz uygulama klasöründe güvenle saklanır.
 4. Sihirbaz, ekran kartınızı (RTX / VRAM) kontrol eder, isteğe bağlı masaüstü kısayolu oluşturur ve uygulamayı başlatır.
 
 ### Kaldırma (`Uninstall.exe`)

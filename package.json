@@ -1,6 +1,6 @@
 {
   "name": "heyst-studio",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "HeyST Studio — Modern, kurulumsuz, RTX odakli yerel roleplay uygulamasi",
   "main": "src/main.js",
   "scripts": {

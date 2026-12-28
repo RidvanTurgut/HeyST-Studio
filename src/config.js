@@ -67,6 +67,8 @@ function buildDefaultConfig() {
       batchSize: 512,
       flashAttn: true,
       kvCacheQuant: "q8_0", // "" | "q8_0" | "q4_0"
+      jinja: true,
+      chatTemplate: "", // "" = otomatik (GGUF)
       extraArgs: "",
     },
     sampling: {
@@ -201,6 +203,8 @@ function sanitizeConfig(raw) {
       batchSize: clampInt(r.batchSize, def.runtime.batchSize, 32, 8192),
       flashAttn: r.flashAttn !== undefined ? Boolean(r.flashAttn) : def.runtime.flashAttn,
       kvCacheQuant: kv,
+      jinja: r.jinja !== undefined ? Boolean(r.jinja) : def.runtime.jinja,
+      chatTemplate: String(r.chatTemplate || "").trim(),
       extraArgs: String(r.extraArgs || "").trim(),
     },
     sampling: {

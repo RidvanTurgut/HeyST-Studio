@@ -147,7 +147,7 @@
       <section id="chatView" class="chat-view">
         <div id="chatEmptyState" class="chat-empty-state">
           <div class="empty-stage-card">
-            <div class="empty-brand-mark">H</div>
+            <img class="empty-brand-logo" src="assets/icon.png" alt="HeyST Studio" />
             <h2>HeyST Studio</h2>
             <p class="muted">Başlamak için sol panelden bir sohbet seçin veya Karakter Vitrini'nden yeni bir hikaye başlatın.</p>
             <div class="empty-stage-actions">
@@ -403,7 +403,7 @@
             <span>Açılışta son modeli otomatik yükle</span>
           </label>
           <div class="update-check-row">
-            <span id="appVersionBadge" class="muted" style="font-size:11.5px">Sürüm: v0.1.2</span>
+            <span id="appVersionBadge" class="muted" style="font-size:11.5px">Sürüm: v0.1.3</span>
             <button id="btnCheckUpdates" class="btn sm">Güncellemeleri Denetle</button>
           </div>
         </div>
@@ -476,6 +476,18 @@
           <label class="check-line">
             <input type="checkbox" id="cfgFlashAttn" />
             <span>Flash Attention (-fa on)</span>
+          </label>
+          <label>Sohbet Şablonu (Chat Template)</label>
+          <select id="cfgChatTemplate">
+            <option value="">Otomatik (Model GGUF — Önerilen)</option>
+            <option value="chatml">ChatML</option>
+            <option value="mistral-v3-tekken">Mistral V3 / Tekken</option>
+            <option value="llama3">Llama 3</option>
+            <option value="gemma">Gemma</option>
+          </select>
+          <label class="check-line">
+            <input type="checkbox" id="cfgJinja" checked />
+            <span>Jinja Şablonunu Kullan (--jinja · Önerilen)</span>
           </label>
           <label>Ek parametreler</label>
           <input type="text" id="cfgExtraArgs" placeholder="İsteğe bağlı" />
