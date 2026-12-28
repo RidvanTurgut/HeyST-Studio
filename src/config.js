@@ -58,6 +58,7 @@ function buildDefaultConfig() {
     lastModelPath: "",
     lastCharacterId: "",
     lastChatId: "",
+    recentCharacterIds: [],
     activePersonaId: "",
     runtime: {
       ctxSize: 8192,
@@ -169,6 +170,17 @@ function sanitizeConfig(raw) {
     ? String(a.messageWidth || def.appearance.messageWidth)
     : def.appearance.messageWidth;
 
+  const rawRecent = Array.isArray(src.recentCharacterIds) ? src.recentCharacterIds : [];
+  const recentSeen = new Set();
+  const recentCharacterIds = [];
+  for (const item of rawRecent) {
+    const clean = String(item || "").trim();
+    if (!clean || recentSeen.has(clean)) continue;
+    recentSeen.add(clean);
+    recentCharacterIds.push(clean);
+    if (recentCharacterIds.length >= 10) break;
+  }
+
   return {
     schemaVersion: 4,
     general: {
@@ -180,6 +192,7 @@ function sanitizeConfig(raw) {
     lastModelPath: String(src.lastModelPath || "").trim(),
     lastCharacterId: String(src.lastCharacterId || "").trim(),
     lastChatId: String(src.lastChatId || "").trim(),
+    recentCharacterIds,
     activePersonaId: String(src.activePersonaId || "").trim(),
     runtime: {
       ctxSize: clampInt(r.ctxSize, def.runtime.ctxSize, 512, 131072),

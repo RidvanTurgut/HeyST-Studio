@@ -19,11 +19,12 @@
 - [x] Kullanıcı (Persona) ve Karakter için hazır yerleşik avatar galerisi (optimize WebP + Erkek/Kadın SVG) + harici görsel yükleme + HTML5 Canvas tabanlı fare ile sürükle/yakınlaştır (`1:1` daire) kadraj düzenleyici.
 - [x] Genel ve karaktere özel Roleplay sahne arka planı (6 düz/tonlu koyu tema, karakter ambiyansı, optimize WebP + 2 SVG hazır sahne, `data/backgrounds/` altına harici yükleme + `.stbak` yedekleme uyumu) ve `16:9` önizleme üzerinde fare ile odak/zoom/opaklık/bulanıklık ayarlayıcı.
 
-## Faz 5 — Hazır Roleplay Kütüphanesi & Optimize Hikaye Paketleri `[ ]` Bekliyor
-- [ ] 10 adet SFW, yerel 8B–24B modellere optimize edilmiş çift dilli (**TR + EN**) hazır Roleplay paketi (karakter kartı, 3'er alternatif açılış, mini Lorebook, örnek diyalog ve başlangıç Author's Note).
-- [ ] Karakter Vitrini içinde **Hazır Roleplay Paketleri** sekmesi (kategori filtresi, arama, önizleme modalı, `TR` / `EN` dil seçimiyle tek tıkla ekleme veya doğrudan sohbet başlatma).
-- [ ] Çeviri modu aktifken `EN` paketlerde önceden hazırlanmış Türkçe açılış çevirisi + tek tık `Orijinal / Çeviri` geçişi ve karaktere özel başlangıç `Author's Note` aktarımı.
-- [ ] Faz 5 sonu kullanıcı görsel eşleştirmesi (hazır avatar ve arka planlardan her karaktere özel portre, `1:1` daire kadrajı ve `16:9` sahne arka planı atama ve kalıcı gömme).
+## Faz 5 — Hazır Roleplay Kütüphanesi & Optimize Hikaye Paketleri `[x]` Tamamlandı
+- [x] 10 adet SFW, yerel 8B–24B modellere optimize edilmiş çift dilli (**TR + EN**) hazır Roleplay paketi (`src/roleplay-packs.js`).
+- [x] Karakter Vitrini içinde **Hazır Roleplay Paketleri** sekmesi (kategori filtresi, arama, önizleme modalı, `TR`/`EN` geçişi, tekil `packinst_*` sohbet başlatma ve "Karakterlerime Kopyala").
+- [x] Çeviri modu aktifken `EN` paketlerde önceden hazırlanmış Türkçe açılış çevirisi + tek tık `Orijinal / Çeviri` geçişi ve karaktere özel başlangıç `Author's Note` aktarımı.
+- [x] İki katmanlı görsel eşleştirici/özelleştirici (`src/roleplay-pack-visuals.json` + `data/pack-visual-overrides.json` + sıfırlama + `.stbak` yedeği), "Anlatıcı" kaldırma, boş başlangıç sahnesi, sol panel `5×2` Son 10 Karakter gridi + Hızlı Kart ve tüm sohbet geçmişi (`✕` ile kalıcı silme).
+- [x] Faz 5 sonu kullanıcı görsel eşleştirmesi (`src/roleplay-pack-visuals.json`): **10/10 tamamlandı** (`102` avatar ve `43` sahne arka planı 3 haneli WebP setiyle eşleştirildi).
 
 ## Faz 6 — Çevrimdışı Kurulum (`Setup.exe`), `Uninstall.exe` & Otomatik Güncelleyici `[ ]` Bekliyor
 - [ ] Gömülü RTX CUDA motorunu içeren, sıfır Kayıt Defteri ve `%APPDATA%` dışı `HeyST-Studio-Setup.exe` kurulum sihirbazı (kullanıcı dizin seçimi, RTX kontrolü, masaüstü `.lnk` kısayolu, `data/` ve `backups/` için `attrib +I`).

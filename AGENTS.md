@@ -23,6 +23,8 @@
 - `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
 - `src/model-profiles.js` — Dosya imzalı (boyut + baş/son SHA-256) model bazlı ayar profilleri ve tek tık RTX öneri hesaplayıcısı.
 - `src/backup.js` — Harici bağımlılıksız, SHA-256 doğrulamalı modüler `.stbak` yedekleme ve otomatik güvenlik kopyalı geri yükleme modülü.
+- `src/roleplay-packs.js` — 10 adet SFW, 8B–24B optimize çift dilli (`TR + EN`) hazır Roleplay paketi kataloğu ve görsel katman birleştirici.
+- `src/roleplay-pack-visuals.json` — 10 hazır paketin gömülü varsayılan portre, `1:1` kadraj ve `16:9` arka plan eşleştirmeleri (son kullanıcı özelleştirmeleri `data/pack-visual-overrides.json` altında saklanır).
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
 - `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).

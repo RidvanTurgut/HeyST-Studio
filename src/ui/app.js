@@ -18,7 +18,20 @@ let localTrStatus = null;
 let builtinAssets = { avatars: [], backgrounds: [] };
 
 let showcaseOpen = false;
+let showcaseTab = "mine";
 let showcaseTagFilter = "";
+let roleplayPacks = [];
+let packCategories = [];
+let packsIsDev = false;
+let packCategoryFilter = "all";
+let packSelectedLang = "tr";
+let previewPackId = "";
+let previewPackLang = "tr";
+let previewGreetingIdx = 0;
+let previewShowTrGreeting = false;
+let pvPackId = "";
+let pvDraft = null;
+let charQuickTargetId = "";
 let charBgDraft = null;
 let charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
 let personaAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
@@ -389,6 +402,37 @@ function renderBgPresetGrid(containerEl, activePresetId, onSelect) {
   }
 }
 
+function syncBgPreviewLive(prefix, bgObj, charInfo = null) {
+  if (!bgObj) return;
+  const zoomVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgZoom`);
+  const dimVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgDim`);
+  const blurVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgBlur`);
+  if (zoomVal) zoomVal.textContent = `${Number(bgObj.zoom || 1).toFixed(2)}×`;
+  if (dimVal) dimVal.textContent = `${Math.round(bgObj.dim ?? 55)}%`;
+  if (blurVal) blurVal.textContent = `${Math.round(bgObj.blur || 0)} px`;
+  applyBgLayers($(`${prefix}BgPreviewBox`), $(`${prefix}BgPreviewImg`), $(`${prefix}BgPreviewDim`), bgObj, charInfo);
+}
+
+function syncPackVisualBgLive() {
+  if (!pvDraft) return;
+  const pack = roleplayPacks.find((p) => p.id === pvPackId);
+  const bg = pvDraft.background;
+  $("valPvBgZoom").textContent = `${Number(bg.zoom || 1).toFixed(2)}×`;
+  $("valPvBgDim").textContent = `${Math.round(bg.dim ?? 55)}%`;
+  $("valPvBgBlur").textContent = `${Math.round(bg.blur || 0)} px`;
+  const portraitUrl =
+    pvDraft.avatarUrl ||
+    pvDraft.avatarAssetUrl ||
+    (Presets ? Presets.getSvgAvatarDataUrl(pvDraft.avatarFallbackSvg) : "");
+  applyBgLayers(
+    $("pvBgPreviewBox"),
+    $("pvBgPreviewImg"),
+    $("pvBgPreviewDim"),
+    bg,
+    { color: (pack && pack.color) || "var(--accent)", avatarUrl: portraitUrl }
+  );
+}
+
 function syncBgEditorUI(prefix, bgObj, charInfo = null) {
   const modeSel = $(`${prefix}BgMode`);
   const solidBlock = $(`${prefix}BgSolidBlock`);
@@ -557,7 +601,7 @@ function openAvatarGallery(onPick) {
         }
         dataUrl = res.dataUrl;
       }
-      await avatarGalleryCallback(dataUrl, item.name);
+      await avatarGalleryCallback(dataUrl, item.name, item);
     };
     grid.appendChild(btn);
   }
@@ -641,10 +685,488 @@ function toggleShowcase(open) {
   $("chatView").classList.toggle("hidden", showcaseOpen);
   $("btnOpenShowcase").classList.toggle("active", showcaseOpen);
   if (showcaseOpen) {
-    renderShowcase();
+    switchShowcaseTab(showcaseTab || "mine");
   } else {
     renderChatStageBackground();
   }
+}
+
+function switchShowcaseTab(tab) {
+  showcaseTab = tab === "packs" ? "packs" : "mine";
+  const isPacks = showcaseTab === "packs";
+  $("stab_mine").classList.toggle("active", !isPacks);
+  $("stab_packs").classList.toggle("active", isPacks);
+  $("spane_mine").classList.toggle("hidden", isPacks);
+  $("spane_packs").classList.toggle("hidden", !isPacks);
+  $("showcaseMineActions").classList.toggle("hidden", isPacks);
+  $("showcasePackActions").classList.toggle("hidden", !isPacks);
+  if (isPacks) {
+    refreshRoleplayPacks();
+  } else {
+    renderShowcase();
+  }
+}
+
+function getPackPortraitUrl(pack) {
+  if (!pack || !pack.visuals) return "";
+  if (pack.visuals.avatarUrl) return pack.visuals.avatarUrl;
+  if (pack.visuals.avatarAssetUrl) return pack.visuals.avatarAssetUrl;
+  if (pack.visuals.avatarFallbackSvg && Presets) {
+    return Presets.getSvgAvatarDataUrl(pack.visuals.avatarFallbackSvg);
+  }
+  return "";
+}
+
+async function refreshRoleplayPacks() {
+  try {
+    const res = await window.heyst.listRoleplayPacks();
+    if (res && res.ok) {
+      packsIsDev = Boolean(res.isDev);
+      packCategories = Array.isArray(res.categories) ? res.categories : [];
+      roleplayPacks = Array.isArray(res.items) ? res.items : [];
+      if ($("packsCountBadge")) {
+        $("packsCountBadge").textContent = String(roleplayPacks.length);
+      }
+      if ($("btnDevMapPackVisuals")) {
+        $("btnDevMapPackVisuals").classList.toggle("hidden", !packsIsDev);
+      }
+    }
+  } catch (err) {
+    showToast("err", `Hazır paketler yüklenemedi: ${err.message || err}`);
+  }
+  renderRoleplayPacks();
+}
+
+function renderRoleplayPacks() {
+  const catBar = $("packsCategoryBar");
+  const grid = $("packsGrid");
+  if (!catBar || !grid) return;
+
+  $("packLangTr").classList.toggle("active", packSelectedLang === "tr");
+  $("packLangEn").classList.toggle("active", packSelectedLang === "en");
+  $("packsEnHint").classList.toggle("hidden", packSelectedLang !== "en");
+
+  catBar.innerHTML = "";
+  const cats =
+    packCategories.length > 0
+      ? packCategories
+      : [{ id: "all", label: "Tümü" }];
+  for (const cat of cats) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn chip" + (packCategoryFilter === cat.id ? " active" : "");
+    b.textContent = cat.label;
+    b.onclick = () => {
+      packCategoryFilter = cat.id;
+      renderRoleplayPacks();
+    };
+    catBar.appendChild(b);
+  }
+
+  const q = ($("packsSearch").value || "").trim().toLocaleLowerCase("tr-TR");
+  const filtered = roleplayPacks.filter((pack) => {
+    if (packCategoryFilter !== "all" && pack.category !== packCategoryFilter) return false;
+    if (!q) return true;
+    const loc = (pack.locales && pack.locales[packSelectedLang]) || {};
+    const hay = [
+      loc.name,
+      loc.tagline,
+      loc.description,
+      pack.categoryLabel,
+      (loc.tags || []).join(" "),
+    ]
+      .join(" ")
+      .toLocaleLowerCase("tr-TR");
+    return hay.includes(q);
+  });
+
+  grid.innerHTML = "";
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="muted" style="padding:18px;font-size:13px">Aramaya uygun hazır roleplay paketi bulunamadı.</div>';
+    return;
+  }
+
+  for (const pack of filtered) {
+    const loc = (pack.locales && pack.locales[packSelectedLang]) || (pack.locales && pack.locales.tr) || {};
+    const installedLangs = Array.isArray(pack.installedLangs) ? pack.installedLangs : [];
+    const greetCount = 1 + (Array.isArray(loc.alternateGreetings) ? loc.alternateGreetings.length : 0);
+    const loreCount = Array.isArray(loc.loreEntries) ? loc.loreEntries.length : 0;
+
+    const card = document.createElement("div");
+    card.className = "char-card";
+
+    const portrait = document.createElement("div");
+    portrait.className = "char-card-portrait";
+    portrait.style.background = pack.color || "var(--accent)";
+    const pUrl = getPackPortraitUrl(pack);
+    if (pUrl) {
+      const img = document.createElement("img");
+      img.src = pUrl;
+      img.alt = loc.name || "";
+      portrait.appendChild(img);
+    } else {
+      portrait.textContent = (loc.name || "?").slice(0, 1).toUpperCase();
+    }
+
+    const badgeTop = document.createElement("div");
+    badgeTop.className = "pack-badge-top";
+    const catBadge = document.createElement("span");
+    catBadge.className = "pack-cat-badge";
+    catBadge.textContent = pack.categoryLabel || "";
+    badgeTop.appendChild(catBadge);
+    if (installedLangs.length > 0) {
+      const instBadge = document.createElement("span");
+      instBadge.className = "pack-installed-badge";
+      instBadge.textContent = `Kütüphanede (${installedLangs.map((x) => x.toUpperCase()).join("/")})`;
+      badgeTop.appendChild(instBadge);
+    } else if (pack.hasUserOverride) {
+      const ovBadge = document.createElement("span");
+      ovBadge.className = "pack-override-badge";
+      ovBadge.textContent = "Özel";
+      badgeTop.appendChild(ovBadge);
+    }
+    portrait.appendChild(badgeTop);
+
+    const overlay = document.createElement("div");
+    overlay.className = "char-card-overlay";
+    overlay.innerHTML = `<div class="char-card-name">${escapeHtml(loc.name || "")}</div>${loc.tagline ? `<div class="char-card-tagline">${escapeHtml(loc.tagline)}</div>` : ""}`;
+    portrait.appendChild(overlay);
+    portrait.onclick = () => openPackPreview(pack.id, packSelectedLang);
+
+    const body = document.createElement("div");
+    body.className = "char-card-body";
+
+    const metaLine = document.createElement("div");
+    metaLine.className = "pack-meta-line";
+    metaLine.textContent = `${greetCount} Açılış · ${loreCount} Lore · Yazar Notu · ${pack.recommendedModels || "8B–24B"}`;
+
+    const tagsDiv = document.createElement("div");
+    tagsDiv.className = "char-card-tags";
+    for (const tg of (loc.tags || []).slice(0, 3)) {
+      const sp = document.createElement("span");
+      sp.className = "rec-tag";
+      sp.textContent = tg;
+      tagsDiv.appendChild(sp);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "char-card-actions";
+    const btnVis = document.createElement("button");
+    btnVis.className = "btn sm";
+    btnVis.title = "Görseli Özelleştir";
+    btnVis.innerHTML = Icons ? Icons.svg("palette", 13) : "Görsel";
+    btnVis.onclick = () => openPackVisualModal(pack.id);
+    const btnPrev = document.createElement("button");
+    btnPrev.className = "btn sm";
+    btnPrev.textContent = "Önizle";
+    btnPrev.onclick = () => openPackPreview(pack.id, packSelectedLang);
+    const btnStart = document.createElement("button");
+    btnStart.className = "btn sm primary full";
+    btnStart.textContent = "Başlat";
+    btnStart.onclick = () => installPackAction(pack.id, packSelectedLang, true, false);
+    actions.append(btnVis, btnPrev, btnStart);
+
+    body.append(metaLine, tagsDiv, actions);
+    card.append(portrait, body);
+    grid.appendChild(card);
+  }
+}
+
+function openPackPreview(packId, lang = "tr") {
+  const pack = roleplayPacks.find((p) => p.id === packId);
+  if (!pack) return;
+  previewPackId = pack.id;
+  previewPackLang = lang === "en" ? "en" : "tr";
+  previewGreetingIdx = 0;
+  previewShowTrGreeting = false;
+  if (Icons) {
+    $("ppGreetPrev").innerHTML = Icons.svg("chevronLeft", 12);
+    $("ppGreetNext").innerHTML = Icons.svg("chevronRight", 12);
+  }
+  renderPackPreview();
+  $("packPreviewModal").classList.remove("hidden");
+}
+
+function renderPackPreview() {
+  const pack = roleplayPacks.find((p) => p.id === previewPackId);
+  if (!pack) return;
+  const loc = (pack.locales && pack.locales[previewPackLang]) || (pack.locales && pack.locales.tr);
+  const trLoc = (pack.locales && pack.locales.tr) || loc;
+  if (!loc) return;
+
+  $("ppLangTr").classList.toggle("active", previewPackLang === "tr");
+  $("ppLangEn").classList.toggle("active", previewPackLang === "en");
+  $("ppTitle").textContent = loc.name || "";
+  $("ppCategoryBadge").textContent = pack.categoryLabel || "";
+  $("ppModelsBadge").textContent = pack.recommendedModels || "8B–24B";
+  $("ppTagline").textContent = loc.tagline || "";
+
+  const port = $("ppPortrait");
+  port.innerHTML = "";
+  port.style.background = pack.color || "var(--accent)";
+  const pUrl = getPackPortraitUrl(pack);
+  if (pUrl) {
+    const img = document.createElement("img");
+    img.src = pUrl;
+    img.alt = loc.name || "";
+    port.appendChild(img);
+  } else {
+    port.textContent = (loc.name || "?").slice(0, 1).toUpperCase();
+  }
+
+  const tagsEl = $("ppTags");
+  tagsEl.innerHTML = "";
+  for (const tg of loc.tags || []) {
+    const sp = document.createElement("span");
+    sp.className = "rec-tag";
+    sp.textContent = tg;
+    tagsEl.appendChild(sp);
+  }
+
+  const instRow = $("ppInstalledRow");
+  const installedLangs = Array.isArray(pack.installedLangs) ? pack.installedLangs : [];
+  if (installedLangs.length > 0) {
+    instRow.classList.remove("hidden");
+    instRow.innerHTML = `<span class="pack-installed-badge">Kütüphanede: ${installedLangs.map((x) => x.toUpperCase()).join(", ")}</span>`;
+  } else {
+    instRow.classList.add("hidden");
+    instRow.innerHTML = "";
+  }
+
+  $("ppEnNote").classList.toggle("hidden", previewPackLang !== "en");
+  $("ppDescription").textContent = loc.description || "";
+  $("ppPersonality").textContent = loc.personality || "";
+  $("ppScenario").textContent = loc.scenario || "";
+
+  const greetings = [loc.firstMessage, ...(loc.alternateGreetings || [])].filter(Boolean);
+  const trGreetings = [trLoc.firstMessage, ...(trLoc.alternateGreetings || [])].filter(Boolean);
+  if (previewGreetingIdx >= greetings.length) previewGreetingIdx = 0;
+  if (previewGreetingIdx < 0) previewGreetingIdx = Math.max(0, greetings.length - 1);
+
+  $("ppGreetCounter").textContent = `${greetings.length ? previewGreetingIdx + 1 : 0}/${greetings.length}`;
+  $("ppGreetPrev").disabled = previewGreetingIdx <= 0;
+  $("ppGreetNext").disabled = previewGreetingIdx >= greetings.length - 1;
+
+  const toggleTrBtn = $("ppGreetToggleTr");
+  toggleTrBtn.classList.toggle("hidden", previewPackLang !== "en");
+  toggleTrBtn.textContent = previewShowTrGreeting ? "EN Orijinali Önizle" : "TR Çevirisini Önizle";
+
+  const activeGreetRaw =
+    previewPackLang === "en" && previewShowTrGreeting && trGreetings[previewGreetingIdx]
+      ? trGreetings[previewGreetingIdx]
+      : greetings[previewGreetingIdx] || "";
+  const userName = (activePersona && activePersona.name) || "Kullanıcı";
+  const resolvedGreet = activeGreetRaw
+    .replace(/\{\{char\}\}/gi, loc.name || "Karakter")
+    .replace(/\{\{user\}\}/gi, userName);
+  $("ppGreetBody").innerHTML = formatRoleplayText(resolvedGreet);
+
+  const loreListEl = $("ppLoreList");
+  loreListEl.innerHTML = "";
+  for (const item of loc.loreEntries || []) {
+    const div = document.createElement("div");
+    div.className = "pack-lore-chip";
+    div.innerHTML = `<div class="pack-lore-title">${escapeHtml(item.title || "")}</div><div class="pack-lore-keys">${escapeHtml((item.keys || []).join(", "))}</div><div class="pack-lore-content">${escapeHtml(item.content || "")}</div>`;
+    loreListEl.appendChild(div);
+  }
+
+  const anText = loc.authorsNote && loc.authorsNote.text ? loc.authorsNote.text : "";
+  const anDepth = loc.authorsNote && Number.isFinite(Number(loc.authorsNote.depth)) ? loc.authorsNote.depth : 2;
+  $("ppAuthorsNote").textContent = anText
+    ? `${anText}\n\n(Derinlik / Depth: ${anDepth})`
+    : "Tanımlı başlangıç notu yok.";
+}
+
+async function computePackThumbDataUrl(pack) {
+  if (!pack || !pack.visuals || !Cropper || typeof Cropper.renderCroppedThumbDataUrl !== "function") {
+    return "";
+  }
+  const vis = pack.visuals;
+  // Ozel thumb zaten hazirsa yeniden uretmeye gerek yok
+  if (vis.avatarThumb) return "";
+  let dataUrl = "";
+  if (vis.avatarAsset) {
+    const r = await window.heyst.readBuiltinImageDataUrl({ kind: "avatar", fileName: vis.avatarAsset });
+    if (r && r.ok) dataUrl = r.dataUrl;
+  } else if (vis.avatarFile) {
+    const r = await window.heyst.readAvatarDataUrl(vis.avatarFile);
+    if (r && r.ok) dataUrl = r.dataUrl;
+  }
+  if (!dataUrl) return "";
+  return Cropper.renderCroppedThumbDataUrl(dataUrl, vis.avatarCrop, 512);
+}
+
+async function installPackAction(packId, lang, startChat, saveToLibrary = false) {
+  if (activeRequest && startChat) {
+    showToast("warn", "Yanıt üretilirken yeni sohbete geçilemez.");
+    return;
+  }
+  const pack = roleplayPacks.find((p) => p.id === packId);
+  const thumbDataUrl = await computePackThumbDataUrl(pack);
+  const res = await window.heyst.installRoleplayPack({
+    packId,
+    lang,
+    startChat,
+    saveToLibrary: Boolean(saveToLibrary),
+    thumbDataUrl,
+  });
+  if (!res || !res.ok) {
+    showToast("err", (res && res.error) || "Paket kurulamadı.", 3800);
+    return;
+  }
+  const ch = res.character;
+  const loreNote = res.importedLoreCount ? `+${res.importedLoreCount} Lorebook` : "";
+  const anNote = ch && ch.defaultAuthorsNote && ch.defaultAuthorsNote.text ? "Yazar Notu" : "";
+  const extras = [loreNote, anNote].filter(Boolean).join(", ");
+  const extrasTxt = extras ? ` (${extras})` : "";
+
+  $("packPreviewModal").classList.add("hidden");
+  await refreshRoleplayPacks();
+
+  if (startChat && res.chat) {
+    await refreshCharactersAndChats(ch.id, res.chat.id);
+    toggleShowcase(false);
+    showToast("ok", `${ch.name} (${String(res.lang || lang).toUpperCase()}) sohbeti başlatıldı${extrasTxt}.`, 3400);
+  } else {
+    await touchRecentCharacter(ch.id);
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+    showToast("ok", `${ch.name} (${String(res.lang || lang).toUpperCase()}) Karakterlerim'e kopyalandı${extrasTxt}.`, 3400);
+  }
+}
+
+// --- Paket Gorsel Eslestirici & Ozellestirici ---
+function openPackVisualModal(packId) {
+  if (!roleplayPacks.length) return;
+  const idx = Math.max(0, roleplayPacks.findIndex((p) => p.id === packId));
+  const pack = roleplayPacks[idx];
+  if (!pack) return;
+  pvPackId = pack.id;
+  const v = pack.visuals || {};
+  pvDraft = {
+    avatarAsset: v.avatarAsset || "",
+    avatarAssetUrl: v.avatarAssetUrl || "",
+    avatarFile: v.avatarFile || "",
+    avatarUrl: v.avatarUrl || "",
+    avatarThumb: v.avatarThumb || "",
+    avatarThumbUrl: v.avatarThumbUrl || "",
+    avatarFallbackSvg: v.avatarFallbackSvg || "svg_female",
+    avatarCrop: v.avatarCrop ? { ...v.avatarCrop } : { x: 50, y: 28, zoom: 1 },
+    background: {
+      ...getDefaultBg(false),
+      ...(v.background || {}),
+      mode: v.background && v.background.mode && v.background.mode !== "inherit" ? v.background.mode : "solid",
+    },
+    hasUserOverride: Boolean(pack.hasUserOverride),
+    _pendingThumbDataUrl: "",
+  };
+  if (Icons) {
+    $("btnPvPrevPack").innerHTML = Icons.svg("chevronLeft", 12);
+    $("btnPvNextPack").innerHTML = Icons.svg("chevronRight", 12);
+  }
+  $("btnPvSaveDefault").classList.toggle("hidden", !packsIsDev);
+  $("pvApplyInstalled").checked = true;
+  refreshPackVisualModalUI();
+  $("packVisualModal").classList.remove("hidden");
+
+  if (!pvDraft.avatarThumbUrl && (pvDraft.avatarFile || pvDraft.avatarAsset) && Cropper && typeof Cropper.renderCroppedThumbDataUrl === "function") {
+    const targetPackId = pvPackId;
+    const targetDraft = pvDraft;
+    (async () => {
+      let dataUrl = "";
+      if (targetDraft.avatarFile) {
+        const r = await window.heyst.readAvatarDataUrl(targetDraft.avatarFile);
+        if (r && r.ok) dataUrl = r.dataUrl;
+      } else if (targetDraft.avatarAsset) {
+        const r = await window.heyst.readBuiltinImageDataUrl({ kind: "avatar", fileName: targetDraft.avatarAsset });
+        if (r && r.ok) dataUrl = r.dataUrl;
+      }
+      if (!dataUrl || pvPackId !== targetPackId || pvDraft !== targetDraft || targetDraft._pendingThumbDataUrl) return;
+      const thumbDataUrl = await Cropper.renderCroppedThumbDataUrl(dataUrl, targetDraft.avatarCrop, 512);
+      if (!thumbDataUrl || pvPackId !== targetPackId || pvDraft !== targetDraft || targetDraft._pendingThumbDataUrl) return;
+      targetDraft._pendingThumbDataUrl = thumbDataUrl;
+      const trLoc = (pack.locales && pack.locales.tr) || {};
+      renderAvatarElement($("pvAvatarPreview"), {
+        name: trLoc.name || "K",
+        color: pack.color || "var(--accent)",
+        avatarUrl: targetDraft.avatarUrl || targetDraft.avatarAssetUrl || "",
+        avatarThumbUrl: thumbDataUrl,
+      }, false);
+    })().catch(() => {});
+  }
+}
+
+function refreshPackVisualModalUI() {
+  const idx = Math.max(0, roleplayPacks.findIndex((p) => p.id === pvPackId));
+  const pack = roleplayPacks[idx];
+  if (!pack || !pvDraft) return;
+
+  const trLoc = (pack.locales && pack.locales.tr) || {};
+  $("pvTitle").textContent = `${trLoc.name || pack.id} — Görsel`;
+  $("pvPackCounter").textContent = `${idx + 1}/${roleplayPacks.length}`;
+  $("btnPvPrevPack").disabled = idx <= 0;
+  $("btnPvNextPack").disabled = idx >= roleplayPacks.length - 1;
+
+  const badge = $("pvStatusBadge");
+  if (pvDraft.hasUserOverride) {
+    badge.className = "tag tag-profile";
+    badge.textContent = "Özel Görsel Aktif";
+  } else {
+    badge.className = "tag";
+    badge.textContent = "Varsayılan";
+  }
+
+  const portraitUrl =
+    pvDraft.avatarUrl ||
+    pvDraft.avatarAssetUrl ||
+    (Presets ? Presets.getSvgAvatarDataUrl(pvDraft.avatarFallbackSvg) : "");
+  const circleUrl = pvDraft._pendingThumbDataUrl || pvDraft.avatarThumbUrl || portraitUrl;
+  const info = {
+    name: trLoc.name || "K",
+    color: pack.color || "var(--accent)",
+    avatarUrl: portraitUrl,
+    avatarThumbUrl: circleUrl,
+  };
+  renderAvatarElement($("pvPortraitPreview"), info, true);
+  renderAvatarElement($("pvAvatarPreview"), info, false);
+
+  const srcText = pvDraft.avatarFile
+    ? "Özel yüklenen görsel"
+    : pvDraft.avatarAsset
+    ? `Hazır galeri: ${pvDraft.avatarAsset}`
+    : "Varsayılan SVG portre";
+  $("pvAvatarSourceText").textContent = srcText;
+  $("btnPvCropAvatar").classList.toggle("hidden", !(pvDraft.avatarFile || pvDraft.avatarAsset));
+
+  const bg = pvDraft.background;
+  $("pvBgMode").value = bg.mode || "solid";
+  $("pvBgSolidBlock").classList.toggle("hidden", bg.mode !== "solid");
+  $("pvBgPresetBlock").classList.toggle("hidden", bg.mode !== "preset");
+  $("pvBgCustomBlock").classList.toggle("hidden", bg.mode !== "custom");
+  $("pvBgAdjustBlock").classList.toggle("hidden", bg.mode !== "preset" && bg.mode !== "custom");
+  $("pvBgCustomName").textContent = bg.fileName || "Görsel seçilmedi";
+
+  $("pvBgZoom").value = bg.zoom;
+  $("valPvBgZoom").textContent = `${Number(bg.zoom).toFixed(2)}×`;
+  $("pvBgDim").value = bg.dim;
+  $("valPvBgDim").textContent = `${Math.round(bg.dim)}%`;
+  $("pvBgBlur").value = bg.blur;
+  $("valPvBgBlur").textContent = `${Math.round(bg.blur)} px`;
+
+  renderToneGrid($("pvBgSolidGrid"), bg.solidTone, (toneId) => {
+    pvDraft.background.solidTone = toneId;
+    refreshPackVisualModalUI();
+  });
+  renderBgPresetGrid($("pvBgPresetGrid"), bg.presetId, (presetId) => {
+    pvDraft.background.presetId = presetId;
+    refreshPackVisualModalUI();
+  });
+  applyBgLayers(
+    $("pvBgPreviewBox"),
+    $("pvBgPreviewImg"),
+    $("pvBgPreviewDim"),
+    bg,
+    { color: pack.color, avatarUrl: portraitUrl }
+  );
 }
 
 function renderShowcase() {
@@ -652,9 +1174,10 @@ function renderShowcase() {
   const grid = $("showcaseGrid");
   if (!tagBar || !grid) return;
 
+  const userChars = characters.filter((c) => !c.isPackInstance);
   const q = ($("showcaseSearch").value || "").trim().toLocaleLowerCase("tr-TR");
   const allTags = new Set();
-  for (const c of characters) {
+  for (const c of userChars) {
     for (const tg of c.tags || []) {
       const clean = String(tg || "").trim();
       if (clean) allTags.add(clean);
@@ -684,7 +1207,7 @@ function renderShowcase() {
     }
   }
 
-  const filtered = characters.filter((c) => {
+  const filtered = userChars.filter((c) => {
     if (showcaseTagFilter && !(c.tags || []).includes(showcaseTagFilter)) return false;
     if (!q) return true;
     const hay = [c.name, c.tagline, c.description, (c.tags || []).join(" ")]
@@ -695,7 +1218,10 @@ function renderShowcase() {
 
   grid.innerHTML = "";
   if (!filtered.length) {
-    grid.innerHTML = '<div class="muted" style="padding:18px;font-size:13px">Aramaya uygun karakter bulunamadı.</div>';
+    const msg = userChars.length === 0
+      ? "Henüz kendi oluşturduğun veya özelleştirdiğin bir karakter yok. '+ Yeni Karakter' ile oluşturabilir veya 'Hazır Roleplay Paketleri' sekmesinden doğrudan sohbet başlatabilirsin."
+      : "Aramaya uygun karakter bulunamadı.";
+    grid.innerHTML = `<div class="muted" style="padding:18px;font-size:13px;grid-column:1 / -1;line-height:1.5">${msg}</div>`;
     return;
   }
 
@@ -720,12 +1246,7 @@ function renderShowcase() {
     overlay.className = "char-card-overlay";
     overlay.innerHTML = `<div class="char-card-name">${escapeHtml(c.name)}</div>${c.tagline ? `<div class="char-card-tagline">${escapeHtml(c.tagline)}</div>` : ""}`;
     portrait.appendChild(overlay);
-    portrait.onclick = async () => {
-      if (activeRequest) return;
-      await window.heyst.saveConfig({ lastCharacterId: c.id });
-      await refreshCharactersAndChats(c.id, null);
-      toggleShowcase(false);
-    };
+    portrait.onclick = () => openCharQuickModal(c.id);
 
     const body = document.createElement("div");
     body.className = "char-card-body";
@@ -742,11 +1263,13 @@ function renderShowcase() {
     actions.className = "char-card-actions";
     const btnChat = document.createElement("button");
     btnChat.className = "btn sm primary full";
-    btnChat.textContent = "Sohbet Et";
+    btnChat.textContent = "Yeni Sohbet";
     btnChat.onclick = async () => {
       if (activeRequest) return;
-      await window.heyst.saveConfig({ lastCharacterId: c.id });
-      await refreshCharactersAndChats(c.id, null);
+      const ch = await window.heyst.createChat(c.id);
+      await touchRecentCharacter(c.id);
+      await window.heyst.saveConfig({ lastCharacterId: c.id, lastChatId: ch.id });
+      await refreshCharactersAndChats(c.id, ch.id);
       toggleShowcase(false);
     };
     const btnEdit = document.createElement("button");
@@ -754,7 +1277,23 @@ function renderShowcase() {
     btnEdit.title = "Düzenle";
     btnEdit.innerHTML = Icons ? Icons.svg("edit", 13) : "Düzenle";
     btnEdit.onclick = () => openCharModal(c);
-    actions.append(btnChat, btnEdit);
+    const btnDel = document.createElement("button");
+    btnDel.className = "btn sm danger";
+    btnDel.title = "Karakteri sil";
+    btnDel.innerHTML = Icons ? Icons.svg("trash", 13) : "Sil";
+    btnDel.onclick = async () => {
+      await window.heyst.deleteCharacter(c.id);
+      await removeRecentCharacter(c.id);
+      if (activeCharacter && activeCharacter.id === c.id) activeCharacter = null;
+      if (activeChat && activeChat.characterId === c.id) {
+        activeChat = null;
+        await window.heyst.saveConfig({ lastChatId: "" });
+      }
+      await refreshRoleplayPacks();
+      await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+      showToast("ok", `${c.name} silindi.`);
+    };
+    actions.append(btnChat, btnEdit, btnDel);
 
     body.append(tagsDiv, actions);
     card.append(portrait, body);
@@ -1304,43 +1843,79 @@ function openLoreModal(entry = null) {
 }
 
 // --- Karakter & Sohbet Yonetimi ---
+async function touchRecentCharacter(charId) {
+  if (!charId) return;
+  const cur = (appState && appState.config && Array.isArray(appState.config.recentCharacterIds))
+    ? appState.config.recentCharacterIds
+    : [];
+  const next = [charId, ...cur.filter((id) => id !== charId)].slice(0, 10);
+  const st = await window.heyst.saveConfig({ recentCharacterIds: next });
+  if (st) appState = st;
+}
+
+async function removeRecentCharacter(charId) {
+  const cur = (appState && appState.config && Array.isArray(appState.config.recentCharacterIds))
+    ? appState.config.recentCharacterIds
+    : [];
+  const next = cur.filter((id) => id !== charId);
+  const st = await window.heyst.saveConfig({ recentCharacterIds: next });
+  if (st) appState = st;
+  renderCharacterList();
+}
+
+function syncChatEmptyState() {
+  const hasChat = Boolean(activeChat && activeCharacter);
+  if ($("chatEmptyState")) $("chatEmptyState").classList.toggle("hidden", hasChat);
+  if ($("chatActiveWrap")) $("chatActiveWrap").classList.toggle("hidden", !hasChat);
+  if (!hasChat) {
+    renderChatStageBackground();
+  }
+}
+
 async function refreshCharactersAndChats(selectCharId = null, selectChatId = null) {
   characters = await window.heyst.listCharacters();
-  const targetCharId =
-    selectCharId ||
-    (activeCharacter && activeCharacter.id) ||
-    (appState && appState.config && appState.config.lastCharacterId) ||
-    (characters[0] && characters[0].id);
+  chats = await window.heyst.listChats("");
 
-  activeCharacter = characters.find((c) => c.id === targetCharId) || characters[0] || null;
-  renderCharacterList();
-
-  if (!activeCharacter) return;
-  chats = await window.heyst.listChats(activeCharacter.id);
-
-  const targetChatId =
-    selectChatId ||
-    (activeChat && activeChat.characterId === activeCharacter.id && activeChat.id) ||
-    (appState && appState.config && appState.config.lastChatId) ||
-    (chats[0] && chats[0].id);
-
-  let loaded = targetChatId ? await window.heyst.getChat(targetChatId) : null;
-  if (!loaded || loaded.characterId !== activeCharacter.id) {
-    if (chats[0]) {
-      loaded = await window.heyst.getChat(chats[0].id);
+  if (selectChatId) {
+    const loaded = await window.heyst.getChat(selectChatId);
+    if (loaded) {
+      activeChat = loaded;
+      activeCharacter = characters.find((c) => c.id === loaded.characterId) || null;
     } else {
-      loaded = await window.heyst.createChat(activeCharacter.id);
-      chats = await window.heyst.listChats(activeCharacter.id);
+      activeChat = null;
+      activeCharacter = selectCharId ? characters.find((c) => c.id === selectCharId) || null : null;
+    }
+  } else if (selectCharId) {
+    activeCharacter = characters.find((c) => c.id === selectCharId) || null;
+    if (activeChat && activeCharacter && activeChat.characterId !== activeCharacter.id) {
+      activeChat = null;
+    }
+  } else {
+    if (activeChat) {
+      const stillExists = chats.some((ch) => ch.id === activeChat.id);
+      if (!stillExists) {
+        activeChat = null;
+        activeCharacter = null;
+      } else {
+        activeCharacter = characters.find((c) => c.id === activeChat.characterId) || null;
+      }
+    } else {
+      activeCharacter = null;
     }
   }
 
-  activeChat = loaded;
-  fillAuthorsNoteForm();
+  renderCharacterList();
   renderChatList();
-  renderChatHeader();
-  renderChatStageBackground();
-  renderMessages();
-  if (showcaseOpen) renderShowcase();
+  syncChatEmptyState();
+  if (activeChat && activeCharacter) {
+    fillAuthorsNoteForm();
+    renderChatHeader();
+    renderChatStageBackground();
+    renderMessages();
+  } else {
+    fillAuthorsNoteForm();
+  }
+  if (showcaseOpen && showcaseTab === "mine") renderShowcase();
   await refreshLorebook();
   updateContextMeter();
 }
@@ -1348,44 +1923,70 @@ async function refreshCharactersAndChats(selectCharId = null, selectChatId = nul
 function renderCharacterList() {
   const list = $("charList");
   list.innerHTML = "";
-  for (const c of characters) {
-    const item = document.createElement("div");
-    item.className = "nav-item" + (activeCharacter && activeCharacter.id === c.id ? " active" : "");
+  const recentIds = (appState && appState.config && Array.isArray(appState.config.recentCharacterIds))
+    ? appState.config.recentCharacterIds
+    : [];
+  const byId = new Map(characters.map((c) => [c.id, c]));
+  const recentChars = [];
+  for (const id of recentIds) {
+    const c = byId.get(id);
+    if (c) recentChars.push(c);
+    if (recentChars.length >= 10) break;
+  }
 
-    const main = document.createElement("div");
-    main.className = "nav-item-main";
+  if (!recentChars.length) {
+    list.innerHTML = '<div class="recent-char-empty">Son kullanılan karakter yok</div>';
+    return;
+  }
+
+  for (const c of recentChars) {
+    const tile = document.createElement("div");
+    tile.className = "recent-char-tile" + (activeCharacter && activeCharacter.id === c.id ? " active" : "");
+    tile.title = c.tagline ? `${c.name} — ${c.tagline}` : c.name;
 
     const av = document.createElement("span");
-    av.className = "mini-avatar";
+    av.className = "recent-char-avatar";
     renderAvatarElement(av, c);
 
     const lbl = document.createElement("span");
-    lbl.className = "nav-label";
-    lbl.textContent = c.name;
+    lbl.className = "recent-char-name";
+    lbl.textContent = c.name.split(/\s+/)[0];
 
-    main.appendChild(av);
-    main.appendChild(lbl);
-    item.appendChild(main);
-
-    item.onclick = async () => {
-      if (activeRequest) return;
-      await window.heyst.saveConfig({ lastCharacterId: c.id });
-      await refreshCharactersAndChats(c.id, null);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "recent-char-del";
+    del.innerHTML = Icons ? Icons.svg("close", 9) : "✕";
+    del.title = "Son kullanılanlardan kaldır";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      await removeRecentCharacter(c.id);
     };
-    list.appendChild(item);
+
+    tile.append(av, lbl, del);
+    tile.onclick = () => openCharQuickModal(c.id);
+    list.appendChild(tile);
   }
 }
 
 function renderChatList() {
   const list = $("chatList");
   list.innerHTML = "";
+  const byId = new Map(characters.map((c) => [c.id, c]));
   const query = ($("chatSearchInput") ? $("chatSearchInput").value : "").trim().toLocaleLowerCase("tr-TR");
   const filtered = query
-    ? chats.filter((ch) => String(ch.title || "").toLocaleLowerCase("tr-TR").includes(query))
+    ? chats.filter((ch) => {
+        const c = byId.get(ch.characterId);
+        const hay = `${ch.title || ""} ${(c && c.name) || ""}`.toLocaleLowerCase("tr-TR");
+        return hay.includes(query);
+      })
     : chats;
 
+  if ($("chatHistoryCount")) {
+    $("chatHistoryCount").textContent = chats.length ? String(chats.length) : "";
+  }
+
   if (!filtered.length) {
-    list.innerHTML = `<div class="muted" style="font-size:11.5px;padding:8px">${query ? "Eşleşen sohbet yok." : "Henüz sohbet yok."}</div>`;
+    list.innerHTML = `<div class="muted" style="font-size:11.5px;padding:8px">${query ? "Eşleşen sohbet yok." : "Henüz sohbet geçmişi yok."}</div>`;
     return;
   }
 
@@ -1400,15 +2001,30 @@ function renderChatList() {
       lastGroup = groupLabel;
     }
 
+    const c = byId.get(ch.characterId) || { name: "Karakter", color: "#5b8cff" };
     const item = document.createElement("div");
     item.className = "nav-item" + (activeChat && activeChat.id === ch.id ? " active" : "");
 
     const main = document.createElement("div");
     main.className = "nav-item-main";
+    const av = document.createElement("span");
+    av.className = "mini-avatar";
+    av.style.width = "22px";
+    av.style.height = "22px";
+    av.style.fontSize = "10px";
+    renderAvatarElement(av, c);
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "chat-nav-text";
     const lbl = document.createElement("span");
     lbl.className = "nav-label";
     lbl.textContent = ch.title || "Sohbet";
-    main.appendChild(lbl);
+    const sub = document.createElement("span");
+    sub.className = "chat-nav-char";
+    sub.textContent = c.name || "Karakter";
+    textWrap.append(lbl, sub);
+
+    main.append(av, textWrap);
 
     const del = document.createElement("button");
     del.className = "nav-del";
@@ -1418,8 +2034,13 @@ function renderChatList() {
       e.stopPropagation();
       if (activeRequest) return;
       await window.heyst.deleteChat(ch.id);
-      if (activeChat && activeChat.id === ch.id) activeChat = null;
-      await refreshCharactersAndChats(activeCharacter.id, null);
+      if (activeChat && activeChat.id === ch.id) {
+        activeChat = null;
+        activeCharacter = null;
+        await window.heyst.saveConfig({ lastChatId: "" });
+      }
+      await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+      showToast("ok", "Sohbet silindi.");
     };
 
     item.appendChild(main);
@@ -1429,16 +2050,65 @@ function renderChatList() {
       const loaded = await window.heyst.getChat(ch.id);
       if (loaded) {
         activeChat = loaded;
-        await window.heyst.saveConfig({ lastChatId: loaded.id });
+        activeCharacter = byId.get(loaded.characterId) || null;
+        if (activeCharacter) await touchRecentCharacter(activeCharacter.id);
+        await window.heyst.saveConfig({
+          lastCharacterId: loaded.characterId || "",
+          lastChatId: loaded.id,
+        });
+        syncChatEmptyState();
         fillAuthorsNoteForm();
+        renderCharacterList();
         renderChatList();
+        renderChatHeader();
+        renderChatStageBackground();
         renderMessages();
+        await refreshLorebook();
         updateContextMeter();
         if (showcaseOpen) toggleShowcase(false);
       }
     };
     list.appendChild(item);
   }
+}
+
+function openCharQuickModal(charId) {
+  const c = characters.find((x) => x.id === charId);
+  if (!c) return;
+  charQuickTargetId = c.id;
+  const charChats = chats.filter((ch) => ch.characterId === c.id);
+
+  $("cqTitle").textContent = c.name;
+  $("cqTagline").textContent = c.tagline || "Karakter özeti";
+  $("cqDesc").textContent = c.description || "Açıklama eklenmemiş.";
+  $("cqChatCount").textContent = charChats.length
+    ? `${charChats.length} kayıtlı sohbet`
+    : "Bu karakterle henüz sohbet yok";
+
+  const port = $("cqPortrait");
+  port.innerHTML = "";
+  port.style.background = c.color || "var(--accent)";
+  const pUrl = getPortraitAvatarUrl(c);
+  if (pUrl) {
+    const img = document.createElement("img");
+    img.src = pUrl;
+    img.alt = c.name;
+    port.appendChild(img);
+  } else {
+    port.textContent = (c.name || "?").slice(0, 1).toUpperCase();
+  }
+
+  const tagsEl = $("cqTags");
+  tagsEl.innerHTML = "";
+  for (const tg of (c.tags || []).slice(0, 5)) {
+    const sp = document.createElement("span");
+    sp.className = "rec-tag";
+    sp.textContent = tg;
+    tagsEl.appendChild(sp);
+  }
+
+  $("btnCqContinue").classList.toggle("hidden", charChats.length === 0);
+  $("charQuickModal").classList.remove("hidden");
 }
 
 function renderChatHeader() {
@@ -1954,8 +2624,8 @@ async function handleCardImportResult(res) {
   }
   const ch = res.character;
   $("charModal").classList.add("hidden");
-  await window.heyst.saveConfig({ lastCharacterId: ch.id });
-  await refreshCharactersAndChats(ch.id, null);
+  await touchRecentCharacter(ch.id);
+  await refreshCharactersAndChats(ch.id, activeChat ? activeChat.id : null);
   const loreNote = res.importedLoreCount ? ` (+${res.importedLoreCount} Lorebook kaydı)` : "";
   showToast("ok", `Karakter içe aktarıldı: ${ch.name}${loreNote}`, 3200);
 }
@@ -2737,6 +3407,9 @@ function openCharModal(charObj = null) {
   $("ceScen").value = charObj ? charObj.scenario || "" : "";
   $("ceFirst").value = charObj ? charObj.firstMessage || "" : "";
   $("ceSysPrompt").value = charObj ? charObj.systemPrompt || "" : "";
+  const defAn = (charObj && charObj.defaultAuthorsNote) || { text: "", depth: 2 };
+  $("ceDefaultAnText").value = defAn.text || "";
+  $("ceDefaultAnDepth").value = Number.isFinite(Number(defAn.depth)) ? Number(defAn.depth) : 2;
   charAvatarDraft = {
     avatar: charObj ? charObj.avatar || "" : "",
     avatarUrl: charObj ? charObj.avatarUrl || "" : "",
@@ -2751,7 +3424,12 @@ function openCharModal(charObj = null) {
   updateCharAvatarPreviews();
   refreshCharBgUI();
   $("ceExportRow").classList.toggle("hidden", !charObj);
-  $("btnDeleteChar").classList.toggle("hidden", !charObj || characters.length <= 1);
+  $("btnResetCharToPackDefault").classList.toggle("hidden", !(charObj && charObj.sourcePackId));
+  $("btnDeleteChar").classList.toggle("hidden", !charObj);
+  $("btnSaveChar").textContent = charObj && charObj.isPackInstance ? "Yeni Karakter Olarak Kaydet" : "Kaydet";
+  $("charModalTitle").textContent = charObj
+    ? (charObj.isPackInstance ? "Hazır Karakteri Özelleştir" : "Karakteri Düzenle")
+    : "Yeni Karakter";
   $("charModal").classList.remove("hidden");
 }
 
@@ -2778,7 +3456,379 @@ function bindEvents() {
   $("btnExitZen").onclick = () => setZenMode(false);
   $("btnOpenShowcase").onclick = () => toggleShowcase(!showcaseOpen);
   $("btnBackToChat").onclick = () => toggleShowcase(false);
+  $("stab_mine").onclick = () => switchShowcaseTab("mine");
+  $("stab_packs").onclick = () => switchShowcaseTab("packs");
   $("showcaseSearch").oninput = () => renderShowcase();
+  $("packsSearch").oninput = () => renderRoleplayPacks();
+  $("packLangTr").onclick = () => {
+    packSelectedLang = "tr";
+    renderRoleplayPacks();
+  };
+  $("packLangEn").onclick = () => {
+    packSelectedLang = "en";
+    renderRoleplayPacks();
+  };
+  $("btnClosePackPreview").onclick = () => $("packPreviewModal").classList.add("hidden");
+  $("ppLangTr").onclick = () => {
+    previewPackLang = "tr";
+    previewShowTrGreeting = false;
+    renderPackPreview();
+  };
+  $("ppLangEn").onclick = () => {
+    previewPackLang = "en";
+    previewShowTrGreeting = false;
+    renderPackPreview();
+  };
+  $("ppGreetPrev").onclick = () => {
+    previewGreetingIdx = Math.max(0, previewGreetingIdx - 1);
+    renderPackPreview();
+  };
+  $("ppGreetNext").onclick = () => {
+    previewGreetingIdx += 1;
+    renderPackPreview();
+  };
+  $("ppGreetToggleTr").onclick = () => {
+    previewShowTrGreeting = !previewShowTrGreeting;
+    renderPackPreview();
+  };
+  $("btnPackAddOnly").onclick = () => {
+    if (previewPackId) installPackAction(previewPackId, previewPackLang, false, true);
+  };
+  $("btnPackAddAndChat").onclick = () => {
+    if (previewPackId) installPackAction(previewPackId, previewPackLang, true, false);
+  };
+  $("btnPackPreviewVisual").onclick = () => {
+    if (previewPackId) openPackVisualModal(previewPackId);
+  };
+  $("btnDevMapPackVisuals").onclick = () => {
+    if (roleplayPacks.length > 0) openPackVisualModal(roleplayPacks[0].id);
+  };
+  $("btnEmptyOpenPacks").onclick = () => {
+    showcaseTab = "packs";
+    toggleShowcase(true);
+  };
+  $("btnEmptyOpenShowcase").onclick = () => {
+    showcaseTab = "mine";
+    toggleShowcase(true);
+  };
+  $("btnEmptyNewChar").onclick = () => openCharModal(null);
+
+  // Karakter Hizli Karti
+  $("btnCloseCharQuick").onclick = () => $("charQuickModal").classList.add("hidden");
+  $("btnCqEdit").onclick = () => {
+    const c = characters.find((x) => x.id === charQuickTargetId);
+    $("charQuickModal").classList.add("hidden");
+    if (c) openCharModal(c);
+  };
+  $("btnCqContinue").onclick = async () => {
+    if (activeRequest || !charQuickTargetId) return;
+    const latest = chats.find((ch) => ch.characterId === charQuickTargetId);
+    $("charQuickModal").classList.add("hidden");
+    if (latest) {
+      await touchRecentCharacter(charQuickTargetId);
+      await window.heyst.saveConfig({ lastCharacterId: charQuickTargetId, lastChatId: latest.id });
+      await refreshCharactersAndChats(charQuickTargetId, latest.id);
+      toggleShowcase(false);
+    }
+  };
+  $("btnCqNewChat").onclick = async () => {
+    if (activeRequest || !charQuickTargetId) return;
+    const ch = await window.heyst.createChat(charQuickTargetId);
+    $("charQuickModal").classList.add("hidden");
+    await touchRecentCharacter(charQuickTargetId);
+    await window.heyst.saveConfig({ lastCharacterId: charQuickTargetId, lastChatId: ch.id });
+    await refreshCharactersAndChats(charQuickTargetId, ch.id);
+    toggleShowcase(false);
+  };
+
+  // Paket Gorsel Eslestirici & Ozellestirici
+  $("btnClosePackVisual").onclick = () => $("packVisualModal").classList.add("hidden");
+  $("btnPvPrevPack").onclick = () => {
+    const idx = roleplayPacks.findIndex((p) => p.id === pvPackId);
+    if (idx > 0) openPackVisualModal(roleplayPacks[idx - 1].id);
+  };
+  $("btnPvNextPack").onclick = () => {
+    const idx = roleplayPacks.findIndex((p) => p.id === pvPackId);
+    if (idx >= 0 && idx < roleplayPacks.length - 1) openPackVisualModal(roleplayPacks[idx + 1].id);
+  };
+  $("btnPvPickGallery").onclick = () => {
+    openAvatarGallery(async (dataUrl, _name, item) => {
+      if (!pvDraft || !Cropper) return;
+      const cropped = await Cropper.openAvatarCropper({
+        dataUrl,
+        initialCrop: pvDraft.avatarCrop,
+        title: "Paket Avatar Kadrajı (1:1 Daire)",
+      });
+      if (!cropped) return;
+      if (item && item.type === "asset" && item.fileName) {
+        const savedPair = await window.heyst.saveAvatarPair({
+          kind: "char",
+          existingAvatarFile: "",
+          thumbDataUrl: cropped.thumbDataUrl,
+        });
+        pvDraft.avatarAsset = item.fileName;
+        pvDraft.avatarAssetUrl = item.url;
+        pvDraft.avatarFile = "";
+        pvDraft.avatarUrl = "";
+        pvDraft.avatarThumb = savedPair && savedPair.ok ? savedPair.avatarThumb : "";
+        pvDraft.avatarThumbUrl = savedPair && savedPair.ok ? savedPair.avatarThumbUrl : "";
+        pvDraft.avatarCrop = cropped.crop;
+        pvDraft._pendingThumbDataUrl = cropped.thumbDataUrl;
+      } else {
+        const savedPair = await window.heyst.saveAvatarPair({
+          kind: "char",
+          originalDataUrl: dataUrl,
+          thumbDataUrl: cropped.thumbDataUrl,
+        });
+        if (!savedPair || !savedPair.ok) return showToast("err", "Avatar kaydedilemedi.");
+        pvDraft.avatarAsset = "";
+        pvDraft.avatarAssetUrl = "";
+        pvDraft.avatarFile = savedPair.avatar;
+        pvDraft.avatarUrl = savedPair.avatarUrl;
+        pvDraft.avatarThumb = savedPair.avatarThumb;
+        pvDraft.avatarThumbUrl = savedPair.avatarThumbUrl;
+        pvDraft.avatarCrop = cropped.crop;
+        pvDraft._pendingThumbDataUrl = cropped.thumbDataUrl;
+      }
+      refreshPackVisualModalUI();
+    });
+  };
+  $("btnPvUploadAvatar").onclick = async () => {
+    if (!pvDraft || !Cropper) return;
+    const res = await window.heyst.pickImageData({ title: "Paket Portre Görseli Seç (832×1216 önerilir)" });
+    if (!res || !res.ok) return;
+    const cropped = await Cropper.openAvatarCropper({
+      dataUrl: res.dataUrl,
+      initialCrop: pvDraft.avatarCrop,
+      title: "Paket Avatar Kadrajı (1:1 Daire)",
+    });
+    if (!cropped) return;
+    const savedPair = await window.heyst.saveAvatarPair({
+      kind: "char",
+      originalDataUrl: res.dataUrl,
+      thumbDataUrl: cropped.thumbDataUrl,
+    });
+    if (!savedPair || !savedPair.ok) return showToast("err", "Avatar kaydedilemedi.");
+    pvDraft.avatarAsset = "";
+    pvDraft.avatarAssetUrl = "";
+    pvDraft.avatarFile = savedPair.avatar;
+    pvDraft.avatarUrl = savedPair.avatarUrl;
+    pvDraft.avatarThumb = savedPair.avatarThumb;
+    pvDraft.avatarThumbUrl = savedPair.avatarThumbUrl;
+    pvDraft.avatarCrop = cropped.crop;
+    pvDraft._pendingThumbDataUrl = cropped.thumbDataUrl;
+    refreshPackVisualModalUI();
+  };
+  $("btnPvCropAvatar").onclick = async () => {
+    if (!pvDraft || !Cropper) return;
+    let dataUrl = "";
+    if (pvDraft.avatarFile) {
+      const r = await window.heyst.readAvatarDataUrl(pvDraft.avatarFile);
+      if (r && r.ok) dataUrl = r.dataUrl;
+    } else if (pvDraft.avatarAsset) {
+      const r = await window.heyst.readBuiltinImageDataUrl({ kind: "avatar", fileName: pvDraft.avatarAsset });
+      if (r && r.ok) dataUrl = r.dataUrl;
+    }
+    if (!dataUrl) return showToast("err", "Avatar dosyası okunamadı.");
+    const cropped = await Cropper.openAvatarCropper({
+      dataUrl,
+      initialCrop: pvDraft.avatarCrop,
+      title: "Paket Avatar Kadrajı (1:1 Daire)",
+    });
+    if (!cropped) return;
+    const savedPair = await window.heyst.saveAvatarPair({
+      kind: "char",
+      existingAvatarFile: pvDraft.avatarFile || "",
+      thumbDataUrl: cropped.thumbDataUrl,
+    });
+    if (savedPair && savedPair.ok) {
+      pvDraft.avatarThumb = savedPair.avatarThumb;
+      pvDraft.avatarThumbUrl = savedPair.avatarThumbUrl;
+    }
+    pvDraft.avatarCrop = cropped.crop;
+    pvDraft._pendingThumbDataUrl = cropped.thumbDataUrl;
+    refreshPackVisualModalUI();
+  };
+  $("btnPvClearAvatar").onclick = () => {
+    if (!pvDraft) return;
+    pvDraft.avatarAsset = "";
+    pvDraft.avatarAssetUrl = "";
+    pvDraft.avatarFile = "";
+    pvDraft.avatarUrl = "";
+    pvDraft.avatarThumb = "";
+    pvDraft.avatarThumbUrl = "";
+    pvDraft._pendingThumbDataUrl = "";
+    refreshPackVisualModalUI();
+  };
+  $("pvBgMode").onchange = () => {
+    if (!pvDraft) return;
+    pvDraft.background.mode = $("pvBgMode").value;
+    refreshPackVisualModalUI();
+  };
+  $("btnPvPickBg").onclick = async () => {
+    const res = await window.heyst.pickBackgroundImage();
+    if (!res || !res.ok || !pvDraft) return;
+    pvDraft.background.mode = "custom";
+    pvDraft.background.fileName = res.fileName;
+    pvDraft.background.fileUrl = res.fileUrl;
+    refreshPackVisualModalUI();
+  };
+  $("btnPvClearBg").onclick = () => {
+    if (!pvDraft) return;
+    pvDraft.background.fileName = "";
+    pvDraft.background.fileUrl = "";
+    pvDraft.background.mode = "solid";
+    refreshPackVisualModalUI();
+  };
+  for (const [id, key] of [
+    ["pvBgZoom", "zoom"],
+    ["pvBgDim", "dim"],
+    ["pvBgBlur", "blur"],
+  ]) {
+    $(id).oninput = () => {
+      if (!pvDraft) return;
+      pvDraft.background[key] = Number($(id).value);
+      syncPackVisualBgLive();
+    };
+  }
+  $("btnPvResetBg").onclick = () => {
+    if (!pvDraft) return;
+    Object.assign(pvDraft.background, { focusX: 50, focusY: 50, zoom: 1, dim: 55, blur: 0 });
+    refreshPackVisualModalUI();
+  };
+  if (Cropper) {
+    Cropper.bindBgStagePreview({
+      boxEl: $("pvBgPreviewBox"),
+      getBg: () => pvDraft && pvDraft.background,
+      onUpdate: (patch) => {
+        if (!pvDraft) return;
+        Object.assign(pvDraft.background, patch);
+        if (patch.zoom !== undefined) $("pvBgZoom").value = String(pvDraft.background.zoom);
+        syncPackVisualBgLive();
+      },
+    });
+  }
+  $("btnPvSaveOverride").onclick = async () => {
+    if (!pvDraft || !pvPackId) return;
+    const applyToInstalled = $("pvApplyInstalled").checked;
+    const res = await window.heyst.savePackVisualOverride({
+      packId: pvPackId,
+      avatarAsset: pvDraft.avatarAsset,
+      avatarFile: pvDraft.avatarFile,
+      avatarThumb: pvDraft.avatarThumb,
+      avatarCrop: pvDraft.avatarCrop,
+      background: pvDraft.background,
+      applyToInstalled,
+    });
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Görsel kaydedilemedi.");
+    await refreshRoleplayPacks();
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+    if (!$("packPreviewModal").classList.contains("hidden") && previewPackId === pvPackId) {
+      renderPackPreview();
+    }
+    pvDraft.hasUserOverride = true;
+    refreshPackVisualModalUI();
+    const extra = res.updatedChars ? ` (${res.updatedChars} karakter güncellendi)` : "";
+    showToast("ok", `Özel paket görseli kaydedildi${extra}.`);
+  };
+  $("btnPvResetDefault").onclick = async () => {
+    if (!pvPackId) return;
+    const pack = roleplayPacks.find((p) => p.id === pvPackId);
+    const applyToInstalled = $("pvApplyInstalled").checked;
+    let defaultThumbDataUrl = "";
+    if (pack && pack.defaultVisuals && pack.defaultVisuals.avatarAsset && Cropper) {
+      const r = await window.heyst.readBuiltinImageDataUrl({
+        kind: "avatar",
+        fileName: pack.defaultVisuals.avatarAsset,
+      });
+      if (r && r.ok) {
+        defaultThumbDataUrl = await Cropper.renderCroppedThumbDataUrl(
+          r.dataUrl,
+          pack.defaultVisuals.avatarCrop,
+          512
+        );
+      }
+    }
+    const res = await window.heyst.resetPackVisualOverride({
+      packId: pvPackId,
+      applyToInstalled,
+      defaultThumbDataUrl,
+    });
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Sıfırlanamadı.");
+    await refreshRoleplayPacks();
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+    if (!$("packPreviewModal").classList.contains("hidden") && previewPackId === pvPackId) {
+      renderPackPreview();
+    }
+    openPackVisualModal(pvPackId);
+    showToast("ok", "Paket görseli varsayılana sıfırlandı.");
+  };
+  $("btnPvSaveDefault").onclick = async () => {
+    if (!pvDraft || !pvPackId || !packsIsDev) return;
+    const applyToInstalled = $("pvApplyInstalled").checked;
+    let thumbDataUrl = pvDraft._pendingThumbDataUrl || "";
+    if (!thumbDataUrl && pvDraft.avatarAsset && Cropper) {
+      const r = await window.heyst.readBuiltinImageDataUrl({
+        kind: "avatar",
+        fileName: pvDraft.avatarAsset,
+      });
+      if (r && r.ok) {
+        thumbDataUrl = await Cropper.renderCroppedThumbDataUrl(r.dataUrl, pvDraft.avatarCrop, 512);
+      }
+    }
+    const res = await window.heyst.savePackDefaultVisual({
+      packId: pvPackId,
+      avatarAsset: pvDraft.avatarAsset,
+      avatarFile: pvDraft.avatarFile,
+      avatarCrop: pvDraft.avatarCrop,
+      background: pvDraft.background,
+      applyToInstalled,
+      thumbDataUrl,
+    });
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Varsayılan olarak gömülemedi.", 4200);
+    await refreshRoleplayPacks();
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+    if (!$("packPreviewModal").classList.contains("hidden") && previewPackId === pvPackId) {
+      renderPackPreview();
+    }
+    openPackVisualModal(pvPackId);
+    showToast("ok", "Seçimler varsayılan olarak src/roleplay-pack-visuals.json dosyasına gömüldü!");
+  };
+
+  $("btnResetCharToPackDefault").onclick = async () => {
+    const id = $("ceId").value;
+    const ch = characters.find((x) => x.id === id);
+    if (!ch || !ch.sourcePackId) return;
+    await refreshRoleplayPacks();
+    const pack = roleplayPacks.find((p) => p.id === ch.sourcePackId);
+    if (!pack || !pack.defaultVisuals) {
+      return showToast("warn", "İlgili paket varsayılanı bulunamadı.");
+    }
+    let defaultThumbDataUrl = "";
+    if (pack.defaultVisuals.avatarAsset && Cropper) {
+      const r = await window.heyst.readBuiltinImageDataUrl({
+        kind: "avatar",
+        fileName: pack.defaultVisuals.avatarAsset,
+      });
+      if (r && r.ok) {
+        defaultThumbDataUrl = await Cropper.renderCroppedThumbDataUrl(
+          r.dataUrl,
+          pack.defaultVisuals.avatarCrop,
+          512
+        );
+      }
+    }
+    const res = await window.heyst.resetPackVisualOverride({
+      packId: ch.sourcePackId,
+      applyToInstalled: true,
+      defaultThumbDataUrl,
+    });
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Sıfırlanamadı.");
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
+    const updated = characters.find((x) => x.id === id);
+    if (updated) openCharModal(updated);
+    showToast("ok", "Karakter görseli paket varsayılanına sıfırlandı.");
+  };
   $("btnShowcaseNewChar").onclick = () => openCharModal(null);
   $("btnShowcaseImport").onclick = async () => {
     const res = await window.heyst.importCardDialog();
@@ -2793,6 +3843,9 @@ function bindEvents() {
     const modalIds = [
       "avatarCropModal",
       "avatarGalleryModal",
+      "packVisualModal",
+      "charQuickModal",
+      "packPreviewModal",
       "loreModal",
       "personaModal",
       "charModal",
@@ -2870,7 +3923,7 @@ function bindEvents() {
     $(id).oninput = () => {
       if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
       appearanceDraft.background[key] = Number($(id).value);
-      syncBgEditorUI("global", appearanceDraft.background, activeCharacter);
+      syncBgPreviewLive("global", appearanceDraft.background, activeCharacter);
       renderChatStageBackground();
     };
   }
@@ -2889,7 +3942,8 @@ function bindEvents() {
       onUpdate: (patch) => {
         if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
         Object.assign(appearanceDraft.background, patch);
-        syncBgEditorUI("global", appearanceDraft.background, activeCharacter);
+        if (patch.zoom !== undefined) $("globalBgZoom").value = String(appearanceDraft.background.zoom);
+        syncBgPreviewLive("global", appearanceDraft.background, activeCharacter);
         renderChatStageBackground();
       },
     });
@@ -2899,7 +3953,11 @@ function bindEvents() {
       onUpdate: (patch) => {
         if (!charBgDraft) charBgDraft = getDefaultBg(true);
         Object.assign(charBgDraft, patch);
-        refreshCharBgUI();
+        if (patch.zoom !== undefined) $("charBgZoom").value = String(charBgDraft.zoom);
+        syncBgPreviewLive("char", charBgDraft, {
+          color: (activeCharacter && activeCharacter.color) || "var(--accent)",
+          avatarUrl: charAvatarDraft.avatarUrl,
+        });
       },
     });
   }
@@ -2937,7 +3995,10 @@ function bindEvents() {
     $(id).oninput = () => {
       if (!charBgDraft) charBgDraft = getDefaultBg(true);
       charBgDraft[key] = Number($(id).value);
-      refreshCharBgUI();
+      syncBgPreviewLive("char", charBgDraft, {
+        color: (activeCharacter && activeCharacter.color) || "var(--accent)",
+        avatarUrl: charAvatarDraft.avatarUrl,
+      });
     };
   }
   $("btnResetCharBg").onclick = () => {
@@ -3106,16 +4167,23 @@ function bindEvents() {
 
   // Sohbet & Karakter
   $("btnNewChat").onclick = async () => {
-    if (activeRequest || !activeCharacter) return;
+    if (activeRequest) return;
+    if (!activeCharacter) {
+      toggleShowcase(true);
+      return showToast("ok", "Yeni sohbet başlatmak için bir karakter seçin.");
+    }
     const ch = await window.heyst.createChat(activeCharacter.id);
-    await window.heyst.saveConfig({ lastChatId: ch.id });
+    await touchRecentCharacter(activeCharacter.id);
+    await window.heyst.saveConfig({ lastCharacterId: activeCharacter.id, lastChatId: ch.id });
     await refreshCharactersAndChats(activeCharacter.id, ch.id);
+    toggleShowcase(false);
   };
 
   $("btnResetChat").onclick = async () => {
     if (activeRequest || !activeCharacter) return;
     const ch = await window.heyst.createChat(activeCharacter.id);
-    await window.heyst.saveConfig({ lastChatId: ch.id });
+    await touchRecentCharacter(activeCharacter.id);
+    await window.heyst.saveConfig({ lastCharacterId: activeCharacter.id, lastChatId: ch.id });
     await refreshCharactersAndChats(activeCharacter.id, ch.id);
   };
 
@@ -3183,8 +4251,18 @@ function bindEvents() {
           blur: charBgDraft.blur,
         }
       : undefined;
+    const existingId = $("ceId").value || "";
+    const existingObj = existingId ? characters.find((c) => c.id === existingId) : null;
+    const forkFromPackInstance = Boolean(existingObj && existingObj.isPackInstance);
     const saved = await window.heyst.saveCharacter({
-      id: $("ceId").value || undefined,
+      id: forkFromPackInstance ? undefined : (existingId || undefined),
+      isPackInstance: false,
+      savedToLibraryExplicitly: true,
+      sourcePackId: forkFromPackInstance ? existingObj.sourcePackId : undefined,
+      sourceLang: forkFromPackInstance ? existingObj.sourceLang : undefined,
+      alternateGreetings: forkFromPackInstance ? existingObj.alternateGreetings : undefined,
+      greetingTranslations: forkFromPackInstance ? existingObj.greetingTranslations : undefined,
+      mesExample: forkFromPackInstance ? existingObj.mesExample : undefined,
       avatar: $("ceAvatar").value,
       avatarThumb: $("ceAvatarThumb").value,
       avatarCrop: charAvatarDraft.avatarCrop,
@@ -3196,12 +4274,20 @@ function bindEvents() {
       scenario: $("ceScen").value,
       firstMessage: $("ceFirst").value,
       systemPrompt: $("ceSysPrompt").value,
+      defaultAuthorsNote: {
+        text: $("ceDefaultAnText").value,
+        depth: Number.isFinite(Number.parseInt($("ceDefaultAnDepth").value, 10))
+          ? Number.parseInt($("ceDefaultAnDepth").value, 10)
+          : 2,
+        enabled: true,
+      },
       background: bgPayload,
     });
     $("charModal").classList.add("hidden");
-    await window.heyst.saveConfig({ lastCharacterId: saved.id });
-    await refreshCharactersAndChats(saved.id, null);
-    showToast("ok", `Karakter kaydedildi: ${saved.name}`);
+    await touchRecentCharacter(saved.id);
+    await refreshRoleplayPacks();
+    await refreshCharactersAndChats(saved.id, activeChat ? activeChat.id : null);
+    showToast("ok", forkFromPackInstance ? `Yeni karakter oluşturuldu: ${saved.name}` : `Karakter kaydedildi: ${saved.name}`);
   };
 
   $("btnDeleteChar").onclick = async () => {
@@ -3209,9 +4295,13 @@ function bindEvents() {
     if (!id) return;
     await window.heyst.deleteCharacter(id);
     $("charModal").classList.add("hidden");
-    activeCharacter = null;
-    activeChat = null;
-    await refreshCharactersAndChats();
+    await removeRecentCharacter(id);
+    if (activeCharacter && activeCharacter.id === id) activeCharacter = null;
+    if (activeChat && activeChat.characterId === id) {
+      activeChat = null;
+      await window.heyst.saveConfig({ lastChatId: "" });
+    }
+    await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
     showToast("ok", "Karakter silindi.");
   };
 
@@ -3587,7 +4677,8 @@ function bindEvents() {
   renderAppState(st);
   fillAppearanceForm();
   await refreshLocalModels();
-  await refreshCharactersAndChats();
+  await refreshRoleplayPacks();
+  await refreshCharactersAndChats(null, null);
 
   gpuInfo = gpu;
   if (gpu && gpu.detected) {

@@ -15,7 +15,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 
 const { createPaths, ensureRuntimeDirs, applyNotContentIndexed, isFile } = require("./paths");
-const { loadConfig, toStorablePath, resolveStoredPath } = require("./config");
+const { loadConfig, toStorablePath, resolveStoredPath, sanitizeBackgroundSettings } = require("./config");
 const { Store } = require("./store");
 const { LlmHost } = require("./llm-host");
 const {
@@ -50,6 +50,14 @@ const {
   inspectBackupFile,
   restoreBackupFile,
 } = require("./backup");
+const {
+  getRoleplayPack,
+  listRoleplayPacks,
+  loadDefaultVisualsMap,
+  saveDefaultVisualForPack,
+  getEffectiveVisuals,
+  buildPackInstallPayload,
+} = require("./roleplay-packs");
 
 // 1) Tum Electron verisini kurulum klasorune izole et
 const paths = createPaths(app);
@@ -480,10 +488,355 @@ function registerIpc() {
   ipcMain.handle("store:delete-character", guard((id) => store.deleteCharacter(id)));
   ipcMain.handle("store:list-chats", guard((charId) => store.listChats(charId)));
   ipcMain.handle("store:get-chat", guard((chatId) => store.getChat(chatId)));
-  ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, getActiveUserName())));
+  ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, getActiveUserName(), { translation: llm.config.translation })));
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
   ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
+
+function readPackOverrides() {
+  try {
+    if (paths.packVisualOverridesPath && isFile(paths.packVisualOverridesPath)) {
+      const parsed = JSON.parse(fs.readFileSync(paths.packVisualOverridesPath, "utf-8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return {};
+}
+
+function writePackOverrides(map) {
+  fs.mkdirSync(path.dirname(paths.packVisualOverridesPath), { recursive: true });
+  const tmp = `${paths.packVisualOverridesPath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(map || {}, null, 2), "utf-8");
+  fs.renameSync(tmp, paths.packVisualOverridesPath);
+}
+
+function hydratePackVisual(vis) {
+  const src = vis && typeof vis === "object" ? vis : {};
+  const avAsset = src.avatarAsset ? path.basename(String(src.avatarAsset).trim()) : "";
+  let avatarAssetUrl = "";
+  if (avAsset) {
+    const full = path.join(paths.builtinAvatarsDir, avAsset);
+    if (isFile(full)) avatarAssetUrl = pathToFileURL(full).href;
+  }
+  const avatarFile = src.avatarFile ? path.basename(String(src.avatarFile).trim()) : "";
+  const avatarThumb = src.avatarThumb ? path.basename(String(src.avatarThumb).trim()) : "";
+  const bg = sanitizeBackgroundSettings(src.background, true);
+  return {
+    ...src,
+    avatarAsset: avAsset,
+    avatarAssetUrl,
+    avatarFile,
+    avatarUrl: avatarFile ? store.getAvatarUrl(avatarFile) : "",
+    avatarThumb,
+    avatarThumbUrl: avatarThumb ? store.getAvatarUrl(avatarThumb) : "",
+    background: {
+      ...bg,
+      fileUrl: bg.fileName ? store.getBackgroundUrl(bg.fileName) : "",
+    },
+  };
+}
+
+function cloneVisualForCharacter(effective, thumbDataUrl = "") {
+  let avatarFile = "";
+  let avatarThumb = "";
+  if (effective.avatarFile) {
+    const srcFull = store.resolveAvatarPath(effective.avatarFile);
+    if (srcFull) avatarFile = store.saveAvatarFromFile(srcFull, "char");
+  } else if (effective.avatarAsset) {
+    const builtinFull = path.join(paths.builtinAvatarsDir, path.basename(effective.avatarAsset));
+    if (isFile(builtinFull)) avatarFile = store.saveAvatarFromFile(builtinFull, "char");
+  }
+
+  if (thumbDataUrl) {
+    const parsedThumb = dataUrlToBuffer(thumbDataUrl);
+    if (parsedThumb) {
+      avatarThumb = store.saveAvatarBuffer(parsedThumb.buffer, ".png", "char_thumb");
+    }
+  } else if (effective.avatarThumb) {
+    const srcThumbFull = store.resolveAvatarPath(effective.avatarThumb);
+    if (srcThumbFull) avatarThumb = store.saveAvatarFromFile(srcThumbFull, "char_thumb");
+  }
+
+  const nextBg = sanitizeBackgroundSettings(effective.background, true);
+  if (nextBg.mode === "custom" && nextBg.fileName) {
+    const srcBgFull = store.resolveBackgroundPath(nextBg.fileName);
+    nextBg.fileName = srcBgFull ? store.saveBackgroundFromFile(srcBgFull, "bg") : "";
+    if (!nextBg.fileName) nextBg.mode = "solid";
+  }
+
+  return {
+    avatar: avatarFile,
+    avatarThumb,
+    avatarCrop: effective.avatarCrop ? { ...effective.avatarCrop } : null,
+    background: nextBg,
+  };
+}
+
+function applyVisualToInstalledPackChars(packId, effective, thumbDataUrl = "") {
+  const matches = store.listCharacters().filter((c) => c.sourcePackId === packId);
+  let updated = 0;
+  for (const ch of matches) {
+    const cloned = cloneVisualForCharacter(effective, thumbDataUrl);
+    store.saveCharacter({
+      id: ch.id,
+      name: ch.name,
+      avatar: cloned.avatar,
+      avatarThumb: cloned.avatarThumb,
+      avatarCrop: cloned.avatarCrop,
+      background: cloned.background,
+    });
+    updated += 1;
+  }
+  return updated;
+}
+
+function cleanupOldOverrideMedia(oldOv) {
+  if (!oldOv || typeof oldOv !== "object") return;
+  if (oldOv.avatarFile) store._deleteUnusedAvatar(oldOv.avatarFile);
+  if (oldOv.avatarThumb) store._deleteUnusedAvatar(oldOv.avatarThumb);
+  if (oldOv.background && oldOv.background.fileName) {
+    store._deleteUnusedBackground(oldOv.background.fileName);
+  }
+}
+
+  // Hazir Roleplay Paketleri
+  ipcMain.handle("packs:list", guard(() => {
+    const { categories, items } = listRoleplayPacks();
+    const defaultMap = loadDefaultVisualsMap(paths.packVisualsDefaultPath);
+    const overrideMap = readPackOverrides();
+    const installedByPack = {};
+    for (const ch of store.listCharacters()) {
+      if (!ch.sourcePackId || ch.isPackInstance) continue;
+      if (!installedByPack[ch.sourcePackId]) installedByPack[ch.sourcePackId] = [];
+      const lg = ch.sourceLang || "tr";
+      if (!installedByPack[ch.sourcePackId].includes(lg)) {
+        installedByPack[ch.sourcePackId].push(lg);
+      }
+    }
+
+    const enriched = items.map((p) => {
+      const { effective, defaults, hasUserOverride } = getEffectiveVisuals(
+        p,
+        defaultMap,
+        overrideMap
+      );
+      return {
+        ...p,
+        visuals: hydratePackVisual(effective),
+        defaultVisuals: hydratePackVisual(defaults),
+        hasUserOverride,
+        installedLangs: installedByPack[p.id] || [],
+      };
+    });
+
+    return { ok: true, isDev: !paths.isPackaged, categories, items: enriched };
+  }));
+
+  ipcMain.handle("packs:install", guard((opts) => {
+    try {
+      const packId = String((opts && opts.packId) || "").trim();
+      const lang = String((opts && opts.lang) || "tr").toLowerCase() === "en" ? "en" : "tr";
+      const startChat = Boolean(opts && opts.startChat);
+      const saveToLibrary = Boolean(opts && opts.saveToLibrary);
+      const thumbDataUrl = String((opts && opts.thumbDataUrl) || "");
+      const pack = getRoleplayPack(packId);
+      if (!pack) {
+        return { ok: false, error: "Roleplay paketi bulunamadı." };
+      }
+
+      const defaultMap = loadDefaultVisualsMap(paths.packVisualsDefaultPath);
+      const overrideMap = readPackOverrides();
+      const { effective } = getEffectiveVisuals(pack, defaultMap, overrideMap);
+      const payload = buildPackInstallPayload(packId, lang, effective);
+      if (!payload) {
+        return { ok: false, error: "Roleplay paketi bulunamadı." };
+      }
+
+      const visualClone = cloneVisualForCharacter(effective, thumbDataUrl);
+      let savedChar;
+      let importedLoreCount = 0;
+
+      if (saveToLibrary) {
+        savedChar = store.saveCharacter({
+          ...payload.character,
+          isPackInstance: false,
+          savedToLibraryExplicitly: true,
+          avatar: visualClone.avatar,
+          avatarThumb: visualClone.avatarThumb,
+          avatarCrop: visualClone.avatarCrop,
+          background: visualClone.background,
+        });
+        const importedLore = store.importLoreEntries(payload.loreEntries, savedChar.id);
+        importedLoreCount = importedLore.count;
+      } else {
+        const instanceId = `packinst_${packId}_${lang}`;
+        savedChar = store.saveCharacter({
+          ...payload.character,
+          id: instanceId,
+          forceId: instanceId,
+          isPackInstance: true,
+          avatar: visualClone.avatar,
+          avatarThumb: visualClone.avatarThumb,
+          avatarCrop: visualClone.avatarCrop,
+          background: visualClone.background,
+        });
+        const existingCharLore = store
+          .listLoreEntries(instanceId)
+          .filter((e) => e.characterId === instanceId);
+        if (existingCharLore.length === 0) {
+          const importedLore = store.importLoreEntries(payload.loreEntries, savedChar.id);
+          importedLoreCount = importedLore.count;
+        }
+      }
+
+      let chat = null;
+      if (startChat) {
+        chat = store.createChat(savedChar.id, getActiveUserName(), {
+          translation: llm.config.translation,
+        });
+        const prevRecent = Array.isArray(llm.config.recentCharacterIds)
+          ? llm.config.recentCharacterIds
+          : [];
+        const nextRecent = [savedChar.id, ...prevRecent.filter((id) => id !== savedChar.id)].slice(0, 10);
+        llm.updateConfig(
+          mergeConfig({
+            lastCharacterId: savedChar.id,
+            lastChatId: chat.id,
+            recentCharacterIds: nextRecent,
+          })
+        );
+      }
+
+      return {
+        ok: true,
+        character: savedChar,
+        chat,
+        importedLoreCount,
+        lang: payload.lang,
+        savedToLibrary: saveToLibrary,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("packs:save-visual-override", guard((opts) => {
+    try {
+      const packId = String((opts && opts.packId) || "").trim();
+      const pack = getRoleplayPack(packId);
+      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+
+      const overrides = readPackOverrides();
+      const oldOv = overrides[packId] || null;
+      const cleanBg = sanitizeBackgroundSettings(opts && opts.background, true);
+      if (cleanBg.mode === "inherit") cleanBg.mode = "solid";
+      const avatarCrop = opts && opts.avatarCrop ? opts.avatarCrop : null;
+      const nextOv = {
+        avatarAsset: opts && opts.avatarAsset ? path.basename(String(opts.avatarAsset)) : "",
+        avatarFile: opts && opts.avatarFile ? path.basename(String(opts.avatarFile)) : "",
+        avatarThumb: opts && opts.avatarThumb ? path.basename(String(opts.avatarThumb)) : "",
+        avatarCrop,
+        background: cleanBg,
+        updatedAt: Date.now(),
+      };
+      overrides[packId] = nextOv;
+      writePackOverrides(overrides);
+      if (oldOv) cleanupOldOverrideMedia(oldOv);
+
+      let updatedChars = 0;
+      if (opts && opts.applyToInstalled) {
+        const defaultMap = loadDefaultVisualsMap(paths.packVisualsDefaultPath);
+        const { effective } = getEffectiveVisuals(pack, defaultMap, overrides);
+        updatedChars = applyVisualToInstalledPackChars(packId, effective, "");
+      }
+
+      return { ok: true, updatedChars };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("packs:reset-visual-override", guard((opts) => {
+    try {
+      const packId = String((opts && opts.packId) || "").trim();
+      const pack = getRoleplayPack(packId);
+      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+
+      const overrides = readPackOverrides();
+      const oldOv = overrides[packId] || null;
+      if (oldOv) {
+        delete overrides[packId];
+        writePackOverrides(overrides);
+        cleanupOldOverrideMedia(oldOv);
+      }
+
+      let updatedChars = 0;
+      if (opts && opts.applyToInstalled) {
+        const defaultMap = loadDefaultVisualsMap(paths.packVisualsDefaultPath);
+        const { defaults } = getEffectiveVisuals(pack, defaultMap, {});
+        const defaultThumbDataUrl = String((opts && opts.defaultThumbDataUrl) || "");
+        updatedChars = applyVisualToInstalledPackChars(packId, defaults, defaultThumbDataUrl);
+      }
+
+      return { ok: true, updatedChars };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("packs:save-default-visual", guard((opts) => {
+    try {
+      if (paths.isPackaged) {
+        return { ok: false, error: "Yalnızca geliştirme modunda varsayılan paket görseli gömülebilir." };
+      }
+      const packId = String((opts && opts.packId) || "").trim();
+      const pack = getRoleplayPack(packId);
+      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+      if (opts && opts.avatarFile) {
+        return {
+          ok: false,
+          error: "Varsayılan paket görseli olarak yalnızca yerleşik hazır galeri görseli gömülebilir.",
+        };
+      }
+      const bg = sanitizeBackgroundSettings(opts && opts.background, true);
+      if (bg.mode === "custom") {
+        return {
+          ok: false,
+          error: "Varsayılan paket arka planı olarak yalnızca hazır sahne, ambiyans veya düz ton gömülebilir.",
+        };
+      }
+      if (bg.mode === "inherit") bg.mode = "solid";
+
+      const saved = saveDefaultVisualForPack(paths.packVisualsDefaultPath, packId, {
+        avatarAsset: (opts && opts.avatarAsset) || "",
+        avatarFallbackSvg:
+          (pack.visuals && pack.visuals.avatarFallbackSvg) || "svg_female",
+        avatarCrop: opts && opts.avatarCrop ? opts.avatarCrop : null,
+        background: bg,
+      });
+
+      // Varsayilan guncellendiyse gecici kullanici override'ini da temizle
+      const overrides = readPackOverrides();
+      if (overrides[packId]) {
+        const oldOv = overrides[packId];
+        delete overrides[packId];
+        writePackOverrides(overrides);
+        cleanupOldOverrideMedia(oldOv);
+      }
+
+      let updatedChars = 0;
+      if (opts && opts.applyToInstalled) {
+        const thumbDataUrl = String((opts && opts.thumbDataUrl) || "");
+        updatedChars = applyVisualToInstalledPackChars(packId, saved, thumbDataUrl);
+      }
+
+      return { ok: true, visual: saved, updatedChars };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
 
   // Avatar, Arka Plan, Hazir Varliklar & SillyTavern Kart IO
   ipcMain.handle("assets:list-builtin", guard(() => ({
@@ -1082,6 +1435,8 @@ process.on("SIGTERM", () => gracefulQuit());
 app.whenReady().then(() => {
   const initialConfig = loadConfig(paths.configPath);
   store = new Store(paths);
+  store.cleanupLegacyNarrator();
+  store.cleanupLegacyPackCopies();
   profileStore = new ModelProfileStore(paths.modelProfilesPath);
   llm = new LlmHost(paths, initialConfig, profileStore);
   translator = new TranslatorService(paths, (m) => llm.log(m));

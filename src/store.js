@@ -61,6 +61,23 @@ function defaultAuthorsNote() {
   };
 }
 
+function sanitizeDefaultAuthorsNote(raw) {
+  if (!raw || typeof raw !== "object") {
+    return defaultAuthorsNote();
+  }
+  const depthNum = Number.parseInt(raw.depth, 10);
+  return {
+    text: String(raw.text || "").trim(),
+    depth: Number.isFinite(depthNum) ? Math.max(0, Math.min(20, depthNum)) : 2,
+    enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : true,
+  };
+}
+
+function sanitizeGreetingTranslations(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => String(item || ""));
+}
+
 class Store {
   constructor(paths) {
     this.paths = paths;
@@ -69,7 +86,6 @@ class Store {
     if (this.paths.backgroundsDir) {
       fs.mkdirSync(this.paths.backgroundsDir, { recursive: true });
     }
-    this._ensureSeed();
     this._ensurePersonaSeed();
   }
 
@@ -158,6 +174,18 @@ class Store {
     };
   }
 
+  _readPackVisualOverridesRaw() {
+    try {
+      if (this.paths.packVisualOverridesPath && isFile(this.paths.packVisualOverridesPath)) {
+        const parsed = JSON.parse(fs.readFileSync(this.paths.packVisualOverridesPath, "utf-8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return {};
+  }
+
   _deleteUnusedBackground(fileName) {
     if (!this.paths.backgroundsDir) return;
     const clean = path.basename(String(fileName || "").trim());
@@ -178,7 +206,15 @@ class Store {
     const charUsed = chars.some(
       (c) => c.background && c.background.fileName && path.basename(String(c.background.fileName)) === clean
     );
-    if (globalUsed || charUsed) return;
+    const overrides = this._readPackVisualOverridesRaw();
+    const overrideUsed = Object.values(overrides).some(
+      (ov) =>
+        ov &&
+        ov.background &&
+        ov.background.fileName &&
+        path.basename(String(ov.background.fileName)) === clean
+    );
+    if (globalUsed || charUsed || overrideUsed) return;
     const full = path.join(this.paths.backgroundsDir, clean);
     try {
       if (isFile(full)) fs.unlinkSync(full);
@@ -190,7 +226,15 @@ class Store {
     if (!clean) return;
     const chars = this._readCharactersRaw();
     const personas = this._readPersonasRaw();
+    const overrides = this._readPackVisualOverridesRaw();
+    const overrideUsed = Object.values(overrides).some(
+      (ov) =>
+        ov &&
+        ((ov.avatarFile && path.basename(String(ov.avatarFile)) === clean) ||
+          (ov.avatarThumb && path.basename(String(ov.avatarThumb)) === clean))
+    );
     const stillUsed =
+      overrideUsed ||
       chars.some((c) => c.avatar === clean || c.avatarThumb === clean) ||
       personas.some((p) => p.avatar === clean || p.avatarThumb === clean);
     if (stillUsed) return;
@@ -212,6 +256,11 @@ class Store {
       avatarThumbUrl: thumbUrl || avatarUrl,
       avatarCrop: sanitizeAvatarCrop(c.avatarCrop),
       background: this._hydrateBackground(c.background),
+      defaultAuthorsNote: sanitizeDefaultAuthorsNote(c.defaultAuthorsNote),
+      greetingTranslations: sanitizeGreetingTranslations(c.greetingTranslations),
+      sourcePackId: String(c.sourcePackId || "").trim(),
+      sourceLang: String(c.sourceLang || "").trim().toLowerCase(),
+      isPackInstance: Boolean(c.isPackInstance),
     };
   }
 
@@ -238,35 +287,34 @@ class Store {
     writeJsonAtomic(this.paths.charactersPath, list);
   }
 
-  _ensureSeed() {
-    const existing = this._readCharactersRaw();
-    if (existing.length > 0) return;
+  cleanupLegacyNarrator() {
+    const raw = this._readCharactersRaw();
+    const narrator = raw.find((c) => c && c.id === "char_narrator");
+    if (!narrator) return { removed: false };
 
-    const now = Date.now();
-    const starter = {
-      id: "char_narrator",
-      name: "Anlatıcı",
-      tagline: "Esnek hikaye ve roleplay rehberi",
-      color: "#5b8cff",
-      avatar: "",
-      description:
-        "Yaratıcı, betimleyici ve uyumlu bir hikaye anlatıcısıdır. {{user}}'ın belirlediği evrene, atmosfere ve kurallara anında uyum sağlar.",
-      personality: "Detaycı, akıcı, doğal diyalog kuran ve sahne atmosferine önem veren.",
-      scenario: "Açık uçlu bir rol yapma sahnesi. {{user}} ortamı ve tonu belirler.",
-      firstMessage:
-        "*Loş bir akşam ışığı pencereden içeri süzülürken masa üzerindeki boş defterin ilk sayfası hafifçe kıpırdanır.* \"Nasıl bir hikaye kurmak istersin, {{user}}? Evreni, karakterini ya da başlamak istediğin sahneyi kısaca anlatman yeterli.\"",
-      systemPrompt: "",
-      creator: "HeyST Studio",
-      creatorNotes: "",
-      tags: [],
-      mesExample: "",
-      postHistoryInstructions: "",
-      alternateGreetings: [],
-      createdAt: now,
-      updatedAt: now,
-    };
+    const narratorChats = this.listChats("char_narrator");
+    let hasUserMessage = false;
+    for (const summary of narratorChats) {
+      const fullChat = this.getChat(summary.id);
+      if (!fullChat || !Array.isArray(fullChat.messages)) continue;
+      if (fullChat.messages.length > 1 || fullChat.messages.some((m) => m && m.role === "user")) {
+        hasUserMessage = true;
+        break;
+      }
+    }
+    if (hasUserMessage) return { removed: false };
 
-    this._writeCharactersRaw([starter]);
+    for (const summary of narratorChats) {
+      this.deleteChat(summary.id);
+    }
+    const nextList = raw.filter((c) => c && c.id !== "char_narrator");
+    this._writeCharactersRaw(nextList);
+    if (narrator.avatar) this._deleteUnusedAvatar(narrator.avatar);
+    if (narrator.avatarThumb) this._deleteUnusedAvatar(narrator.avatarThumb);
+    if (narrator.background && narrator.background.fileName) {
+      this._deleteUnusedBackground(narrator.background.fileName);
+    }
+    return { removed: true, removedChats: narratorChats.length };
   }
 
   listCharacters() {
@@ -323,6 +371,42 @@ class Store {
         : idx >= 0
         ? sanitizeBackgroundSettings(list[idx].background, true)
         : sanitizeBackgroundSettings(null, true);
+    const nextDefaultAn =
+      input && input.defaultAuthorsNote !== undefined
+        ? sanitizeDefaultAuthorsNote(input.defaultAuthorsNote)
+        : idx >= 0
+        ? sanitizeDefaultAuthorsNote(list[idx].defaultAuthorsNote)
+        : defaultAuthorsNote();
+    const nextGreetingTranslations =
+      input && input.greetingTranslations !== undefined
+        ? sanitizeGreetingTranslations(input.greetingTranslations)
+        : idx >= 0
+        ? sanitizeGreetingTranslations(list[idx].greetingTranslations)
+        : [];
+    const nextSourcePackId =
+      input && input.sourcePackId !== undefined
+        ? String(input.sourcePackId || "").trim()
+        : idx >= 0
+        ? String(list[idx].sourcePackId || "").trim()
+        : "";
+    const nextSourceLang =
+      input && input.sourceLang !== undefined
+        ? String(input.sourceLang || "").trim().toLowerCase()
+        : idx >= 0
+        ? String(list[idx].sourceLang || "").trim().toLowerCase()
+        : "";
+    const nextIsPackInstance =
+      input && input.isPackInstance !== undefined
+        ? Boolean(input.isPackInstance)
+        : idx >= 0
+        ? Boolean(list[idx].isPackInstance)
+        : false;
+    const nextSavedExplicitly =
+      input && input.savedToLibraryExplicitly !== undefined
+        ? Boolean(input.savedToLibraryExplicitly)
+        : idx >= 0
+        ? Boolean(list[idx].savedToLibraryExplicitly)
+        : false;
 
     if (idx >= 0) {
       const prev = list[idx];
@@ -352,12 +436,19 @@ class Store {
         alternateGreetings: Array.isArray(input.alternateGreetings)
           ? input.alternateGreetings.map(String)
           : prev.alternateGreetings || [],
+        defaultAuthorsNote: nextDefaultAn,
+        greetingTranslations: nextGreetingTranslations,
+        sourcePackId: nextSourcePackId,
+        sourceLang: nextSourceLang,
+        isPackInstance: nextIsPackInstance,
+        savedToLibraryExplicitly: nextSavedExplicitly,
         updatedAt: now,
       };
       list[idx] = charObj;
     } else {
+      const forcedId = input && input.forceId ? String(input.forceId).trim() : "";
       charObj = {
-        id: newId("char"),
+        id: forcedId || newId("char"),
         name: cleanName,
         tagline: String((input && input.tagline) || "").trim(),
         color: String((input && input.color) || "#5b8cff"),
@@ -378,6 +469,12 @@ class Store {
         alternateGreetings: Array.isArray(input && input.alternateGreetings)
           ? input.alternateGreetings.map(String)
           : [],
+        defaultAuthorsNote: nextDefaultAn,
+        greetingTranslations: nextGreetingTranslations,
+        sourcePackId: nextSourcePackId,
+        sourceLang: nextSourceLang,
+        isPackInstance: nextIsPackInstance,
+        savedToLibraryExplicitly: nextSavedExplicitly,
         createdAt: now,
         updatedAt: now,
       };
@@ -397,6 +494,47 @@ class Store {
     return this._hydrateCharacter(charObj);
   }
 
+  cleanupLegacyPackCopies() {
+    const raw = this._readCharactersRaw();
+    const toRemove = [];
+    for (const c of raw) {
+      if (!c || !c.id || c.isPackInstance || c.savedToLibraryExplicitly) continue;
+      if (!c.sourcePackId) continue;
+      if (c.creator !== "HeyST Studio") continue;
+      if (c.createdAt !== c.updatedAt) continue;
+      const cChats = this.listChats(c.id);
+      if (cChats.length === 0) {
+        toRemove.push(c);
+      }
+    }
+    if (toRemove.length === 0) return { removed: 0 };
+
+    const removeIds = new Set(toRemove.map((c) => c.id));
+    const nextList = raw.filter((c) => !c || !removeIds.has(c.id));
+    this._writeCharactersRaw(nextList);
+
+    for (const c of toRemove) {
+      this.deleteLoreEntriesForCharacter(c.id);
+      if (c.avatar) this._deleteUnusedAvatar(c.avatar);
+      if (c.avatarThumb) this._deleteUnusedAvatar(c.avatarThumb);
+      if (c.background && c.background.fileName) {
+        this._deleteUnusedBackground(c.background.fileName);
+      }
+    }
+    return { removed: toRemove.length };
+  }
+
+  deleteLoreEntriesForCharacter(characterId) {
+    const cid = String(characterId || "").trim();
+    if (!cid) return { removed: 0 };
+    const list = this._readLoreRaw();
+    const next = list.filter((e) => !e || e.characterId !== cid);
+    if (next.length !== list.length) {
+      this._writeLoreRaw(next);
+    }
+    return { removed: list.length - next.length };
+  }
+
   deleteCharacter(id) {
     const raw = this._readCharactersRaw();
     const target = raw.find((c) => c.id === id);
@@ -406,6 +544,7 @@ class Store {
     for (const chat of this.listChats(id)) {
       this.deleteChat(chat.id);
     }
+    this.deleteLoreEntriesForCharacter(id);
     if (target && target.avatar) {
       this._deleteUnusedAvatar(target.avatar);
     }
@@ -415,7 +554,6 @@ class Store {
     if (target && target.background && target.background.fileName) {
       this._deleteUnusedBackground(target.background.fileName);
     }
-    this._ensureSeed();
     return { ok: true };
   }
 
@@ -688,23 +826,47 @@ class Store {
     }
   }
 
-  createChat(characterId, userName = "Kullanici") {
+  createChat(characterId, userName = "Kullanici", opts = {}) {
     const char = this.getCharacter(characterId) || this.listCharacters()[0];
     const now = Date.now();
     const messages = [];
+    const replaceVars = (txt) =>
+      String(txt || "")
+        .replace(/\{\{char\}\}/gi, char ? char.name : "Karakter")
+        .replace(/\{\{user\}\}/gi, userName);
 
     if (char && char.firstMessage) {
-      const replaceVars = (txt) =>
-        String(txt || "")
-          .replace(/\{\{char\}\}/gi, char.name)
-          .replace(/\{\{user\}\}/gi, userName);
+      const trCfg = (opts && opts.translation) || {};
+      const sourceLang = String(char.sourceLang || "en").toLowerCase();
+      const autoShowTr =
+        (trCfg.mode === "both" || trCfg.mode === "incoming") &&
+        String(trCfg.userLang || "tr").toLowerCase() === "tr" &&
+        sourceLang !== "tr";
+      const greetingTranslations = Array.isArray(char.greetingTranslations)
+        ? char.greetingTranslations
+        : [];
 
-      const swipes = [replaceVars(char.firstMessage)];
+      const rawGreetings = [char.firstMessage];
       if (Array.isArray(char.alternateGreetings)) {
         for (const alt of char.alternateGreetings) {
-          if (String(alt || "").trim()) swipes.push(replaceVars(alt));
+          if (String(alt || "").trim()) rawGreetings.push(alt);
         }
       }
+
+      const swipes = rawGreetings.map((raw, idx) => {
+        const origText = replaceVars(raw);
+        const trRaw = greetingTranslations[idx];
+        if (trRaw && String(trRaw).trim()) {
+          return {
+            original: origText,
+            translated: replaceVars(trRaw),
+            showTranslated: autoShowTr,
+            originalLang: sourceLang || "en",
+            translatedLang: "tr",
+          };
+        }
+        return origText;
+      });
 
       messages.push({
         id: newId("msg"),
@@ -716,11 +878,21 @@ class Store {
       });
     }
 
+    const defAn = char && char.defaultAuthorsNote ? sanitizeDefaultAuthorsNote(char.defaultAuthorsNote) : defaultAuthorsNote();
+    const chatAuthorsNote =
+      defAn && defAn.text
+        ? {
+            text: replaceVars(defAn.text),
+            depth: defAn.depth,
+            enabled: defAn.enabled !== false,
+          }
+        : defaultAuthorsNote();
+
     const chat = {
       id: newId("chat"),
       characterId: char ? char.id : "",
       title: char ? `${char.name} — Yeni Sohbet` : "Yeni Sohbet",
-      authorsNote: defaultAuthorsNote(),
+      authorsNote: chatAuthorsNote,
       messages,
       createdAt: now,
       updatedAt: now,

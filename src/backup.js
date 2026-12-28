@@ -226,16 +226,35 @@ function createBackupFile(paths, destPath, selectedModules = null, appVersion = 
         }
       }
     }
-    const charAvatars = readReferencedAvatars(paths.avatarsDir, safeChars);
-    const charBgFiles = safeChars
-      .map((c) => c && c.background && c.background.fileName)
+    const rawOverrides = paths.packVisualOverridesPath
+      ? readJsonSafe(paths.packVisualOverridesPath, {})
+      : {};
+    const packVisualOverrides =
+      rawOverrides && typeof rawOverrides === "object" && !Array.isArray(rawOverrides)
+        ? rawOverrides
+        : {};
+    const overrideItems = Object.values(packVisualOverrides).map((ov) => ({
+      avatar: ov && ov.avatarFile,
+      avatarThumb: ov && ov.avatarThumb,
+    }));
+    const overrideBgFiles = Object.values(packVisualOverrides)
+      .map((ov) => ov && ov.background && ov.background.fileName)
       .filter(Boolean);
+
+    const charAvatars = readReferencedAvatars(paths.avatarsDir, [...safeChars, ...overrideItems]);
+    const charBgFiles = [
+      ...safeChars
+        .map((c) => c && c.background && c.background.fileName)
+        .filter(Boolean),
+      ...overrideBgFiles,
+    ];
     const charBgs = readReferencedBackgrounds(paths.backgroundsDir, charBgFiles);
     payload.charactersAndChats = {
       characters: safeChars,
       chats,
       avatars: charAvatars,
       backgrounds: charBgs,
+      packVisualOverrides,
     };
     counts.characters = safeChars.length;
     counts.chats = chats.length;
@@ -455,6 +474,14 @@ function restoreBackupFile(paths, srcPath, selectedModules = null, appVersion = 
     if (incomingBgs.length > 0) {
       writeBackgroundsSafe(paths.backgroundsDir, incomingBgs);
       counts.backgrounds += incomingBgs.length;
+    }
+    if (
+      paths.packVisualOverridesPath &&
+      cc.packVisualOverrides &&
+      typeof cc.packVisualOverrides === "object" &&
+      !Array.isArray(cc.packVisualOverrides)
+    ) {
+      writeJsonAtomic(paths.packVisualOverridesPath, cc.packVisualOverrides);
     }
     restoredModules.push("charactersAndChats");
   }

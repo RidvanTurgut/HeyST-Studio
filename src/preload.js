@@ -35,6 +35,13 @@ contextBridge.exposeInMainWorld("heyst", {
   deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
   branchChat: (chatId, upToIndex) => ipcRenderer.invoke("store:branch-chat", chatId, upToIndex),
 
+  // Hazir Roleplay Paketleri
+  listRoleplayPacks: () => ipcRenderer.invoke("packs:list"),
+  installRoleplayPack: (opts) => ipcRenderer.invoke("packs:install", opts),
+  savePackVisualOverride: (opts) => ipcRenderer.invoke("packs:save-visual-override", opts),
+  resetPackVisualOverride: (opts) => ipcRenderer.invoke("packs:reset-visual-override", opts),
+  savePackDefaultVisual: (opts) => ipcRenderer.invoke("packs:save-default-visual", opts),
+
   // Avatar, Arka Plan, Hazir Varliklar & SillyTavern Kart IO
   pickCharacterAvatar: () => ipcRenderer.invoke("char:pick-avatar"),
   listBuiltinAssets: () => ipcRenderer.invoke("assets:list-builtin"),

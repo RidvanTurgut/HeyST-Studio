@@ -82,23 +82,24 @@
 
       <div class="sidebar-section">
         <div class="sec-head">
-          <span>KARAKTERLER</span>
+          <span>SON KARAKTERLER</span>
           <div class="sec-actions">
             <button id="btnImportCardSidebar" class="link-btn" title="SillyTavern .png / .json kart içe aktar">İçe Aktar</button>
             <span class="sep-dot">·</span>
             <button id="btnNewChar" class="link-btn">+ Ekle</button>
           </div>
         </div>
-        <div id="charList" class="nav-list"></div>
+        <div id="charList" class="recent-char-grid"></div>
       </div>
 
       <div class="sidebar-section flex-grow">
         <div class="sec-head">
           <span>SOHBETLER</span>
+          <span id="chatHistoryCount" class="muted" style="font-weight:500;letter-spacing:0"></span>
         </div>
         <div class="search-field">
           <span class="search-ico" data-icon="search" data-size="13"></span>
-          <input type="text" id="chatSearchInput" placeholder="Sohbetlerde ara..." />
+          <input type="text" id="chatSearchInput" placeholder="Sohbet veya karakter ara..." />
         </div>
         <div id="chatList" class="nav-list"></div>
       </div>
@@ -140,52 +141,76 @@
 
       <!-- Gorunum 1: Sohbet Akisi -->
       <section id="chatView" class="chat-view">
-        <div class="chat-header">
-          <div class="chat-char-info">
-            <div id="chatAvatar" class="avatar circle">A</div>
-            <div class="chat-char-text">
-              <div id="chatCharName" class="chat-char-name">Anlatıcı</div>
-              <div id="chatCharTag" class="chat-char-tag"></div>
+        <div id="chatEmptyState" class="chat-empty-state">
+          <div class="empty-stage-card">
+            <div class="empty-brand-mark">H</div>
+            <h2>HeyST Studio</h2>
+            <p class="muted">Başlamak için sol panelden bir sohbet seçin veya Karakter Vitrini'nden yeni bir hikaye başlatın.</p>
+            <div class="empty-stage-actions">
+              <button id="btnEmptyOpenPacks" type="button" class="btn primary icon-btn">
+                <span data-icon="sparkles" data-size="14"></span>
+                <span>Hazır Roleplay Paketleri</span>
+              </button>
+              <button id="btnEmptyOpenShowcase" type="button" class="btn icon-btn">
+                <span data-icon="grid" data-size="14"></span>
+                <span>Karakter Vitrini</span>
+              </button>
+              <button id="btnEmptyNewChar" type="button" class="btn icon-btn">
+                <span data-icon="plus" data-size="14"></span>
+                <span>Yeni Karakter</span>
+              </button>
             </div>
-          </div>
-          <div class="chat-header-actions">
-            <button id="btnEditChar" class="btn sm icon-btn">
-              <span data-icon="edit" data-size="13"></span>
-              <span>Düzenle</span>
-            </button>
-            <button id="btnResetChat" class="btn sm icon-btn">
-              <span data-icon="refresh" data-size="13"></span>
-              <span>Yenile</span>
-            </button>
           </div>
         </div>
 
-        <div id="messageList" class="message-list"></div>
-
-        <div class="composer-wrap">
-          <div class="composer">
-            <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
-            <div class="composer-actions">
-              <button id="btnContinue" class="btn sm icon-btn" title="Karakterin son yanıtını kaldığı yerden sürdür">
-                <span data-icon="play" data-size="12"></span>
-                <span>Devam Et</span>
+        <div id="chatActiveWrap" class="chat-active-wrap hidden">
+          <div class="chat-header">
+            <div class="chat-char-info">
+              <div id="chatAvatar" class="avatar circle">A</div>
+              <div class="chat-char-text">
+                <div id="chatCharName" class="chat-char-name"></div>
+                <div id="chatCharTag" class="chat-char-tag"></div>
+              </div>
+            </div>
+            <div class="chat-header-actions">
+              <button id="btnEditChar" class="btn sm icon-btn">
+                <span data-icon="edit" data-size="13"></span>
+                <span>Düzenle</span>
               </button>
-              <button id="btnSend" class="btn primary icon-btn">
-                <span data-icon="send" data-size="13"></span>
-                <span>Gönder</span>
-              </button>
-              <button id="btnAbort" class="btn danger icon-btn hidden">
-                <span data-icon="stop" data-size="13"></span>
-                <span>Durdur</span>
+              <button id="btnResetChat" class="btn sm icon-btn">
+                <span data-icon="refresh" data-size="13"></span>
+                <span>Yenile</span>
               </button>
             </div>
           </div>
-          <div class="composer-meta">
-            <div class="ctx-meter-wrap" id="ctxMeter">
-              <div class="ctx-bar"><div id="ctxMeterFill" class="ctx-fill ok" style="width:0%"></div></div>
-              <span id="ctxMeterText">Bağlam: 0 / 8192 token</span>
+
+          <div id="messageList" class="message-list"></div>
+
+          <div class="composer-wrap">
+            <div class="composer">
+              <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
+              <div class="composer-actions">
+                <button id="btnContinue" class="btn sm icon-btn" title="Karakterin son yanıtını kaldığı yerden sürdür">
+                  <span data-icon="play" data-size="12"></span>
+                  <span>Devam Et</span>
+                </button>
+                <button id="btnSend" class="btn primary icon-btn">
+                  <span data-icon="send" data-size="13"></span>
+                  <span>Gönder</span>
+                </button>
+                <button id="btnAbort" class="btn danger icon-btn hidden">
+                  <span data-icon="stop" data-size="13"></span>
+                  <span>Durdur</span>
+                </button>
+              </div>
             </div>
-            <span id="speedMeter"></span>
+            <div class="composer-meta">
+              <div class="ctx-meter-wrap" id="ctxMeter">
+                <div class="ctx-bar"><div id="ctxMeterFill" class="ctx-fill ok" style="width:0%"></div></div>
+                <span id="ctxMeterText">Bağlam: 0 / 8192 token</span>
+              </div>
+              <span id="speedMeter"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -200,7 +225,7 @@
             </button>
             <h2>Karakter Vitrini</h2>
           </div>
-          <div class="showcase-actions">
+          <div id="showcaseMineActions" class="showcase-actions">
             <div class="search-field compact">
               <span class="search-ico" data-icon="search" data-size="13"></span>
               <input type="text" id="showcaseSearch" placeholder="İsim, etiket veya açıklama ara..." />
@@ -214,9 +239,47 @@
               <span>Yeni Karakter</span>
             </button>
           </div>
+          <div id="showcasePackActions" class="showcase-actions hidden">
+            <div class="search-field compact">
+              <span class="search-ico" data-icon="search" data-size="13"></span>
+              <input type="text" id="packsSearch" placeholder="Paket, etiket veya tema ara..." />
+            </div>
+            <button id="btnDevMapPackVisuals" type="button" class="btn sm icon-btn hidden" title="Tüm 10 paketin varsayılan görsellerini eşleştir">
+              <span data-icon="palette" data-size="13"></span>
+              <span>Görselleri Eşleştir (10)</span>
+            </button>
+            <div class="lang-pill-group" role="group" aria-label="Paket dili">
+              <button id="packLangTr" type="button" class="lang-pill active">TR</button>
+              <button id="packLangEn" type="button" class="lang-pill">EN</button>
+            </div>
+          </div>
         </div>
-        <div id="showcaseTagBar" class="showcase-tag-bar"></div>
-        <div id="showcaseGrid" class="showcase-grid"></div>
+
+        <div class="showcase-tabs">
+          <button id="stab_mine" type="button" class="showcase-tab active">
+            <span data-icon="users" data-size="13"></span>
+            <span>Karakterlerim</span>
+          </button>
+          <button id="stab_packs" type="button" class="showcase-tab">
+            <span data-icon="sparkles" data-size="13"></span>
+            <span>Hazır Roleplay Paketleri</span>
+            <span id="packsCountBadge" class="showcase-tab-badge">10</span>
+          </button>
+        </div>
+
+        <div id="spane_mine" class="showcase-pane">
+          <div id="showcaseTagBar" class="showcase-tag-bar"></div>
+          <div id="showcaseGrid" class="showcase-grid"></div>
+        </div>
+
+        <div id="spane_packs" class="showcase-pane hidden">
+          <div id="packsCategoryBar" class="showcase-tag-bar"></div>
+          <div id="packsEnHint" class="packs-en-hint hidden">
+            <span data-icon="translate" data-size="13"></span>
+            <span>İngilizce (EN) paketlerde <strong>4 açılış sahnesi önceden hazırlanmış Türkçe çeviriyle</strong> gelir. Çeviri modu aktifken Türkçe açılır; tek tıkla <strong>Orijinal / Çeviri</strong> geçişi yapabilirsin.</span>
+          </div>
+          <div id="packsGrid" class="showcase-grid"></div>
+        </div>
       </section>
     </main>
 
@@ -699,6 +762,7 @@
                 <span>Kadrajı Düzenle</span>
               </button>
               <button id="btnClearCharAvatar" class="btn sm">Kaldır</button>
+              <button id="btnResetCharToPackDefault" type="button" class="btn sm hidden" title="Bu karakteri geldiği paketin varsayılan görsellerine sıfırla">Varsayılana Dön</button>
             </div>
             <div class="btn-row-tight" style="margin-top:6px">
               <button id="btnImportCardModal" class="btn sm">Kart İçe Aktar (.png/.json)</button>
@@ -742,6 +806,18 @@
 
         <label style="margin-top:10px">Karakter Sistem Yönlendirmesi (Opsiyonel)</label>
         <textarea id="ceSysPrompt" rows="2" placeholder="Yalnızca bu karakter için ek sistem talimatı..."></textarea>
+
+        <div class="two-col" style="margin-top:10px">
+          <div>
+            <label>Başlangıç Author's Note (Yeni Sohbetler İçin)</label>
+            <textarea id="ceDefaultAnText" rows="2" placeholder="Bu karakterle açılan her yeni sohbete otomatik eklenecek yönlendirme notu..."></textarea>
+          </div>
+          <div>
+            <label>Varsayılan Yazar Notu Derinliği (Depth)</label>
+            <input type="number" id="ceDefaultAnDepth" min="0" max="20" value="2" />
+            <div class="muted" style="font-size:11px;margin-top:5px">Sondan kaç mesaj geriye ekleneceğini belirler.</div>
+          </div>
+        </div>
 
         <!-- Karaktere Ozel Sahne Arka Plani -->
         <div class="char-bg-section">
@@ -866,7 +942,7 @@
   </div>
 
   <!-- Modal: Hazir Avatar Galerisi (832x1216) -->
-  <div id="avatarGalleryModal" class="modal-backdrop hidden">
+  <div id="avatarGalleryModal" class="modal-backdrop hidden" style="z-index:60">
     <div class="modal lg">
       <div class="modal-head">
         <h2>Hazır Avatar Galerisi (832×1216)</h2>
@@ -882,7 +958,7 @@
   </div>
 
   <!-- Modal: 1:1 Daire Avatar Kadraj Duzenleyici (HTML5 Canvas) -->
-  <div id="avatarCropModal" class="modal-backdrop hidden" style="z-index:60">
+  <div id="avatarCropModal" class="modal-backdrop hidden" style="z-index:70">
     <div class="modal sm-modal">
       <div class="modal-head">
         <h2 id="cropModalTitle">Sohbet Avatarı Kadrajı (1:1 Daire)</h2>
@@ -950,6 +1026,243 @@
           <div style="flex:1"></div>
           <button id="btnCancelLore" class="btn">İptal</button>
           <button id="btnSaveLore" class="btn primary">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Hazir Roleplay Paketi Onizleme -->
+  <div id="packPreviewModal" class="modal-backdrop hidden">
+    <div class="modal lg">
+      <div class="modal-head">
+        <div class="pack-modal-head-left">
+          <h2 id="ppTitle">Paket Önizleme</h2>
+          <span id="ppCategoryBadge" class="pack-cat-badge">Bilim Kurgu</span>
+          <span id="ppModelsBadge" class="rec-tag quant">8B–24B</span>
+        </div>
+        <div class="pack-modal-head-right">
+          <div class="lang-pill-group" role="group" aria-label="Önizleme dili">
+            <button id="ppLangTr" type="button" class="lang-pill active">TR</button>
+            <button id="ppLangEn" type="button" class="lang-pill">EN</button>
+          </div>
+          <button id="btnClosePackPreview" class="tb-icon-btn" data-icon="close"></button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="pack-preview-hero">
+          <div id="ppPortrait" class="pack-preview-portrait">L</div>
+          <div class="pack-preview-meta">
+            <div id="ppTagline" class="pack-preview-tagline"></div>
+            <div id="ppTags" class="char-card-tags"></div>
+            <div id="ppInstalledRow" class="pack-installed-row hidden"></div>
+            <div id="ppEnNote" class="pack-en-note hidden">
+              <span data-icon="translate" data-size="13"></span>
+              <span>Bu EN paketin tüm 4 açılış sahnesi önceden hazırlanmış Türkçe çevirisiyle birlikte kurulur.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pack-preview-section">
+          <div class="pack-section-title">Açıklama</div>
+          <div id="ppDescription" class="pack-text-block"></div>
+        </div>
+
+        <div class="two-col" style="margin-top:10px">
+          <div class="pack-preview-section">
+            <div class="pack-section-title">Kişilik</div>
+            <div id="ppPersonality" class="pack-text-block"></div>
+          </div>
+          <div class="pack-preview-section">
+            <div class="pack-section-title">Senaryo</div>
+            <div id="ppScenario" class="pack-text-block"></div>
+          </div>
+        </div>
+
+        <div class="pack-preview-section" style="margin-top:10px">
+          <div class="pack-greet-head">
+            <span class="pack-section-title" style="margin:0">Açılış Sahneleri</span>
+            <div class="pack-greet-controls">
+              <button id="ppGreetToggleTr" type="button" class="btn sm hidden">TR Çevirisini Önizle</button>
+              <span class="swipe-bar">
+                <button id="ppGreetPrev" type="button" class="swipe-btn" title="Önceki açılış"></button>
+                <span id="ppGreetCounter">1/4</span>
+                <button id="ppGreetNext" type="button" class="swipe-btn" title="Sonraki açılış"></button>
+              </span>
+            </div>
+          </div>
+          <div id="ppGreetBody" class="pack-greet-box"></div>
+        </div>
+
+        <div class="two-col" style="margin-top:10px">
+          <div class="pack-preview-section">
+            <div class="pack-section-title">Mini Lorebook</div>
+            <div id="ppLoreList" class="pack-lore-list"></div>
+          </div>
+          <div class="pack-preview-section">
+            <div class="pack-section-title">Başlangıç Author's Note</div>
+            <div id="ppAuthorsNote" class="pack-text-block pack-an-box"></div>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <span class="muted" style="font-size:11.5px">Tüm paketler SFW ve yerel 8B–24B modellere optimize edilmiştir.</span>
+          <div style="flex:1"></div>
+          <button id="btnPackPreviewVisual" type="button" class="btn icon-btn">
+            <span data-icon="palette" data-size="13"></span>
+            <span>Görseli Özelleştir</span>
+          </button>
+          <button id="btnPackAddOnly" type="button" class="btn">Karakterlerime Kopyala</button>
+          <button id="btnPackAddAndChat" type="button" class="btn primary">Sohbeti Başlat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Karakter Hizli Karti (Sol panel son karakterler gridi) -->
+  <div id="charQuickModal" class="modal-backdrop hidden">
+    <div class="modal sm-modal">
+      <div class="modal-head">
+        <h2 id="cqTitle">Karakter</h2>
+        <button id="btnCloseCharQuick" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="pack-preview-hero" style="margin-bottom:10px">
+          <div id="cqPortrait" class="pack-preview-portrait" style="width:92px">K</div>
+          <div class="pack-preview-meta">
+            <div id="cqTagline" class="pack-preview-tagline"></div>
+            <div id="cqTags" class="char-card-tags"></div>
+            <div id="cqChatCount" class="muted" style="font-size:11.5px"></div>
+          </div>
+        </div>
+        <div id="cqDesc" class="pack-text-block" style="max-height:140px;overflow-y:auto"></div>
+        <div class="modal-foot" style="flex-wrap:wrap">
+          <button id="btnCqEdit" type="button" class="btn sm icon-btn">
+            <span data-icon="edit" data-size="13"></span>
+            <span>Düzenle</span>
+          </button>
+          <div style="flex:1"></div>
+          <button id="btnCqContinue" type="button" class="btn hidden">Son Sohbete Devam Et</button>
+          <button id="btnCqNewChat" type="button" class="btn primary">Yeni Sohbet Başlat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Paket Gorsel Eslestirici & Ozellestirici -->
+  <div id="packVisualModal" class="modal-backdrop hidden" style="z-index:50">
+    <div class="modal lg">
+      <div class="modal-head">
+        <div class="pack-modal-head-left">
+          <h2 id="pvTitle">Görsel Özelleştir</h2>
+          <span id="pvStatusBadge" class="tag">Varsayılan</span>
+        </div>
+        <div class="pack-modal-head-right">
+          <span class="swipe-bar">
+            <button id="btnPvPrevPack" type="button" class="swipe-btn" title="Önceki paket"></button>
+            <span id="pvPackCounter">1/10</span>
+            <button id="btnPvNextPack" type="button" class="swipe-btn" title="Sonraki paket"></button>
+          </span>
+          <button id="btnClosePackVisual" class="tb-icon-btn" data-icon="close"></button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="dual-avatar-editor">
+          <div class="portrait-preview-box">
+            <div id="pvPortraitPreview" class="portrait-preview">K</div>
+            <span class="preview-cap">Portre (832×1216)</span>
+          </div>
+          <div class="avatar-editor-controls">
+            <div class="circle-preview-row">
+              <div id="pvAvatarPreview" class="avatar lg circle">K</div>
+              <div>
+                <div style="font-size:12px;font-weight:600">Paket Portresi &amp; 1:1 Daire Kadrajı</div>
+                <div id="pvAvatarSourceText" class="muted" style="font-size:11px">Varsayılan görsel aktif</div>
+              </div>
+            </div>
+            <div class="btn-row-tight" style="margin-top:8px">
+              <button id="btnPvPickGallery" type="button" class="btn sm primary icon-btn">
+                <span data-icon="sparkles" data-size="13"></span>
+                <span>Hazır Galeri</span>
+              </button>
+              <button id="btnPvUploadAvatar" type="button" class="btn sm icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Yükle</span>
+              </button>
+              <button id="btnPvCropAvatar" type="button" class="btn sm icon-btn hidden">
+                <span data-icon="crop" data-size="13"></span>
+                <span>Kadrajı Düzenle</span>
+              </button>
+              <button id="btnPvClearAvatar" type="button" class="btn sm">Kaldır</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="char-bg-section">
+          <div class="sec-head" style="padding:0 0 6px"><span>16:9 SAHNE ARKA PLANI</span></div>
+          <label>Arka Plan Modu</label>
+          <select id="pvBgMode">
+            <option value="solid">Düz / Tonlu Tema</option>
+            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+          </select>
+
+          <div id="pvBgSolidBlock" class="bg-sub-block">
+            <label>Koyu Ton Seçimi</label>
+            <div id="pvBgSolidGrid" class="tone-grid"></div>
+          </div>
+
+          <div id="pvBgPresetBlock" class="bg-sub-block hidden">
+            <label>Hazır Sahneler (23 WebP + 2 SVG)</label>
+            <div id="pvBgPresetGrid" class="bg-preset-grid"></div>
+          </div>
+
+          <div id="pvBgCustomBlock" class="bg-sub-block hidden">
+            <div class="btn-row-tight">
+              <button id="btnPvPickBg" type="button" class="btn sm primary icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Seç</span>
+              </button>
+              <button id="btnPvClearBg" type="button" class="btn sm danger">Kaldır</button>
+            </div>
+            <div id="pvBgCustomName" class="muted" style="font-size:11px;margin-top:5px">Görsel seçilmedi</div>
+          </div>
+
+          <div id="pvBgAdjustBlock" class="bg-sub-block hidden">
+            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <div id="pvBgPreviewBox" class="bg-preview-16x9">
+              <div id="pvBgPreviewImg" class="bg-preview-img"></div>
+              <div id="pvBgPreviewDim" class="bg-preview-dim"></div>
+              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+            </div>
+            <div class="three-col" style="margin-top:8px">
+              <div class="slider-row">
+                <label>Zoom <span id="valPvBgZoom">1.00×</span></label>
+                <input type="range" id="pvBgZoom" min="1" max="2.5" step="0.05" />
+              </div>
+              <div class="slider-row">
+                <label>Karartma <span id="valPvBgDim">55%</span></label>
+                <input type="range" id="pvBgDim" min="0" max="90" step="1" />
+              </div>
+              <div class="slider-row">
+                <label>Bulanıklık <span id="valPvBgBlur">0 px</span></label>
+                <input type="range" id="pvBgBlur" min="0" max="24" step="1" />
+              </div>
+            </div>
+            <button id="btnPvResetBg" type="button" class="btn sm">Odak ve Efektleri Sıfırla</button>
+          </div>
+        </div>
+
+        <label class="check-line" style="margin-top:12px">
+          <input type="checkbox" id="pvApplyInstalled" checked />
+          <span>Kütüphanede ekli olan bu karakteri de güncelle</span>
+        </label>
+
+        <div class="modal-foot" style="flex-wrap:wrap">
+          <button id="btnPvResetDefault" type="button" class="btn danger">Varsayılana Sıfırla</button>
+          <div style="flex:1"></div>
+          <button id="btnPvSaveDefault" type="button" class="btn hidden" title="Yerleşik galeri seçimlerini proje varsayılanı olarak src/roleplay-pack-visuals.json dosyasına gömer">Varsayılan Olarak Pakete Göm</button>
+          <button id="btnPvSaveOverride" type="button" class="btn primary">Kaydet</button>
         </div>
       </div>
     </div>

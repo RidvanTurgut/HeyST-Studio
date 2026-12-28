@@ -128,18 +128,18 @@
       let startCropY = state.y;
 
       const onPointerDown = (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
         dragging = true;
         startX = e.clientX;
         startY = e.clientY;
         startCropX = state.x;
         startCropY = state.y;
-        try {
-          canvas.setPointerCapture(e.pointerId);
-        } catch {}
       };
 
       const onPointerMove = (e) => {
         if (!dragging) return;
+        e.preventDefault();
         const rect = computeDrawRect(img, viewSize, state);
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
@@ -152,11 +152,8 @@
         draw();
       };
 
-      const onPointerUp = (e) => {
+      const onPointerUp = () => {
         dragging = false;
-        try {
-          canvas.releasePointerCapture(e.pointerId);
-        } catch {}
       };
 
       const onWheel = (e) => {
@@ -183,11 +180,12 @@
 
       function cleanup(result) {
         canvas.removeEventListener("pointerdown", onPointerDown);
-        canvas.removeEventListener("pointermove", onPointerMove);
-        canvas.removeEventListener("pointerup", onPointerUp);
-        canvas.removeEventListener("pointercancel", onPointerUp);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
         canvas.removeEventListener("wheel", onWheel);
         zoomRange.removeEventListener("input", onZoomInput);
+        zoomRange.removeEventListener("change", onZoomInput);
         btnReset.removeEventListener("click", onReset);
         btnCancel.removeEventListener("click", onCancel);
         btnClose.removeEventListener("click", onCancel);
@@ -220,11 +218,12 @@
       };
 
       canvas.addEventListener("pointerdown", onPointerDown);
-      canvas.addEventListener("pointermove", onPointerMove);
-      canvas.addEventListener("pointerup", onPointerUp);
-      canvas.addEventListener("pointercancel", onPointerUp);
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
       canvas.addEventListener("wheel", onWheel, { passive: false });
       zoomRange.addEventListener("input", onZoomInput);
+      zoomRange.addEventListener("change", onZoomInput);
       btnReset.addEventListener("click", onReset);
       btnCancel.addEventListener("click", onCancel);
       btnClose.addEventListener("click", onCancel);
@@ -244,19 +243,18 @@
     let baseFy = 50;
 
     boxEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       const bg = getBg();
       if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
+      e.preventDefault();
       dragging = true;
       startX = e.clientX;
       startY = e.clientY;
       baseFx = Number.isFinite(Number(bg.focusX)) ? Number(bg.focusX) : 50;
       baseFy = Number.isFinite(Number(bg.focusY)) ? Number(bg.focusY) : 50;
-      try {
-        boxEl.setPointerCapture(e.pointerId);
-      } catch {}
     });
 
-    boxEl.addEventListener("pointermove", (e) => {
+    window.addEventListener("pointermove", (e) => {
       if (!dragging) return;
       const w = Math.max(1, boxEl.clientWidth);
       const h = Math.max(1, boxEl.clientHeight);
@@ -268,14 +266,11 @@
       });
     });
 
-    const endDrag = (e) => {
+    const endDrag = () => {
       dragging = false;
-      try {
-        boxEl.releasePointerCapture(e.pointerId);
-      } catch {}
     };
-    boxEl.addEventListener("pointerup", endDrag);
-    boxEl.addEventListener("pointercancel", endDrag);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
 
     boxEl.addEventListener(
       "wheel",
@@ -291,8 +286,33 @@
     );
   }
 
+  async function renderCroppedThumbDataUrl(dataUrl, crop = null, outSize = 512) {
+    if (!dataUrl) return "";
+    try {
+      const img = await loadImage(dataUrl);
+      const defCrop = computeDefaultCrop(img);
+      const effCrop = {
+        x: crop && Number.isFinite(Number(crop.x)) ? clamp(Number(crop.x), 0, 100) : defCrop.x,
+        y: crop && Number.isFinite(Number(crop.y)) ? clamp(Number(crop.y), 0, 100) : defCrop.y,
+        zoom: crop && Number.isFinite(Number(crop.zoom)) ? clamp(Number(crop.zoom), 1, 4) : defCrop.zoom,
+      };
+      const off = document.createElement("canvas");
+      off.width = outSize;
+      off.height = outSize;
+      const octx = off.getContext("2d");
+      const rect = computeDrawRect(img, outSize, effCrop);
+      octx.fillStyle = "#080a0f";
+      octx.fillRect(0, 0, outSize, outSize);
+      octx.drawImage(img, rect.dx, rect.dy, rect.drawW, rect.drawH);
+      return off.toDataURL("image/png");
+    } catch {
+      return "";
+    }
+  }
+
   window.HeystCropper = {
     openAvatarCropper,
+    renderCroppedThumbDataUrl,
     bindBgStagePreview,
   };
 })();

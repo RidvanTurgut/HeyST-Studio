@@ -83,6 +83,8 @@ function createPaths(app) {
     personasPath: path.join(dataDir, "personas.json"),
     lorebooksPath: path.join(dataDir, "lorebooks.json"),
     modelProfilesPath: path.join(dataDir, "model-profiles.json"),
+    packVisualsDefaultPath: path.join(__dirname, "roleplay-pack-visuals.json"),
+    packVisualOverridesPath: path.join(dataDir, "pack-visual-overrides.json"),
     configPath: path.join(dataDir, "config.json"),
     logsDir: path.join(dataDir, "logs"),
     appLogPath: path.join(dataDir, "logs", "app.log"),

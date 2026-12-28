@@ -1,0 +1,202 @@
+{
+  "pack_lyra_vance": {
+    "avatarAsset": "avatar-074.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 70,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "midnight-deep",
+      "presetId": "asset:bg-024.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 65,
+      "blur": 3
+    }
+  },
+  "pack_kaelen_thorne": {
+    "avatarAsset": "avatar-077.webp",
+    "avatarFallbackSvg": "svg_male",
+    "avatarCrop": {
+      "x": 100,
+      "y": 0.94,
+      "zoom": 1.14
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "obsidian-warm",
+      "presetId": "asset:bg-027.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 60,
+      "blur": 3
+    }
+  },
+  "pack_selin_arslan": {
+    "avatarAsset": "avatar-080.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 100,
+      "y": 10.83,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "crimson-shadow",
+      "presetId": "asset:bg-028.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 60,
+      "blur": 3
+    }
+  },
+  "pack_mirella_voss": {
+    "avatarAsset": "avatar-083.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 32.59,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "obsidian-warm",
+      "presetId": "asset:bg-030.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 70,
+      "blur": 2
+    }
+  },
+  "pack_haruto_sato": {
+    "avatarAsset": "avatar-087.webp",
+    "avatarFallbackSvg": "svg_male",
+    "avatarCrop": {
+      "x": 68.12,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "obsidian-warm",
+      "presetId": "asset:bg-032.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 65,
+      "blur": 3
+    }
+  },
+  "pack_aurelia_solis": {
+    "avatarAsset": "avatar-088.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 58.75,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "midnight-deep",
+      "presetId": "asset:bg-034.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 70,
+      "blur": 2
+    }
+  },
+  "pack_orhan_demir": {
+    "avatarAsset": "avatar-093.webp",
+    "avatarFallbackSvg": "svg_male",
+    "avatarCrop": {
+      "x": 57.5,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "graphite-smoke",
+      "presetId": "asset:bg-037.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 65,
+      "blur": 2
+    }
+  },
+  "pack_nova_vex07": {
+    "avatarAsset": "avatar-095.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 57.5,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "emerald-forest",
+      "presetId": "asset:bg-038.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 69,
+      "blur": 2
+    }
+  },
+  "pack_elowen_moss": {
+    "avatarAsset": "avatar-099.webp",
+    "avatarFallbackSvg": "svg_female",
+    "avatarCrop": {
+      "x": 50,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "emerald-forest",
+      "presetId": "asset:bg-041.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 70,
+      "blur": 2
+    }
+  },
+  "pack_tariq_al_rashid": {
+    "avatarAsset": "avatar-101.webp",
+    "avatarFallbackSvg": "svg_male",
+    "avatarCrop": {
+      "x": 50,
+      "y": 0,
+      "zoom": 1
+    },
+    "background": {
+      "mode": "preset",
+      "solidTone": "obsidian-warm",
+      "presetId": "asset:bg-042.webp",
+      "fileName": "",
+      "focusX": 50,
+      "focusY": 50,
+      "zoom": 1,
+      "dim": 65,
+      "blur": 2
+    }
+  }
+}
