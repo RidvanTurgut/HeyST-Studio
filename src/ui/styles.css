@@ -154,6 +154,7 @@ html, body {
 .tb-left button, .tb-right button, .win-controls { -webkit-app-region: no-drag; }
 
 .brand { display: flex; align-items: center; gap: 7px; margin-right: 6px; }
+.brand-logo { width: 20px; height: 20px; object-fit: contain; display: block; flex-shrink: 0; }
 .brand-dot {
   width: 21px; height: 21px; border-radius: 6px; background: var(--accent);
   color: #fff; font-weight: 800; font-size: 12px;

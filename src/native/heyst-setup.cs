@@ -156,6 +156,7 @@ namespace HeySTSetup
             BackColor = BgColor;
             ForeColor = TextColor;
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+            try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
             BuildUi();
             if (!_isUpdateMode)

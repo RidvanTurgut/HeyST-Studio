@@ -29,6 +29,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           & $csc /nologo /target:winexe /platform:x64 /optimize+ `
+            /win32icon:src\ui\assets\icon.ico `
             /r:System.Windows.Forms.dll /r:System.Drawing.dll `
             /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
             /r:System.Management.dll `
@@ -36,6 +37,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           & $csc /nologo /target:winexe /platform:x64 /optimize+ `
+            /win32icon:src\ui\assets\icon.ico `
             /r:System.Windows.Forms.dll /r:System.Drawing.dll `
             /out:bin\Uninstall.exe src\native\heyst-uninstall.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

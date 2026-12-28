@@ -99,36 +99,19 @@ let gpuInfoCache = null;
 let isQuitting = false;
 let quitPromise = null;
 
+function getAppIconPath() {
+  return path.join(__dirname, "ui", "assets", "icon.png");
+}
+
 function buildTrayIcon() {
-  const size = 16;
-  const buf = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const corner =
-        (x === 0 && (y === 0 || y === size - 1)) ||
-        (x === size - 1 && (y === 0 || y === size - 1));
-      if (corner) {
-        buf[idx + 3] = 0;
-        continue;
-      }
-      const isH =
-        ((x === 4 || x === 11) && y >= 3 && y <= 12) ||
-        (y === 7 && x >= 4 && x <= 11);
-      if (isH) {
-        buf[idx] = 255;
-        buf[idx + 1] = 255;
-        buf[idx + 2] = 255;
-        buf[idx + 3] = 255;
-      } else {
-        buf[idx] = 255;
-        buf[idx + 1] = 140;
-        buf[idx + 2] = 91;
-        buf[idx + 3] = 255;
-      }
+  const iconPath = getAppIconPath();
+  if (isFile(iconPath)) {
+    const img = nativeImage.createFromPath(iconPath);
+    if (!img.isEmpty()) {
+      return img.resize({ width: 16, height: 16, quality: "best" });
     }
   }
-  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+  return nativeImage.createEmpty();
 }
 
 function isTrustedSender(event) {
@@ -179,6 +162,7 @@ function openLogsWindow() {
     height: 560,
     minWidth: 640,
     minHeight: 400,
+    icon: getAppIconPath(),
     backgroundColor: "#0e1015",
     autoHideMenuBar: true,
     webPreferences: {
@@ -253,6 +237,7 @@ function createMainWindow() {
     height: 860,
     minWidth: 980,
     minHeight: 640,
+    icon: getAppIconPath(),
     frame: false,
     backgroundColor: "#0e1015",
     webPreferences: {
