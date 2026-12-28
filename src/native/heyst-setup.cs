@@ -17,8 +17,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Ridvan Turgut")]
 [assembly: AssemblyProduct("HeyST Studio")]
 [assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
-[assembly: AssemblyVersion("0.1.3.0")]
-[assembly: AssemblyFileVersion("0.1.3.0")]
+[assembly: AssemblyVersion("0.1.4.0")]
+[assembly: AssemblyFileVersion("0.1.4.0")]
 
 namespace HeySTSetup
 {
@@ -375,7 +375,7 @@ namespace HeySTSetup
             _btnClose.ForeColor = TextColor;
             _btnClose.FlatStyle = FlatStyle.Flat;
             _btnClose.FlatAppearance.BorderColor = BorderColor;
-            _btnClose.Location = new Point(306, 344);
+            _btnClose.Location = new Point(270, 344);
             _btnClose.Size = new Size(100, 34);
             _btnClose.Click += delegate { if (!_working) Close(); };
             Controls.Add(_btnClose);
@@ -387,8 +387,8 @@ namespace HeySTSetup
             _btnInstall.FlatStyle = FlatStyle.Flat;
             _btnInstall.FlatAppearance.BorderSize = 0;
             _btnInstall.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            _btnInstall.Location = new Point(416, 344);
-            _btnInstall.Size = new Size(100, 34);
+            _btnInstall.Location = new Point(380, 344);
+            _btnInstall.Size = new Size(136, 34);
             _btnInstall.Click += OnInstallClick;
             Controls.Add(_btnInstall);
         }

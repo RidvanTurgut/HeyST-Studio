@@ -102,6 +102,7 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
     batchSize: 512,
     flashAttn: true,
     kvCacheQuant: "q8_0",
+    chatTemplate: "",
     extraArgs: def.runtime.extraArgs || "",
   };
   let note = "";

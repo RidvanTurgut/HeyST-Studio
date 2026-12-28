@@ -1559,8 +1559,13 @@ function fillSettingsForm(cfg) {
   $("cfgThreads").value = cfg.runtime.threads;
   $("cfgKv").value = cfg.runtime.kvCacheQuant || "";
   $("cfgFlashAttn").checked = Boolean(cfg.runtime.flashAttn);
-  if ($("cfgChatTemplate")) $("cfgChatTemplate").value = cfg.runtime.chatTemplate || "";
-  if ($("cfgJinja")) $("cfgJinja").checked = cfg.runtime.jinja !== false;
+  if ($("cfgChatTemplate")) {
+    $("cfgChatTemplate").value = cfg.runtime.chatTemplate || "";
+    if ($("cfgCustomTemplateWrap")) {
+      $("cfgCustomTemplateWrap").classList.toggle("hidden", $("cfgChatTemplate").value !== "custom");
+    }
+  }
+  if ($("cfgCustomTemplate")) $("cfgCustomTemplate").value = cfg.runtime.customChatTemplate || "";
   $("cfgExtraArgs").value = cfg.runtime.extraArgs || "";
 }
 
@@ -1586,7 +1591,7 @@ function readSettingsForm() {
       kvCacheQuant: $("cfgKv").value,
       flashAttn: $("cfgFlashAttn").checked,
       chatTemplate: $("cfgChatTemplate") ? $("cfgChatTemplate").value : "",
-      jinja: $("cfgJinja") ? $("cfgJinja").checked : true,
+      customChatTemplate: $("cfgCustomTemplate") ? $("cfgCustomTemplate").value : "",
       extraArgs: $("cfgExtraArgs").value.trim(),
     },
   };
@@ -4484,6 +4489,12 @@ function bindEvents() {
     $("cfgThreads").value = rec.runtime.threads;
     $("cfgKv").value = rec.runtime.kvCacheQuant;
     $("cfgFlashAttn").checked = Boolean(rec.runtime.flashAttn);
+    if ($("cfgChatTemplate")) {
+      $("cfgChatTemplate").value = rec.runtime.chatTemplate || "";
+      if ($("cfgCustomTemplateWrap")) {
+        $("cfgCustomTemplateWrap").classList.toggle("hidden", $("cfgChatTemplate").value !== "custom");
+      }
+    }
 
     $("cfgTemp").value = rec.sampling.temperature;
     $("valTemp").textContent = Number(rec.sampling.temperature).toFixed(2);
@@ -4507,6 +4518,13 @@ function bindEvents() {
     showToast("ok", "Model profili sıfırlandı.");
   };
 
+  if ($("cfgChatTemplate")) {
+    $("cfgChatTemplate").addEventListener("change", () => {
+      if ($("cfgCustomTemplateWrap")) {
+        $("cfgCustomTemplateWrap").classList.toggle("hidden", $("cfgChatTemplate").value !== "custom");
+      }
+    });
+  }
   $("btnSaveSettings").onclick = async () => {
     const form = readSettingsForm();
     if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {

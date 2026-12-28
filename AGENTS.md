@@ -18,7 +18,8 @@
 - `src/store.js` — Karakterler, sohbetler, personalar, Lorebook, Author's Note ve sohbet dallandırma deposu.
 - `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
 - `src/translator.js` — Online çeviri ve yerel 0 VRAM CPU çeviri (`@huggingface/transformers` / `opus-mt-tc-big`).
-- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, Gemma/Mistral/Qwen uyumlu SSE streaming.
+- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği ve SSE streaming.
+- `src/gguf-meta.js` — Yalnızca başlık/KV alanlarını okuyan, dosya imzasıyla önbellekli hafif GGUF metadata okuyucu.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, RTX VRAM ölçümü).
 - `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
 - `src/model-profiles.js` — Dosya imzalı (boyut + baş/son SHA-256) model bazlı ayar profilleri ve tek tık RTX öneri hesaplayıcısı.

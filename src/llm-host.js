@@ -9,6 +9,7 @@ const path = require("path");
 
 const { isFile } = require("./paths");
 const { resolveStoredPath, loadConfig, saveConfig } = require("./config");
+const { readGgufChatMeta } = require("./gguf-meta");
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -88,6 +89,170 @@ function applyPlaceholders(text, charName, userName) {
   return String(text || "")
     .replace(/\{\{char\}\}/gi, charName || "Karakter")
     .replace(/\{\{user\}\}/gi, userName || "Kullanici");
+}
+
+function detectSmartChatTemplate(modelName) {
+  const n = String(modelName || "").toLowerCase();
+  if (/nemomix|unleashed|rocinante|cydonia|magnum|dolphin|hermes|chatml|qwen/.test(n)) {
+    return "chatml";
+  }
+  if (/gemma/.test(n)) {
+    return "gemma";
+  }
+  if (/llama[-_ ]?3|stheno|lumimaid/.test(n)) {
+    return "llama3";
+  }
+  if (/deepseek/.test(n)) {
+    return "deepseek3";
+  }
+  if (/command[-_ ]?r/.test(n)) {
+    return "command-r";
+  }
+  if (/mistral[-_ ]?small[-_ ]?3|2501|2503/.test(n)) {
+    return "mistral-v7-tekken";
+  }
+  if (/mistral[-_ ]?nemo/.test(n)) {
+    return "mistral-v3-tekken";
+  }
+  if (/phi[-_ ]?4/.test(n)) {
+    return "phi4";
+  }
+  if (/phi[-_ ]?3/.test(n)) {
+    return "phi3";
+  }
+  return "";
+}
+
+// llama-server --jinja acikken yerlesik sablon adlarini (mistral-v3-tekken, gemma vb.)
+// Jinja kaynak kodu sanip tum promptu o tek kelimeyle degistiriyor.
+// Bu yuzden --jinja YALNIZCA gercek Jinja2 kaynagi varken (GGUF icinde veya custom dosya) acilir;
+// hazir sablon adlari ve sablonsuz GGUF modelleri her zaman --no-jinja ile calistirilir.
+function resolveTemplateCliArgs({ runtime, modelName, modelPath, dataDir, ggufMeta }) {
+  const rt = runtime || {};
+  const extra = parseExtraArgs(rt.extraArgs);
+  const hasJinjaFlag = extra.some((a) => a === "--jinja" || a === "--no-jinja");
+  const hasTemplateFlag = extra.some((a) => a === "--chat-template" || a === "--chat-template-file");
+
+  const tplArgs = [];
+  let jinjaEnabled = false;
+  let tplLogLabel = "auto";
+
+  if (hasTemplateFlag) {
+    tplLogLabel = "extra-args";
+    jinjaEnabled = extra.includes("--jinja");
+    return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+  }
+
+  const rawTpl = String(rt.chatTemplate || "").trim();
+  const customSource = String(rt.customChatTemplate || "").trim();
+
+  if (rawTpl === "custom" && customSource) {
+    if (!hasJinjaFlag) tplArgs.push("--jinja");
+    const customTplPath = path.join(dataDir, "custom-chat-template.jinja");
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(customTplPath, String(rt.customChatTemplate), "utf-8");
+    tplArgs.push("--chat-template-file", customTplPath);
+    jinjaEnabled = !extra.includes("--no-jinja");
+    tplLogLabel = "custom-jinja";
+    return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(BUILTIN_RP_JINJA_TEMPLATES, rawTpl)) {
+    if (!hasJinjaFlag) tplArgs.push("--jinja");
+    const rpTplPath = path.join(dataDir, `${rawTpl}.jinja`);
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(rpTplPath, BUILTIN_RP_JINJA_TEMPLATES[rawTpl], "utf-8");
+    tplArgs.push("--chat-template-file", rpTplPath);
+    jinjaEnabled = !extra.includes("--no-jinja");
+    tplLogLabel = `rp-jinja:${rawTpl}`;
+    return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+  }
+
+  if (rawTpl && rawTpl !== "custom") {
+    if (!hasJinjaFlag) tplArgs.push("--no-jinja");
+    tplArgs.push("--chat-template", rawTpl);
+    jinjaEnabled = extra.includes("--jinja");
+    tplLogLabel = `preset:${rawTpl}`;
+    return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+  }
+
+  // Otomatik mod: once GGUF icinde gercek Jinja2 sablonu var mi kontrol et
+  const meta = ggufMeta || readGgufChatMeta(modelPath);
+  if (meta && meta.hasJinjaTemplate) {
+    if (!hasJinjaFlag) tplArgs.push("--jinja");
+    jinjaEnabled = !extra.includes("--no-jinja");
+    tplLogLabel = "auto-gguf-jinja";
+    return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+  }
+
+  // GGUF sablonsuz: kesinlikle --no-jinja kullan, model adi taniniyorsa uygun hazir sablonu sec
+  if (!hasJinjaFlag) tplArgs.push("--no-jinja");
+  const smart = detectSmartChatTemplate(modelName);
+  if (smart) {
+    tplArgs.push("--chat-template", smart);
+    tplLogLabel = `auto-smart:${smart}`;
+  } else {
+    tplLogLabel = "auto-nojinja";
+  }
+  jinjaEnabled = extra.includes("--jinja");
+  return { tplArgs, extra, jinjaEnabled, tplLogLabel };
+}
+
+const STOP_TOKENS = [
+  "<|im_end|>",
+  "<|im_start|>",
+  "<|eot_id|>",
+  "<end_of_turn>",
+  "</s>",
+];
+
+// Topluluk Roleplay Jinja sablonlari (minja / llama.cpp uyumlu)
+const BUILTIN_RP_JINJA_TEMPLATES = {
+  "rp-chatml":
+    "{%- for message in messages -%}" +
+    "{{ '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|im_end|>\\n' }}" +
+    "{%- endfor -%}" +
+    "{%- if add_generation_prompt -%}{{ '<|im_start|>assistant\\n' }}{%- endif -%}",
+  "rp-metharme":
+    "{%- for message in messages -%}" +
+    "{%- if message['role'] == 'system' -%}{{ '<|system|>' + message['content'] }}" +
+    "{%- elif message['role'] == 'user' -%}{{ '<|user|>' + message['content'] }}" +
+    "{%- else -%}{{ '<|model|>' + message['content'] }}" +
+    "{%- endif -%}" +
+    "{%- endfor -%}" +
+    "{%- if add_generation_prompt -%}{{ '<|model|>' }}{%- endif -%}",
+  "rp-alpaca":
+    "{%- for message in messages -%}" +
+    "{%- if message['role'] == 'system' -%}{{ message['content'] + '\\n\\n' }}" +
+    "{%- elif message['role'] == 'user' -%}{{ '### Instruction:\\n' + message['content'] + '\\n\\n' }}" +
+    "{%- else -%}{{ '### Response:\\n' + message['content'] + '\\n\\n' }}" +
+    "{%- endif -%}" +
+    "{%- endfor -%}" +
+    "{%- if add_generation_prompt -%}{{ '### Response:\\n' }}{%- endif -%}",
+};
+
+const RP_TEMPLATE_EXTRA_STOPS = {
+  "rp-metharme": ["<|user|>", "<|system|>"],
+  "rp-alpaca": ["\n### Instruction:", "\n### Input:"],
+};
+
+function stripTrailingStopTokens(text, extraStops = []) {
+  const allStops = extraStops && extraStops.length ? [...STOP_TOKENS, ...extraStops] : STOP_TOKENS;
+  let out = String(text || "");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const trimmed = out.trimEnd();
+    for (const tok of allStops) {
+      const cleanTok = tok.trim();
+      if (cleanTok && trimmed.endsWith(cleanTok)) {
+        out = trimmed.slice(0, -cleanTok.length).trimEnd();
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 function estimateTokensApprox(text) {
@@ -561,18 +726,15 @@ class LlmHost extends EventEmitter {
       if (rt.kvCacheQuant) {
         args.push("-ctk", rt.kvCacheQuant, "-ctv", rt.kvCacheQuant);
       }
-      const extra = parseExtraArgs(rt.extraArgs);
-      const hasJinjaFlag = extra.some((a) => a === "--jinja" || a === "--no-jinja");
-      if (rt.jinja !== false && !hasJinjaFlag) {
-        args.push("--jinja");
-      }
-      const hasTemplateFlag = extra.some((a) => a === "--chat-template");
-      if (rt.chatTemplate && String(rt.chatTemplate).trim() && !hasTemplateFlag) {
-        args.push("--chat-template", String(rt.chatTemplate).trim());
-      }
-      args.push(...extra);
+      const { tplArgs, extra, jinjaEnabled, tplLogLabel } = resolveTemplateCliArgs({
+        runtime: rt,
+        modelName,
+        modelPath: modelResolved,
+        dataDir: this.paths.dataDir,
+      });
+      args.push(...tplArgs, ...extra);
 
-      this.log(`llama-server baslatiliyor: ${modelName} (port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn}, kv=${rt.kvCacheQuant || "f16"}, jinja=${rt.jinja !== false}, tpl=${rt.chatTemplate || "auto"})`);
+      this.log(`llama-server baslatiliyor: ${modelName} (port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn}, kv=${rt.kvCacheQuant || "f16"}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
       const started = await this._sendSupervisor({
         type: "start-llm",
         payload: {
@@ -695,7 +857,9 @@ class LlmHost extends EventEmitter {
       ctxSize: this.config.runtime.ctxSize,
     });
 
-    const stopList = [`\n${userName}:`, `\n${userName} :`];
+    const activeTplKey = String((this.config.runtime && this.config.runtime.chatTemplate) || "").trim();
+    const extraTplStops = RP_TEMPLATE_EXTRA_STOPS[activeTplKey] || [];
+    const stopList = [`\n${userName}:`, `\n${userName} :`, ...STOP_TOKENS, ...extraTplStops];
 
     const body = {
       model: this.state.loadedModelName || "local",
@@ -790,7 +954,7 @@ class LlmHost extends EventEmitter {
 
       callbacks.onDone({
         requestId: reqPayload.requestId,
-        fullText,
+        fullText: stripTrailingStopTokens(fullText, extraTplStops),
         aborted: false,
         promptTokens,
         completionTokens: finalTokens,
@@ -803,7 +967,7 @@ class LlmHost extends EventEmitter {
         const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
         callbacks.onDone({
           requestId: reqPayload.requestId,
-          fullText,
+          fullText: stripTrailingStopTokens(fullText, extraTplStops),
           aborted: true,
           promptTokens,
           completionTokens: chunkTokens,
@@ -846,4 +1010,8 @@ module.exports = {
   buildNormalizedMessages,
   selectTriggeredLore,
   injectAuthorsNoteIntoTurns,
+  detectSmartChatTemplate,
+  resolveTemplateCliArgs,
+  stripTrailingStopTokens,
+  BUILTIN_RP_JINJA_TEMPLATES,
 };
