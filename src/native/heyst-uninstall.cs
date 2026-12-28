@@ -7,6 +7,14 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: AssemblyTitle("HeyST Studio Kaldırıcı")]
+[assembly: AssemblyDescription("Kendi yerel yapay zekâ (GGUF) modellerinizle çalışan, çevrimdışı rol yapma uygulaması")]
+[assembly: AssemblyCompany("Ridvan Turgut")]
+[assembly: AssemblyProduct("HeyST Studio")]
+[assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
+
 namespace HeySTUninstall
 {
     static class Program
