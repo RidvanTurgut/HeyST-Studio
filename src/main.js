@@ -130,8 +130,22 @@ function sendMain(channel, payload) {
   }
 }
 
+function enrichSnapshot(snapshot) {
+  const snap = snapshot || (llm ? llm.getSnapshot() : null);
+  if (!snap) return snap;
+  const globalBgFile =
+    snap.config &&
+    snap.config.appearance &&
+    snap.config.appearance.background &&
+    snap.config.appearance.background.fileName;
+  return {
+    ...snap,
+    globalBackgroundUrl: store && globalBgFile ? store.getBackgroundUrl(globalBgFile) : "",
+  };
+}
+
 function broadcastState(snapshot) {
-  const snap = snapshot || llm.getSnapshot();
+  const snap = enrichSnapshot(snapshot || llm.getSnapshot());
   sendMain("app:state", snap);
   if (logsWindow && !logsWindow.isDestroyed()) {
     logsWindow.webContents.send("app:state", snap);
@@ -278,8 +292,68 @@ function gracefulQuit() {
   return quitPromise;
 }
 
+const IMAGE_MIME_BY_EXT = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+const EXT_BY_IMAGE_MIME = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
+function fileToDataUrl(filePath) {
+  if (!filePath || !isFile(filePath)) return "";
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = IMAGE_MIME_BY_EXT[ext] || "image/png";
+  const buf = fs.readFileSync(filePath);
+  return `data:${mime};base64,${buf.toString("base64")}`;
+}
+
+function dataUrlToBuffer(dataUrl) {
+  const raw = String(dataUrl || "");
+  const m = raw.match(/^data:([a-zA-Z0-9/+.-]+);base64,(.+)$/);
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const ext = EXT_BY_IMAGE_MIME[mime] || ".png";
+  const buffer = Buffer.from(m[2], "base64");
+  if (!buffer.length) return null;
+  return { mime, ext, buffer };
+}
+
+function scanBuiltinDir(dirPath, prefix) {
+  const out = [];
+  try {
+    if (!fs.existsSync(dirPath)) return out;
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!IMAGE_MIME_BY_EXT[ext]) continue;
+      const full = path.join(dirPath, entry.name);
+      const baseName = path.basename(entry.name, ext).replace(/[_-]+/g, " ").trim();
+      out.push({
+        id: `${prefix}:${entry.name}`,
+        name: baseName || entry.name,
+        fileName: entry.name,
+        url: pathToFileURL(full).href,
+      });
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name, "tr-TR"));
+  } catch {}
+  return out;
+}
+
 function mergeConfig(partial) {
   const cur = llm.config;
+  const pApp = (partial && partial.appearance) || {};
+  const curApp = cur.appearance || {};
   return {
     ...cur,
     ...(partial || {}),
@@ -287,6 +361,14 @@ function mergeConfig(partial) {
     runtime: { ...cur.runtime, ...((partial && partial.runtime) || {}) },
     sampling: { ...cur.sampling, ...((partial && partial.sampling) || {}) },
     translation: { ...cur.translation, ...((partial && partial.translation) || {}) },
+    appearance: {
+      ...curApp,
+      ...pApp,
+      background: {
+        ...(curApp.background || {}),
+        ...(pApp.background || {}),
+      },
+    },
   };
 }
 
@@ -344,13 +426,32 @@ function registerIpc() {
   ipcMain.handle("win:get-maximized", guard(() => Boolean(mainWindow && mainWindow.isMaximized())));
 
   // Uygulama & LLM
-  ipcMain.handle("app:get-state", guard(() => llm.getSnapshot()));
+  ipcMain.handle("app:get-state", guard(() => enrichSnapshot(llm.getSnapshot())));
   ipcMain.handle("app:save-config", guard((partial) => {
     const cleanPartial = partial && typeof partial === "object" ? { ...partial } : {};
     const saveProfileFlag = Boolean(cleanPartial._saveProfile);
     delete cleanPartial._saveProfile;
 
+    const oldBgFile =
+      llm.config &&
+      llm.config.appearance &&
+      llm.config.appearance.background &&
+      llm.config.appearance.background.fileName
+        ? path.basename(String(llm.config.appearance.background.fileName))
+        : "";
+
     const snap = llm.updateConfig(mergeConfig(cleanPartial));
+    const newBgFile =
+      snap.config &&
+      snap.config.appearance &&
+      snap.config.appearance.background &&
+      snap.config.appearance.background.fileName
+        ? path.basename(String(snap.config.appearance.background.fileName))
+        : "";
+    if (oldBgFile && oldBgFile !== newBgFile && store) {
+      store._deleteUnusedBackground(oldBgFile);
+    }
+
     if (
       (saveProfileFlag || cleanPartial.runtime || cleanPartial.sampling) &&
       profileStore &&
@@ -361,11 +462,13 @@ function registerIpc() {
         runtime: snap.config.runtime,
         sampling: snap.config.sampling,
       });
-      const updatedSnap = llm.getSnapshot();
+      const updatedSnap = enrichSnapshot(llm.getSnapshot());
       broadcastState(updatedSnap);
       return updatedSnap;
     }
-    return snap;
+    const enriched = enrichSnapshot(snap);
+    broadcastState(enriched);
+    return enriched;
   }));
   ipcMain.handle("llm:start", guard((modelPath) => llm.startModel(modelPath !== undefined ? modelPath : null)));
   ipcMain.handle("llm:stop", guard(() => llm.stopModel()));
@@ -382,7 +485,107 @@ function registerIpc() {
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
   ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
 
-  // Avatar & SillyTavern Kart IO
+  // Avatar, Arka Plan, Hazir Varliklar & SillyTavern Kart IO
+  ipcMain.handle("assets:list-builtin", guard(() => ({
+    avatars: scanBuiltinDir(paths.builtinAvatarsDir, "asset"),
+    backgrounds: scanBuiltinDir(paths.builtinBackgroundsDir, "asset"),
+  })));
+
+  ipcMain.handle("media:pick-image-data", guard(async (opts) => {
+    const title = String((opts && opts.title) || "Görsel Seç");
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title,
+      properties: ["openFile"],
+      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    const fp = res.filePaths[0];
+    try {
+      return {
+        ok: true,
+        fileName: path.basename(fp),
+        ext: path.extname(fp).toLowerCase() || ".png",
+        dataUrl: fileToDataUrl(fp),
+      };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("media:read-builtin-data-url", guard((opts) => {
+    const kind = (opts && opts.kind) === "background" ? "background" : "avatar";
+    const safeName = path.basename(String((opts && opts.fileName) || "").trim());
+    if (!safeName) return { ok: false, error: "Geçersiz dosya adı." };
+    const baseDir = kind === "background" ? paths.builtinBackgroundsDir : paths.builtinAvatarsDir;
+    const full = path.join(baseDir, safeName);
+    if (!isFile(full)) return { ok: false, error: "Hazır görsel bulunamadı." };
+    try {
+      return { ok: true, fileName: safeName, dataUrl: fileToDataUrl(full) };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("avatar:read-data-url", guard((fileName) => {
+    const full = store.resolveAvatarPath(fileName);
+    if (!full) return { ok: false, error: "Avatar dosyası bulunamadı." };
+    try {
+      return { ok: true, fileName: path.basename(full), dataUrl: fileToDataUrl(full) };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("avatar:save-pair", guard((opts) => {
+    try {
+      const kind = (opts && opts.kind) === "persona" ? "persona" : "char";
+      const existingAvatarFile = path.basename(String((opts && opts.existingAvatarFile) || "").trim());
+      let avatarFile = existingAvatarFile;
+
+      if (opts && opts.originalDataUrl) {
+        const parsedOrig = dataUrlToBuffer(opts.originalDataUrl);
+        if (!parsedOrig) return { ok: false, error: "Geçersiz orijinal görsel verisi." };
+        avatarFile = store.saveAvatarBuffer(parsedOrig.buffer, parsedOrig.ext, kind);
+      }
+
+      let thumbFile = "";
+      if (opts && opts.thumbDataUrl) {
+        const parsedThumb = dataUrlToBuffer(opts.thumbDataUrl);
+        if (!parsedThumb) return { ok: false, error: "Geçersiz kırpılmış görsel verisi." };
+        thumbFile = store.saveAvatarBuffer(parsedThumb.buffer, ".png", `${kind}_thumb`);
+      }
+
+      const avatarUrl = store.getAvatarUrl(avatarFile);
+      const avatarThumbUrl = store.getAvatarUrl(thumbFile) || avatarUrl;
+      return {
+        ok: true,
+        avatar: avatarFile,
+        avatarUrl,
+        avatarThumb: thumbFile,
+        avatarThumbUrl,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("bg:pick-image", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: "Sahne Arka Plan Görseli Seç",
+      properties: ["openFile"],
+      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const fileName = store.saveBackgroundFromFile(res.filePaths[0], "bg");
+      return { ok: true, fileName, fileUrl: store.getBackgroundUrl(fileName) };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("bg:get-url", guard((fileName) => store.getBackgroundUrl(fileName)));
+
   ipcMain.handle("char:pick-avatar", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: "Avatar Görseli Seç",
@@ -793,7 +996,8 @@ function registerIpc() {
       const selectedModules = opts && opts.selectedModules;
       const result = restoreBackupFile(paths, filePath, selectedModules, app.getVersion());
       profileStore.reload();
-      const snap = llm.reloadConfigFromDisk();
+      const snap = enrichSnapshot(llm.reloadConfigFromDisk());
+      broadcastState(snap);
       llm.log(`Yedek geri yuklendi (${path.basename(filePath)}). Guvenlik kopyasi: ${result.safetyBackupName}`);
       return { ...result, state: snap };
     } catch (err) {

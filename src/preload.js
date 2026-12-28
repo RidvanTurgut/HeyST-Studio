@@ -35,8 +35,15 @@ contextBridge.exposeInMainWorld("heyst", {
   deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
   branchChat: (chatId, upToIndex) => ipcRenderer.invoke("store:branch-chat", chatId, upToIndex),
 
-  // Avatar & SillyTavern Kart IO
+  // Avatar, Arka Plan, Hazir Varliklar & SillyTavern Kart IO
   pickCharacterAvatar: () => ipcRenderer.invoke("char:pick-avatar"),
+  listBuiltinAssets: () => ipcRenderer.invoke("assets:list-builtin"),
+  pickImageData: (opts) => ipcRenderer.invoke("media:pick-image-data", opts),
+  readBuiltinImageDataUrl: (opts) => ipcRenderer.invoke("media:read-builtin-data-url", opts),
+  readAvatarDataUrl: (fileName) => ipcRenderer.invoke("avatar:read-data-url", fileName),
+  saveAvatarPair: (opts) => ipcRenderer.invoke("avatar:save-pair", opts),
+  pickBackgroundImage: () => ipcRenderer.invoke("bg:pick-image"),
+  getBackgroundUrl: (fileName) => ipcRenderer.invoke("bg:get-url", fileName),
   importCardDialog: () => ipcRenderer.invoke("card:import-dialog"),
   importCardBuffer: (opts) => ipcRenderer.invoke("card:import-buffer", opts),
   exportCardDialog: (opts) => ipcRenderer.invoke("card:export-dialog", opts),

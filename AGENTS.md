@@ -25,7 +25,7 @@
 - `src/backup.js` — Harici bağımlılıksız, SHA-256 doğrulamalı modüler `.stbak` yedekleme ve otomatik güvenlik kopyalı geri yükleme modülü.
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
-- `src/ui/` — `index.html`, `styles.css`, `app.js`, `logs.html` (harici framework yok, saf modern JS/CSS).
+- `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
 
 ## Çalışma ve Doğrulama Kuralları
 1. **Sohbet Başlangıcı:** Her yeni sohbet başında `AGENTS.md` ve `ROADMAP.md` dosyalarını oku.

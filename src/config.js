@@ -10,9 +10,45 @@ function estimatePhysicalCores() {
   return Math.max(1, Math.floor(logical / 2));
 }
 
+function sanitizeBackgroundSettings(raw, allowInherit = false) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const modeAllowed = allowInherit
+    ? new Set(["inherit", "solid", "ambient", "preset", "custom"])
+    : new Set(["solid", "ambient", "preset", "custom"]);
+  const defaultMode = allowInherit ? "inherit" : "solid";
+  const rawMode = String(src.mode || defaultMode);
+  const mode = modeAllowed.has(rawMode) ? rawMode : defaultMode;
+
+  const toneAllowed = new Set([
+    "theme",
+    "midnight-deep",
+    "obsidian-warm",
+    "crimson-shadow",
+    "emerald-forest",
+    "graphite-smoke",
+  ]);
+  const rawTone = String(src.solidTone || "theme");
+  const solidTone = toneAllowed.has(rawTone) ? rawTone : "theme";
+
+  const rawFile = String(src.fileName || "").trim();
+  const safeFile = rawFile && !rawFile.includes("..") ? path.basename(rawFile) : "";
+
+  return {
+    mode,
+    solidTone,
+    presetId: String(src.presetId || "svg_starfield").trim() || "svg_starfield",
+    fileName: safeFile,
+    focusX: clampFloat(src.focusX, 50, 0, 100),
+    focusY: clampFloat(src.focusY, 50, 0, 100),
+    zoom: clampFloat(src.zoom, 1, 1, 2.5),
+    dim: clampInt(src.dim, 55, 0, 90),
+    blur: clampInt(src.blur, 0, 0, 24),
+  };
+}
+
 function buildDefaultConfig() {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     general: {
       autoStart: true,
       llmPort: 8080,
@@ -49,6 +85,15 @@ function buildDefaultConfig() {
       libreUrl: "https://lingva.ml",
       libreApiKey: "",
       deeplApiKey: "",
+    },
+    appearance: {
+      theme: "midnight", // "midnight" | "obsidian" | "crimson" | "emerald"
+      chatLayout: "stream", // "stream" | "bubble" | "novel"
+      fontSize: 14,
+      lineHeight: 1.65,
+      messageWidth: "normal", // "compact" | "normal" | "wide"
+      zenMode: false,
+      background: sanitizeBackgroundSettings(null, false),
     },
   };
 }
@@ -95,6 +140,7 @@ function sanitizeConfig(raw) {
   const r = src.runtime && typeof src.runtime === "object" ? src.runtime : {};
   const s = src.sampling && typeof src.sampling === "object" ? src.sampling : {};
   const t = src.translation && typeof src.translation === "object" ? src.translation : {};
+  const a = src.appearance && typeof src.appearance === "object" ? src.appearance : {};
 
   const kvAllowed = new Set(["", "q8_0", "q4_0"]);
   const kv = kvAllowed.has(String(r.kvCacheQuant ?? def.runtime.kvCacheQuant))
@@ -110,8 +156,21 @@ function sanitizeConfig(raw) {
     ? String(t.provider || def.translation.provider)
     : def.translation.provider;
 
+  const themeAllowed = new Set(["midnight", "obsidian", "crimson", "emerald"]);
+  const layoutAllowed = new Set(["stream", "bubble", "novel"]);
+  const widthAllowed = new Set(["compact", "normal", "wide"]);
+  const theme = themeAllowed.has(String(a.theme || def.appearance.theme))
+    ? String(a.theme || def.appearance.theme)
+    : def.appearance.theme;
+  const chatLayout = layoutAllowed.has(String(a.chatLayout || def.appearance.chatLayout))
+    ? String(a.chatLayout || def.appearance.chatLayout)
+    : def.appearance.chatLayout;
+  const messageWidth = widthAllowed.has(String(a.messageWidth || def.appearance.messageWidth))
+    ? String(a.messageWidth || def.appearance.messageWidth)
+    : def.appearance.messageWidth;
+
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     general: {
       autoStart: g.autoStart !== undefined ? Boolean(g.autoStart) : def.general.autoStart,
       llmPort: clampInt(g.llmPort, def.general.llmPort, 1024, 65535),
@@ -149,6 +208,15 @@ function sanitizeConfig(raw) {
       libreApiKey: String(t.libreApiKey || "").trim(),
       deeplApiKey: String(t.deeplApiKey || "").trim(),
     },
+    appearance: {
+      theme,
+      chatLayout,
+      fontSize: clampInt(a.fontSize, def.appearance.fontSize, 12, 18),
+      lineHeight: clampFloat(a.lineHeight, def.appearance.lineHeight, 1.4, 1.95),
+      messageWidth,
+      zenMode: a.zenMode !== undefined ? Boolean(a.zenMode) : def.appearance.zenMode,
+      background: sanitizeBackgroundSettings(a.background, false),
+    },
   };
 }
 
@@ -184,6 +252,7 @@ function saveConfig(configPath, appRoot, rawCfg) {
 module.exports = {
   buildDefaultConfig,
   sanitizeConfig,
+  sanitizeBackgroundSettings,
   loadConfig,
   saveConfig,
   toStorablePath,

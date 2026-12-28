@@ -66,9 +66,31 @@ function readReferencedAvatars(avatarsDir, items) {
   if (!isDir(avatarsDir) || !Array.isArray(items)) return out;
 
   for (const item of items) {
-    const safeName = sanitizeSafeFileName(item && item.avatar, ALLOWED_AVATAR_EXTS);
+    if (!item || typeof item !== "object") continue;
+    for (const rawName of [item.avatar, item.avatarThumb]) {
+      const safeName = sanitizeSafeFileName(rawName, ALLOWED_AVATAR_EXTS);
+      if (!safeName || seen.has(safeName)) continue;
+      const full = path.join(avatarsDir, safeName);
+      if (!isFile(full)) continue;
+      try {
+        const buf = fs.readFileSync(full);
+        out.push({ fileName: safeName, base64: buf.toString("base64") });
+        seen.add(safeName);
+      } catch {}
+    }
+  }
+  return out;
+}
+
+function readReferencedBackgrounds(backgroundsDir, fileNames) {
+  const out = [];
+  const seen = new Set();
+  if (!backgroundsDir || !isDir(backgroundsDir) || !Array.isArray(fileNames)) return out;
+
+  for (const rawName of fileNames) {
+    const safeName = sanitizeSafeFileName(rawName, ALLOWED_AVATAR_EXTS);
     if (!safeName || seen.has(safeName)) continue;
-    const full = path.join(avatarsDir, safeName);
+    const full = path.join(backgroundsDir, safeName);
     if (!isFile(full)) continue;
     try {
       const buf = fs.readFileSync(full);
@@ -77,6 +99,21 @@ function readReferencedAvatars(avatarsDir, items) {
     } catch {}
   }
   return out;
+}
+
+function writeBackgroundsSafe(backgroundsDir, bgList) {
+  if (!backgroundsDir || !Array.isArray(bgList) || bgList.length === 0) return;
+  fs.mkdirSync(backgroundsDir, { recursive: true });
+  for (const bg of bgList) {
+    const safeName = sanitizeSafeFileName(bg && bg.fileName, ALLOWED_AVATAR_EXTS);
+    if (!safeName || !bg.base64) continue;
+    const buf = Buffer.from(String(bg.base64), "base64");
+    if (!buf.length) continue;
+    const target = path.join(backgroundsDir, safeName);
+    const tmp = target + ".tmp";
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, target);
+  }
 }
 
 function getBackupStats(paths, profileStore = null) {
@@ -102,6 +139,15 @@ function getBackupStats(paths, profileStore = null) {
     } catch {}
   }
 
+  let backgroundCount = 0;
+  if (paths.backgroundsDir && isDir(paths.backgroundsDir)) {
+    try {
+      backgroundCount = fs
+        .readdirSync(paths.backgroundsDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && ALLOWED_AVATAR_EXTS.has(path.extname(e.name).toLowerCase())).length;
+    } catch {}
+  }
+
   let profileCount = 0;
   if (profileStore && typeof profileStore.count === "function") {
     profileCount = profileStore.count();
@@ -116,6 +162,7 @@ function getBackupStats(paths, profileStore = null) {
     characters: Array.isArray(chars) ? chars.length : 0,
     chats: chatCount,
     avatars: avatarCount,
+    backgrounds: backgroundCount,
     personas: Array.isArray(personas) ? personas.length : 0,
     loreEntries: Array.isArray(lorebooks) ? lorebooks.length : 0,
     modelProfiles: profileCount,
@@ -133,6 +180,7 @@ function createBackupFile(paths, destPath, selectedModules = null, appVersion = 
     characters: 0,
     chats: 0,
     avatars: 0,
+    backgrounds: 0,
     personas: 0,
     loreEntries: 0,
     modelProfiles: 0,
@@ -140,7 +188,17 @@ function createBackupFile(paths, destPath, selectedModules = null, appVersion = 
 
   if (modules.settings) {
     const rawCfg = readJsonSafe(paths.configPath, null);
-    payload.settings = { config: sanitizeConfig(rawCfg || {}) };
+    const cleanCfg = sanitizeConfig(rawCfg || {});
+    const globalBgFile =
+      cleanCfg.appearance && cleanCfg.appearance.background && cleanCfg.appearance.background.fileName;
+    const settingsBgs = globalBgFile
+      ? readReferencedBackgrounds(paths.backgroundsDir, [globalBgFile])
+      : [];
+    payload.settings = {
+      config: cleanCfg,
+      backgrounds: settingsBgs,
+    };
+    counts.backgrounds += settingsBgs.length;
   }
 
   if (modules.modelProfiles) {
@@ -169,14 +227,20 @@ function createBackupFile(paths, destPath, selectedModules = null, appVersion = 
       }
     }
     const charAvatars = readReferencedAvatars(paths.avatarsDir, safeChars);
+    const charBgFiles = safeChars
+      .map((c) => c && c.background && c.background.fileName)
+      .filter(Boolean);
+    const charBgs = readReferencedBackgrounds(paths.backgroundsDir, charBgFiles);
     payload.charactersAndChats = {
       characters: safeChars,
       chats,
       avatars: charAvatars,
+      backgrounds: charBgs,
     };
     counts.characters = safeChars.length;
     counts.chats = chats.length;
     counts.avatars += charAvatars.length;
+    counts.backgrounds += charBgs.length;
   }
 
   if (modules.personasAndLore) {
@@ -322,6 +386,7 @@ function restoreBackupFile(paths, srcPath, selectedModules = null, appVersion = 
     characters: 0,
     chats: 0,
     avatars: 0,
+    backgrounds: 0,
     personas: 0,
     loreEntries: 0,
     modelProfiles: 0,
@@ -340,6 +405,13 @@ function restoreBackupFile(paths, srcPath, selectedModules = null, appVersion = 
       }
     }
     writeJsonAtomic(paths.configPath, incomingCfg);
+    const incomingBgs = Array.isArray(envelope.payload.settings.backgrounds)
+      ? envelope.payload.settings.backgrounds
+      : [];
+    if (incomingBgs.length > 0) {
+      writeBackgroundsSafe(paths.backgroundsDir, incomingBgs);
+      counts.backgrounds += incomingBgs.length;
+    }
     restoredModules.push("settings");
   }
 
@@ -379,6 +451,11 @@ function restoreBackupFile(paths, srcPath, selectedModules = null, appVersion = 
     const incomingAvatars = Array.isArray(cc.avatars) ? cc.avatars : [];
     writeAvatarsSafe(paths.avatarsDir, incomingAvatars);
     counts.avatars += incomingAvatars.length;
+    const incomingBgs = Array.isArray(cc.backgrounds) ? cc.backgrounds : [];
+    if (incomingBgs.length > 0) {
+      writeBackgroundsSafe(paths.backgroundsDir, incomingBgs);
+      counts.backgrounds += incomingBgs.length;
+    }
     restoredModules.push("charactersAndChats");
   }
 

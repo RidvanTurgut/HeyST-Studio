@@ -1,0 +1,298 @@
+"use strict";
+
+(function () {
+  function clamp(val, min, max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function loadImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Görsel yüklenemedi."));
+      img.src = dataUrl;
+    });
+  }
+
+  function computeDefaultCrop(img) {
+    const ratio = img.naturalHeight / Math.max(1, img.naturalWidth);
+    // 832x1216 gibi dikey portrelerde yuz genelde ust-orta bolgededir
+    return {
+      x: 50,
+      y: ratio > 1.15 ? 24 : 50,
+      zoom: 1,
+    };
+  }
+
+  function computeDrawRect(img, boxSize, crop) {
+    const baseScale = Math.max(boxSize / img.naturalWidth, boxSize / img.naturalHeight);
+    const scale = baseScale * clamp(crop.zoom || 1, 1, 4);
+    const drawW = img.naturalWidth * scale;
+    const drawH = img.naturalHeight * scale;
+    const maxOffsetX = Math.max(0, drawW - boxSize);
+    const maxOffsetY = Math.max(0, drawH - boxSize);
+    const dx = -maxOffsetX * (clamp(crop.x ?? 50, 0, 100) / 100);
+    const dy = -maxOffsetY * (clamp(crop.y ?? 50, 0, 100) / 100);
+    return { dx, dy, drawW, drawH, maxOffsetX, maxOffsetY };
+  }
+
+  function openAvatarCropper({ dataUrl, initialCrop = null, title = "Sohbet Avatarı Kadrajı (1:1 Daire)" }) {
+    return new Promise(async (resolve) => {
+      const modal = document.getElementById("avatarCropModal");
+      const titleEl = document.getElementById("cropModalTitle");
+      const canvas = document.getElementById("cropCanvas");
+      const zoomRange = document.getElementById("cropZoomRange");
+      const zoomVal = document.getElementById("cropZoomVal");
+      const btnReset = document.getElementById("btnCropReset");
+      const btnCancel = document.getElementById("btnCropCancel");
+      const btnClose = document.getElementById("btnCloseCrop");
+      const btnApply = document.getElementById("btnCropApply");
+
+      if (!modal || !canvas) {
+        resolve(null);
+        return;
+      }
+
+      let img;
+      try {
+        img = await loadImage(dataUrl);
+      } catch {
+        resolve(null);
+        return;
+      }
+
+      const viewSize = 320;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvas.width = viewSize * dpr;
+      canvas.height = viewSize * dpr;
+      canvas.style.width = `${viewSize}px`;
+      canvas.style.height = `${viewSize}px`;
+      const ctx = canvas.getContext("2d");
+
+      const defCrop = computeDefaultCrop(img);
+      let state = {
+        x: initialCrop && Number.isFinite(Number(initialCrop.x)) ? clamp(Number(initialCrop.x), 0, 100) : defCrop.x,
+        y: initialCrop && Number.isFinite(Number(initialCrop.y)) ? clamp(Number(initialCrop.y), 0, 100) : defCrop.y,
+        zoom: initialCrop && Number.isFinite(Number(initialCrop.zoom)) ? clamp(Number(initialCrop.zoom), 1, 4) : defCrop.zoom,
+      };
+
+      titleEl.textContent = title;
+      zoomRange.value = String(state.zoom);
+      zoomVal.textContent = `${state.zoom.toFixed(2)}×`;
+
+      function draw() {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, viewSize, viewSize);
+
+        ctx.fillStyle = "#080a0f";
+        ctx.fillRect(0, 0, viewSize, viewSize);
+
+        const rect = computeDrawRect(img, viewSize, state);
+        ctx.drawImage(img, rect.dx, rect.dy, rect.drawW, rect.drawH);
+
+        // Daire disi karartma maskesi
+        const r = viewSize / 2 - 6;
+        const cx = viewSize / 2;
+        const cy = viewSize / 2;
+        ctx.beginPath();
+        ctx.rect(0, 0, viewSize, viewSize);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+        ctx.fillStyle = "rgba(5, 7, 12, 0.62)";
+        ctx.fill("evenodd");
+
+        // Ince kilavuz cizgileri
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - r, cy);
+        ctx.lineTo(cx + r, cy);
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx, cy + r);
+        ctx.stroke();
+
+        // Net daire cercevesi
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let startCropX = state.x;
+      let startCropY = state.y;
+
+      const onPointerDown = (e) => {
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startCropX = state.x;
+        startCropY = state.y;
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {}
+      };
+
+      const onPointerMove = (e) => {
+        if (!dragging) return;
+        const rect = computeDrawRect(img, viewSize, state);
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (rect.maxOffsetX > 0.5) {
+          state.x = clamp(startCropX - (dx / rect.maxOffsetX) * 100, 0, 100);
+        }
+        if (rect.maxOffsetY > 0.5) {
+          state.y = clamp(startCropY - (dy / rect.maxOffsetY) * 100, 0, 100);
+        }
+        draw();
+      };
+
+      const onPointerUp = (e) => {
+        dragging = false;
+        try {
+          canvas.releasePointerCapture(e.pointerId);
+        } catch {}
+      };
+
+      const onWheel = (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        state.zoom = clamp(Number((state.zoom + delta).toFixed(2)), 1, 4);
+        zoomRange.value = String(state.zoom);
+        zoomVal.textContent = `${state.zoom.toFixed(2)}×`;
+        draw();
+      };
+
+      const onZoomInput = () => {
+        state.zoom = clamp(Number(zoomRange.value) || 1, 1, 4);
+        zoomVal.textContent = `${state.zoom.toFixed(2)}×`;
+        draw();
+      };
+
+      const onReset = () => {
+        state = { ...defCrop };
+        zoomRange.value = String(state.zoom);
+        zoomVal.textContent = `${state.zoom.toFixed(2)}×`;
+        draw();
+      };
+
+      function cleanup(result) {
+        canvas.removeEventListener("pointerdown", onPointerDown);
+        canvas.removeEventListener("pointermove", onPointerMove);
+        canvas.removeEventListener("pointerup", onPointerUp);
+        canvas.removeEventListener("pointercancel", onPointerUp);
+        canvas.removeEventListener("wheel", onWheel);
+        zoomRange.removeEventListener("input", onZoomInput);
+        btnReset.removeEventListener("click", onReset);
+        btnCancel.removeEventListener("click", onCancel);
+        btnClose.removeEventListener("click", onCancel);
+        btnApply.removeEventListener("click", onApply);
+        modal.classList.add("hidden");
+        resolve(result);
+      }
+
+      const onCancel = () => cleanup(null);
+
+      const onApply = () => {
+        const outSize = 512;
+        const off = document.createElement("canvas");
+        off.width = outSize;
+        off.height = outSize;
+        const octx = off.getContext("2d");
+        const rect = computeDrawRect(img, outSize, state);
+        octx.fillStyle = "#080a0f";
+        octx.fillRect(0, 0, outSize, outSize);
+        octx.drawImage(img, rect.dx, rect.dy, rect.drawW, rect.drawH);
+        const thumbDataUrl = off.toDataURL("image/png");
+        cleanup({
+          thumbDataUrl,
+          crop: {
+            x: Number(state.x.toFixed(2)),
+            y: Number(state.y.toFixed(2)),
+            zoom: Number(state.zoom.toFixed(2)),
+          },
+        });
+      };
+
+      canvas.addEventListener("pointerdown", onPointerDown);
+      canvas.addEventListener("pointermove", onPointerMove);
+      canvas.addEventListener("pointerup", onPointerUp);
+      canvas.addEventListener("pointercancel", onPointerUp);
+      canvas.addEventListener("wheel", onWheel, { passive: false });
+      zoomRange.addEventListener("input", onZoomInput);
+      btnReset.addEventListener("click", onReset);
+      btnCancel.addEventListener("click", onCancel);
+      btnClose.addEventListener("click", onCancel);
+      btnApply.addEventListener("click", onApply);
+
+      modal.classList.remove("hidden");
+      draw();
+    });
+  }
+
+  function bindBgStagePreview({ boxEl, getBg, onUpdate }) {
+    if (!boxEl) return;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let baseFx = 50;
+    let baseFy = 50;
+
+    boxEl.addEventListener("pointerdown", (e) => {
+      const bg = getBg();
+      if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      baseFx = Number.isFinite(Number(bg.focusX)) ? Number(bg.focusX) : 50;
+      baseFy = Number.isFinite(Number(bg.focusY)) ? Number(bg.focusY) : 50;
+      try {
+        boxEl.setPointerCapture(e.pointerId);
+      } catch {}
+    });
+
+    boxEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const w = Math.max(1, boxEl.clientWidth);
+      const h = Math.max(1, boxEl.clientHeight);
+      const dx = ((e.clientX - startX) / w) * 100;
+      const dy = ((e.clientY - startY) / h) * 100;
+      onUpdate({
+        focusX: Number(clamp(baseFx - dx, 0, 100).toFixed(1)),
+        focusY: Number(clamp(baseFy - dy, 0, 100).toFixed(1)),
+      });
+    });
+
+    const endDrag = (e) => {
+      dragging = false;
+      try {
+        boxEl.releasePointerCapture(e.pointerId);
+      } catch {}
+    };
+    boxEl.addEventListener("pointerup", endDrag);
+    boxEl.addEventListener("pointercancel", endDrag);
+
+    boxEl.addEventListener(
+      "wheel",
+      (e) => {
+        const bg = getBg();
+        if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
+        e.preventDefault();
+        const curZoom = Number.isFinite(Number(bg.zoom)) ? Number(bg.zoom) : 1;
+        const nextZoom = clamp(Number((curZoom + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2)), 1, 2.5);
+        onUpdate({ zoom: nextZoom });
+      },
+      { passive: false }
+    );
+  }
+
+  window.HeystCropper = {
+    openAvatarCropper,
+    bindBgStagePreview,
+  };
+})();

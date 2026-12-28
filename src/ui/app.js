@@ -2,6 +2,9 @@
 
 const $ = (id) => document.getElementById(id);
 const RING_CIRC = 2 * Math.PI * 13;
+const Icons = window.HeystIcons;
+const Presets = window.HeystPresets;
+const Cropper = window.HeystCropper;
 
 let appState = null;
 let characters = [];
@@ -12,6 +15,15 @@ let loreEntries = [];
 let activeCharacter = null;
 let activeChat = null;
 let localTrStatus = null;
+let builtinAssets = { avatars: [], backgrounds: [] };
+
+let showcaseOpen = false;
+let showcaseTagFilter = "";
+let charBgDraft = null;
+let charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
+let personaAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
+let appearanceDraft = null;
+let avatarGalleryCallback = null;
 
 let downloadQueue = [];
 let localModels = [];
@@ -123,13 +135,32 @@ function showModalNotice(type, text) {
   box.textContent = text;
 }
 
-// --- Avatar Yardimcisi ---
-function renderAvatarElement(el, info) {
+// --- Avatar & Ikon Yardimcilari ---
+function hydrateStaticIcons() {
+  if (!Icons) return;
+  document.querySelectorAll("[data-icon]").forEach((el) => {
+    const name = el.dataset.icon;
+    const size = Number(el.dataset.size) || 15;
+    el.innerHTML = Icons.svg(name, size);
+  });
+}
+
+function getCircleAvatarUrl(info) {
+  if (!info) return "";
+  return info.avatarThumbUrl || info.avatarUrl || "";
+}
+
+function getPortraitAvatarUrl(info) {
+  if (!info) return "";
+  return info.avatarUrl || info.avatarThumbUrl || "";
+}
+
+function renderAvatarElement(el, info, usePortrait = false) {
   if (!el) return;
   el.innerHTML = "";
   const name = (info && info.name) || "?";
-  const color = (info && info.color) || "#5b8cff";
-  const avatarUrl = (info && info.avatarUrl) || "";
+  const color = (info && info.color) || "var(--accent)";
+  const avatarUrl = usePortrait ? getPortraitAvatarUrl(info) : getCircleAvatarUrl(info);
   el.style.background = color;
 
   if (avatarUrl) {
@@ -145,6 +176,602 @@ function renderAvatarElement(el, info) {
   } else {
     el.textContent = name.slice(0, 1).toUpperCase();
   }
+}
+
+// --- Gorunum, Tema, Duzen & Arka Plan ---
+function getDefaultBg(allowInherit = false) {
+  return {
+    mode: allowInherit ? "inherit" : "solid",
+    solidTone: "theme",
+    presetId: "svg_starfield",
+    fileName: "",
+    fileUrl: "",
+    focusX: 50,
+    focusY: 50,
+    zoom: 1,
+    dim: 55,
+    blur: 0,
+  };
+}
+
+function getCurrentAppearance() {
+  const raw = (appState && appState.config && appState.config.appearance) || {};
+  return {
+    theme: raw.theme || "midnight",
+    chatLayout: raw.chatLayout || "stream",
+    fontSize: Number(raw.fontSize) || 14,
+    lineHeight: Number(raw.lineHeight) || 1.65,
+    messageWidth: raw.messageWidth || "normal",
+    zenMode: Boolean(raw.zenMode),
+    background: {
+      ...getDefaultBg(false),
+      ...(raw.background || {}),
+      fileUrl: (appState && appState.globalBackgroundUrl) || (raw.background && raw.background.fileUrl) || "",
+    },
+  };
+}
+
+function resolveBgPresetUrl(presetId) {
+  if (!presetId) return "";
+  if (String(presetId).startsWith("svg_")) {
+    return Presets ? Presets.getSvgBackgroundDataUrl(presetId) : "";
+  }
+  const found = (builtinAssets.backgrounds || []).find((b) => b.id === presetId);
+  return found ? found.url : "";
+}
+
+function getAllBgPresets() {
+  const list = [];
+  if (Presets && Array.isArray(Presets.SVG_BACKGROUNDS)) {
+    for (const s of Presets.SVG_BACKGROUNDS) {
+      list.push({ id: s.id, name: s.name, url: Presets.getSvgBackgroundDataUrl(s.id) });
+    }
+  }
+  for (const b of builtinAssets.backgrounds || []) {
+    list.push({ id: b.id, name: b.name, url: b.url });
+  }
+  return list;
+}
+
+function applyBgLayers(containerEl, imgEl, dimEl, bg, charInfo = null) {
+  if (!containerEl || !imgEl || !dimEl) return;
+  const eff = { ...getDefaultBg(false), ...(bg || {}) };
+  if (eff.mode === "solid") {
+    containerEl.style.background = Presets ? Presets.getSolidToneCss(eff.solidTone) : "var(--bg)";
+    imgEl.style.opacity = "0";
+    imgEl.style.backgroundImage = "none";
+    dimEl.style.background = "transparent";
+    return;
+  }
+
+  if (eff.mode === "ambient") {
+    const avUrl = getPortraitAvatarUrl(charInfo);
+    const col = (charInfo && charInfo.color) || "var(--accent)";
+    if (avUrl) {
+      containerEl.style.background = "var(--bg)";
+      imgEl.style.backgroundImage = `url("${avUrl.replace(/"/g, '\\"')}")`;
+      imgEl.style.backgroundPosition = "50% 30%";
+      imgEl.style.transform = "scale(1.22)";
+      imgEl.style.filter = "blur(38px) saturate(1.25)";
+      imgEl.style.opacity = "0.55";
+      dimEl.style.background = `radial-gradient(ellipse at center, rgba(6,8,12,0.45) 0%, rgba(6,8,12,0.78) 100%)`;
+    } else {
+      containerEl.style.background = `radial-gradient(ellipse at 20% 20%, ${col}33, transparent 55%), radial-gradient(ellipse at 80% 80%, ${col}22, transparent 55%), var(--bg)`;
+      imgEl.style.opacity = "0";
+      imgEl.style.backgroundImage = "none";
+      dimEl.style.background = "transparent";
+    }
+    return;
+  }
+
+  const imageUrl =
+    eff.mode === "preset"
+      ? resolveBgPresetUrl(eff.presetId)
+      : eff.mode === "custom"
+      ? eff.fileUrl || ""
+      : "";
+
+  if (!imageUrl) {
+    containerEl.style.background = "var(--bg)";
+    imgEl.style.opacity = "0";
+    imgEl.style.backgroundImage = "none";
+    dimEl.style.background = "transparent";
+    return;
+  }
+
+  containerEl.style.background = "var(--bg)";
+  imgEl.style.backgroundImage = `url("${String(imageUrl).replace(/"/g, '\\"')}")`;
+  imgEl.style.backgroundPosition = `${eff.focusX}% ${eff.focusY}%`;
+  imgEl.style.transform = `scale(${eff.zoom || 1})`;
+  imgEl.style.filter = eff.blur > 0 ? `blur(${eff.blur}px)` : "none";
+  imgEl.style.opacity = "1";
+  const alpha = Math.max(0, Math.min(0.92, (Number(eff.dim) || 0) / 100));
+  dimEl.style.background = `rgba(6, 8, 12, ${alpha.toFixed(2)})`;
+}
+
+function renderChatStageBackground() {
+  const globalApp = appearanceDraft || getCurrentAppearance();
+  const charBg = activeCharacter && activeCharacter.background;
+  const effBg =
+    charBg && charBg.mode && charBg.mode !== "inherit"
+      ? charBg
+      : globalApp.background;
+  applyBgLayers($("chatStageBg"), $("chatStageImg"), $("chatStageDim"), effBg, activeCharacter);
+}
+
+function applyAppearance(appearance) {
+  const ap = appearance || getCurrentAppearance();
+  document.documentElement.dataset.theme = ap.theme || "midnight";
+  const widthMap = { compact: "680px", normal: "840px", wide: "1060px" };
+  document.documentElement.style.setProperty("--chat-font-size", `${ap.fontSize || 14}px`);
+  document.documentElement.style.setProperty("--chat-line-height", String(ap.lineHeight || 1.65));
+  document.documentElement.style.setProperty("--chat-max-width", widthMap[ap.messageWidth] || "840px");
+
+  const main = $("chatMain");
+  if (main) main.dataset.layout = ap.chatLayout || "stream";
+  document.body.classList.toggle("zen-mode", Boolean(ap.zenMode));
+
+  const zenBtn = $("btnZenMode");
+  if (zenBtn && Icons) {
+    zenBtn.innerHTML = Icons.svg(ap.zenMode ? "zenExit" : "zen", 15);
+  }
+  renderChatStageBackground();
+}
+
+function renderThemeGrid() {
+  const grid = $("themeGrid");
+  if (!grid || !Presets) return;
+  const activeTheme = (appearanceDraft && appearanceDraft.theme) || "midnight";
+  grid.innerHTML = "";
+  for (const t of Presets.THEMES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "theme-card" + (t.id === activeTheme ? " active" : "");
+    const sw = document.createElement("div");
+    sw.className = "theme-swatches";
+    for (const c of t.swatches) {
+      const sp = document.createElement("span");
+      sp.className = "theme-swatch";
+      sp.style.background = c;
+      sw.appendChild(sp);
+    }
+    const nm = document.createElement("div");
+    nm.className = "theme-card-name";
+    nm.textContent = t.name;
+    btn.append(sw, nm);
+    btn.onclick = () => {
+      if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+      appearanceDraft.theme = t.id;
+      applyAppearance(appearanceDraft);
+      renderThemeGrid();
+    };
+    grid.appendChild(btn);
+  }
+}
+
+function renderToneGrid(containerEl, activeToneId, onSelect) {
+  if (!containerEl || !Presets) return;
+  containerEl.innerHTML = "";
+  for (const tone of Presets.SOLID_TONES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tone-card" + (tone.id === activeToneId ? " active" : "");
+    const sw = document.createElement("div");
+    sw.className = "tone-swatch";
+    sw.style.background = tone.swatch;
+    const nm = document.createElement("div");
+    nm.className = "tone-name";
+    nm.textContent = tone.name;
+    btn.append(sw, nm);
+    btn.onclick = () => onSelect(tone.id);
+    containerEl.appendChild(btn);
+  }
+}
+
+function renderBgPresetGrid(containerEl, activePresetId, onSelect) {
+  if (!containerEl) return;
+  containerEl.innerHTML = "";
+  for (const p of getAllBgPresets()) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bg-preset-card" + (p.id === activePresetId ? " active" : "");
+    const thumb = document.createElement("div");
+    thumb.className = "bg-preset-thumb";
+    const img = document.createElement("img");
+    img.src = p.url;
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    thumb.appendChild(img);
+    btn.appendChild(thumb);
+    btn.onclick = () => onSelect(p.id);
+    containerEl.appendChild(btn);
+  }
+}
+
+function syncBgEditorUI(prefix, bgObj, charInfo = null) {
+  const modeSel = $(`${prefix}BgMode`);
+  const solidBlock = $(`${prefix}BgSolidBlock`);
+  const presetBlock = $(`${prefix}BgPresetBlock`);
+  const customBlock = $(`${prefix}BgCustomBlock`);
+  const adjustBlock = $(`${prefix}BgAdjustBlock`);
+  const customName = $(`${prefix}BgCustomName`);
+  const zoomInput = $(`${prefix}BgZoom`);
+  const dimInput = $(`${prefix}BgDim`);
+  const blurInput = $(`${prefix}BgBlur`);
+  const zoomVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgZoom`);
+  const dimVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgDim`);
+  const blurVal = $(`val${prefix.charAt(0).toUpperCase() + prefix.slice(1)}BgBlur`);
+
+  if (!modeSel || !bgObj) return;
+  modeSel.value = bgObj.mode;
+  solidBlock.classList.toggle("hidden", bgObj.mode !== "solid");
+  presetBlock.classList.toggle("hidden", bgObj.mode !== "preset");
+  customBlock.classList.toggle("hidden", bgObj.mode !== "custom");
+  const showAdjust = bgObj.mode === "preset" || (bgObj.mode === "custom" && Boolean(bgObj.fileUrl));
+  adjustBlock.classList.toggle("hidden", !showAdjust);
+
+  if (customName) {
+    customName.textContent = bgObj.fileName || "Görsel seçilmedi";
+  }
+  if (zoomInput) zoomInput.value = String(bgObj.zoom || 1);
+  if (dimInput) dimInput.value = String(bgObj.dim ?? 55);
+  if (blurInput) blurInput.value = String(bgObj.blur || 0);
+  if (zoomVal) zoomVal.textContent = `${Number(bgObj.zoom || 1).toFixed(2)}×`;
+  if (dimVal) dimVal.textContent = `${Math.round(bgObj.dim ?? 55)}%`;
+  if (blurVal) blurVal.textContent = `${Math.round(bgObj.blur || 0)} px`;
+
+  if (showAdjust) {
+    applyBgLayers($(`${prefix}BgPreviewBox`), $(`${prefix}BgPreviewImg`), $(`${prefix}BgPreviewDim`), bgObj, charInfo);
+  }
+}
+
+function fillAppearanceForm() {
+  if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+  const ap = appearanceDraft;
+  renderThemeGrid();
+  document.querySelectorAll("#layoutPicker .layout-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.layout === ap.chatLayout);
+  });
+  $("cfgFontSize").value = String(ap.fontSize);
+  $("valFontSize").textContent = `${ap.fontSize} px`;
+  $("cfgLineHeight").value = String(ap.lineHeight);
+  $("valLineHeight").textContent = Number(ap.lineHeight).toFixed(2);
+  $("cfgMsgWidth").value = ap.messageWidth;
+
+  renderToneGrid($("globalBgSolidGrid"), ap.background.solidTone, (toneId) => {
+    ap.background.solidTone = toneId;
+    fillAppearanceForm();
+    renderChatStageBackground();
+  });
+  renderBgPresetGrid($("globalBgPresetGrid"), ap.background.presetId, (presetId) => {
+    ap.background.presetId = presetId;
+    fillAppearanceForm();
+    renderChatStageBackground();
+  });
+  syncBgEditorUI("global", ap.background, activeCharacter);
+}
+
+async function saveAppearance(showNotification = true) {
+  if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+  const bg = appearanceDraft.background;
+  const payload = {
+    appearance: {
+      theme: appearanceDraft.theme,
+      chatLayout: appearanceDraft.chatLayout,
+      fontSize: appearanceDraft.fontSize,
+      lineHeight: appearanceDraft.lineHeight,
+      messageWidth: appearanceDraft.messageWidth,
+      zenMode: appearanceDraft.zenMode,
+      background: {
+        mode: bg.mode,
+        solidTone: bg.solidTone,
+        presetId: bg.presetId,
+        fileName: bg.fileName || "",
+        focusX: bg.focusX,
+        focusY: bg.focusY,
+        zoom: bg.zoom,
+        dim: bg.dim,
+        blur: bg.blur,
+      },
+    },
+  };
+  const next = await window.heyst.saveConfig(payload);
+  renderAppState(next);
+  if (showNotification) showToast("ok", "Görünüm ayarları kaydedildi.");
+}
+
+async function setZenMode(enabled) {
+  if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+  appearanceDraft.zenMode = Boolean(enabled);
+  applyAppearance(appearanceDraft);
+  await window.heyst.saveConfig({ appearance: { zenMode: Boolean(enabled) } });
+}
+
+// --- Hazir Avatar Galerisi & 1:1 Daire Kadraj Akisi ---
+async function refreshBuiltinAssets() {
+  try {
+    const res = await window.heyst.listBuiltinAssets();
+    if (res) {
+      builtinAssets = {
+        avatars: Array.isArray(res.avatars) ? res.avatars : [],
+        backgrounds: Array.isArray(res.backgrounds) ? res.backgrounds : [],
+      };
+    }
+  } catch {}
+}
+
+function openAvatarGallery(onPick) {
+  avatarGalleryCallback = onPick;
+  const grid = $("avatarGalleryGrid");
+  grid.innerHTML = "";
+
+  const items = [];
+  if (Presets && Array.isArray(Presets.SVG_AVATARS)) {
+    for (const a of Presets.SVG_AVATARS) {
+      items.push({
+        id: a.id,
+        name: a.name,
+        type: "svg",
+        url: Presets.getSvgAvatarDataUrl(a.id),
+      });
+    }
+  }
+  for (const b of builtinAssets.avatars || []) {
+    items.push({
+      id: b.id,
+      name: b.name,
+      type: "asset",
+      fileName: b.fileName,
+      url: b.url,
+    });
+  }
+
+  for (const item of items) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gallery-item";
+    const imgWrap = document.createElement("div");
+    imgWrap.className = "gallery-item-img";
+    const img = document.createElement("img");
+    img.src = item.url;
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    imgWrap.appendChild(img);
+    btn.appendChild(imgWrap);
+    btn.onclick = async () => {
+      $("avatarGalleryModal").classList.add("hidden");
+      if (!avatarGalleryCallback) return;
+      let dataUrl = "";
+      if (item.type === "svg") {
+        dataUrl = item.url;
+      } else {
+        const res = await window.heyst.readBuiltinImageDataUrl({
+          kind: "avatar",
+          fileName: item.fileName,
+        });
+        if (!res || !res.ok) {
+          showToast("err", (res && res.error) || "Görsel okunamadı.");
+          return;
+        }
+        dataUrl = res.dataUrl;
+      }
+      await avatarGalleryCallback(dataUrl, item.name);
+    };
+    grid.appendChild(btn);
+  }
+
+  $("avatarGalleryModal").classList.remove("hidden");
+}
+
+function updateCharAvatarPreviews() {
+  const info = {
+    name: $("ceName").value || "K",
+    color: (activeCharacter && activeCharacter.color) || "var(--accent)",
+    avatarUrl: charAvatarDraft.avatarUrl,
+    avatarThumbUrl: charAvatarDraft.avatarThumbUrl,
+  };
+  renderAvatarElement($("cePortraitPreview"), info, true);
+  renderAvatarElement($("ceAvatarPreview"), info, false);
+  $("btnCropCharAvatar").classList.toggle("hidden", !charAvatarDraft.avatar);
+}
+
+function updatePersonaAvatarPreviews() {
+  const info = {
+    name: $("peName").value || "K",
+    color: "#3b82f6",
+    avatarUrl: personaAvatarDraft.avatarUrl,
+    avatarThumbUrl: personaAvatarDraft.avatarThumbUrl,
+  };
+  renderAvatarElement($("pePortraitPreview"), info, true);
+  renderAvatarElement($("peAvatarPreview"), info, false);
+  $("btnCropPersonaAvatar").classList.toggle("hidden", !personaAvatarDraft.avatar);
+}
+
+async function applyCroppedAvatar(kind, sourceDataUrl, existingAvatarFile = "", initialCrop = null) {
+  if (!Cropper || !sourceDataUrl) return;
+  const cropped = await Cropper.openAvatarCropper({
+    dataUrl: sourceDataUrl,
+    initialCrop,
+    title: kind === "persona" ? "Persona Avatar Kadrajı (1:1 Daire)" : "Karakter Avatar Kadrajı (1:1 Daire)",
+  });
+  if (!cropped) return;
+
+  const saved = await window.heyst.saveAvatarPair({
+    kind,
+    originalDataUrl: existingAvatarFile ? "" : sourceDataUrl,
+    existingAvatarFile,
+    thumbDataUrl: cropped.thumbDataUrl,
+  });
+  if (!saved || !saved.ok) {
+    showToast("err", (saved && saved.error) || "Avatar kaydedilemedi.");
+    return;
+  }
+
+  if (kind === "persona") {
+    personaAvatarDraft = {
+      avatar: saved.avatar,
+      avatarUrl: saved.avatarUrl,
+      avatarThumb: saved.avatarThumb,
+      avatarThumbUrl: saved.avatarThumbUrl,
+      avatarCrop: cropped.crop,
+    };
+    $("peAvatar").value = saved.avatar;
+    $("peAvatarThumb").value = saved.avatarThumb;
+    updatePersonaAvatarPreviews();
+  } else {
+    charAvatarDraft = {
+      avatar: saved.avatar,
+      avatarUrl: saved.avatarUrl,
+      avatarThumb: saved.avatarThumb,
+      avatarThumbUrl: saved.avatarThumbUrl,
+      avatarCrop: cropped.crop,
+    };
+    $("ceAvatar").value = saved.avatar;
+    $("ceAvatarThumb").value = saved.avatarThumb;
+    updateCharAvatarPreviews();
+  }
+}
+
+// --- Karakter Vitrini ---
+function toggleShowcase(open) {
+  showcaseOpen = Boolean(open);
+  $("showcaseView").classList.toggle("hidden", !showcaseOpen);
+  $("chatView").classList.toggle("hidden", showcaseOpen);
+  $("btnOpenShowcase").classList.toggle("active", showcaseOpen);
+  if (showcaseOpen) {
+    renderShowcase();
+  } else {
+    renderChatStageBackground();
+  }
+}
+
+function renderShowcase() {
+  const tagBar = $("showcaseTagBar");
+  const grid = $("showcaseGrid");
+  if (!tagBar || !grid) return;
+
+  const q = ($("showcaseSearch").value || "").trim().toLocaleLowerCase("tr-TR");
+  const allTags = new Set();
+  for (const c of characters) {
+    for (const tg of c.tags || []) {
+      const clean = String(tg || "").trim();
+      if (clean) allTags.add(clean);
+    }
+  }
+
+  tagBar.innerHTML = "";
+  if (allTags.size > 0) {
+    const allBtn = document.createElement("button");
+    allBtn.className = "btn chip" + (!showcaseTagFilter ? " active" : "");
+    allBtn.textContent = "Tümü";
+    allBtn.onclick = () => {
+      showcaseTagFilter = "";
+      renderShowcase();
+    };
+    tagBar.appendChild(allBtn);
+
+    for (const tg of Array.from(allTags).sort((a, b) => a.localeCompare(b, "tr-TR"))) {
+      const b = document.createElement("button");
+      b.className = "btn chip" + (showcaseTagFilter === tg ? " active" : "");
+      b.textContent = tg;
+      b.onclick = () => {
+        showcaseTagFilter = showcaseTagFilter === tg ? "" : tg;
+        renderShowcase();
+      };
+      tagBar.appendChild(b);
+    }
+  }
+
+  const filtered = characters.filter((c) => {
+    if (showcaseTagFilter && !(c.tags || []).includes(showcaseTagFilter)) return false;
+    if (!q) return true;
+    const hay = [c.name, c.tagline, c.description, (c.tags || []).join(" ")]
+      .join(" ")
+      .toLocaleLowerCase("tr-TR");
+    return hay.includes(q);
+  });
+
+  grid.innerHTML = "";
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="muted" style="padding:18px;font-size:13px">Aramaya uygun karakter bulunamadı.</div>';
+    return;
+  }
+
+  for (const c of filtered) {
+    const card = document.createElement("div");
+    card.className = "char-card" + (activeCharacter && activeCharacter.id === c.id ? " active-card" : "");
+
+    const portrait = document.createElement("div");
+    portrait.className = "char-card-portrait";
+    portrait.style.background = c.color || "var(--accent)";
+    const pUrl = getPortraitAvatarUrl(c);
+    if (pUrl) {
+      const img = document.createElement("img");
+      img.src = pUrl;
+      img.alt = c.name;
+      portrait.appendChild(img);
+    } else {
+      portrait.textContent = (c.name || "?").slice(0, 1).toUpperCase();
+    }
+
+    const overlay = document.createElement("div");
+    overlay.className = "char-card-overlay";
+    overlay.innerHTML = `<div class="char-card-name">${escapeHtml(c.name)}</div>${c.tagline ? `<div class="char-card-tagline">${escapeHtml(c.tagline)}</div>` : ""}`;
+    portrait.appendChild(overlay);
+    portrait.onclick = async () => {
+      if (activeRequest) return;
+      await window.heyst.saveConfig({ lastCharacterId: c.id });
+      await refreshCharactersAndChats(c.id, null);
+      toggleShowcase(false);
+    };
+
+    const body = document.createElement("div");
+    body.className = "char-card-body";
+    const tagsDiv = document.createElement("div");
+    tagsDiv.className = "char-card-tags";
+    for (const tg of (c.tags || []).slice(0, 4)) {
+      const sp = document.createElement("span");
+      sp.className = "rec-tag";
+      sp.textContent = tg;
+      tagsDiv.appendChild(sp);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "char-card-actions";
+    const btnChat = document.createElement("button");
+    btnChat.className = "btn sm primary full";
+    btnChat.textContent = "Sohbet Et";
+    btnChat.onclick = async () => {
+      if (activeRequest) return;
+      await window.heyst.saveConfig({ lastCharacterId: c.id });
+      await refreshCharactersAndChats(c.id, null);
+      toggleShowcase(false);
+    };
+    const btnEdit = document.createElement("button");
+    btnEdit.className = "btn sm";
+    btnEdit.title = "Düzenle";
+    btnEdit.innerHTML = Icons ? Icons.svg("edit", 13) : "Düzenle";
+    btnEdit.onclick = () => openCharModal(c);
+    actions.append(btnChat, btnEdit);
+
+    body.append(tagsDiv, actions);
+    card.append(portrait, body);
+    grid.appendChild(card);
+  }
+}
+
+function getDateGroupLabel(ts) {
+  if (!ts) return "Daha Eski";
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startYesterday = startToday - 86400000;
+  const startWeek = startToday - 6 * 86400000;
+  if (ts >= startToday) return "Bugün";
+  if (ts >= startYesterday) return "Dün";
+  if (ts >= startWeek) return "Son 7 Gün";
+  return "Daha Eski";
 }
 
 // --- Swipe & Ceviri Yapisi Yardimcilari ---
@@ -264,12 +891,14 @@ function createProgressRing(percent, mode = "downloading", mini = false) {
 
 // --- Sag Cekmece Sekme Gecisi ---
 function switchDrawerTab(name) {
-  for (const k of ["settings", "roleplay", "translate"]) {
+  for (const k of ["appearance", "settings", "roleplay", "translate"]) {
     $("dtab_" + k).classList.toggle("active", k === name);
     $("dpane_" + k).classList.toggle("hidden", k !== name);
   }
   if (name === "translate") {
     refreshLocalTranslatorStatus();
+  } else if (name === "appearance") {
+    fillAppearanceForm();
   }
 }
 
@@ -323,6 +952,11 @@ function renderAppState(st) {
 
   fillSettingsForm(st.config);
   fillTranslationForm(st.config);
+  appearanceDraft = getCurrentAppearance();
+  applyAppearance(appearanceDraft);
+  if (!$("dpane_appearance").classList.contains("hidden")) {
+    fillAppearanceForm();
+  }
   renderActiveModelProfile(st);
   updateContextMeter();
 }
@@ -519,6 +1153,9 @@ function renderPersonaPanel() {
     renderAvatarElement($("activePersonaAvatar"), activePersona);
     $("activePersonaDesc").textContent = activePersona.description || "Açıklama eklenmemiş";
     $("cfgUserName").value = activePersona.name;
+    renderAvatarElement($("sidebarPersonaAvatar"), activePersona);
+    $("sidebarPersonaName").textContent = activePersona.name;
+    $("sidebarPersonaDesc").textContent = activePersona.description || "Roleplay kimliğini yönet";
   }
   $("btnDeletePersona").disabled = personas.length <= 1;
 }
@@ -527,13 +1164,17 @@ function openPersonaModal(personaObj = null) {
   $("personaModalTitle").textContent = personaObj ? "Personayı Düzenle" : "Yeni Persona";
   $("peId").value = personaObj ? personaObj.id : "";
   $("peAvatar").value = personaObj ? personaObj.avatar || "" : "";
+  $("peAvatarThumb").value = personaObj ? personaObj.avatarThumb || "" : "";
   $("peName").value = personaObj ? personaObj.name || "" : "";
   $("peDesc").value = personaObj ? personaObj.description || "" : "";
-  renderAvatarElement($("peAvatarPreview"), {
-    name: (personaObj && personaObj.name) || "K",
-    color: (personaObj && personaObj.color) || "#3b82f6",
-    avatarUrl: (personaObj && personaObj.avatarUrl) || "",
-  });
+  personaAvatarDraft = {
+    avatar: personaObj ? personaObj.avatar || "" : "",
+    avatarUrl: personaObj ? personaObj.avatarUrl || "" : "",
+    avatarThumb: personaObj ? personaObj.avatarThumb || "" : "",
+    avatarThumbUrl: personaObj ? personaObj.avatarThumbUrl || "" : "",
+    avatarCrop: personaObj ? personaObj.avatarCrop || null : null,
+  };
+  updatePersonaAvatarPreviews();
   $("personaModal").classList.remove("hidden");
 }
 
@@ -697,7 +1338,9 @@ async function refreshCharactersAndChats(selectCharId = null, selectChatId = nul
   fillAuthorsNoteForm();
   renderChatList();
   renderChatHeader();
+  renderChatStageBackground();
   renderMessages();
+  if (showcaseOpen) renderShowcase();
   await refreshLorebook();
   updateContextMeter();
 }
@@ -736,7 +1379,27 @@ function renderCharacterList() {
 function renderChatList() {
   const list = $("chatList");
   list.innerHTML = "";
-  for (const ch of chats) {
+  const query = ($("chatSearchInput") ? $("chatSearchInput").value : "").trim().toLocaleLowerCase("tr-TR");
+  const filtered = query
+    ? chats.filter((ch) => String(ch.title || "").toLocaleLowerCase("tr-TR").includes(query))
+    : chats;
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="muted" style="font-size:11.5px;padding:8px">${query ? "Eşleşen sohbet yok." : "Henüz sohbet yok."}</div>`;
+    return;
+  }
+
+  let lastGroup = "";
+  for (const ch of filtered) {
+    const groupLabel = getDateGroupLabel(ch.updatedAt || ch.createdAt);
+    if (groupLabel !== lastGroup) {
+      const gh = document.createElement("div");
+      gh.className = "chat-date-group";
+      gh.textContent = groupLabel;
+      list.appendChild(gh);
+      lastGroup = groupLabel;
+    }
+
     const item = document.createElement("div");
     item.className = "nav-item" + (activeChat && activeChat.id === ch.id ? " active" : "");
 
@@ -749,7 +1412,7 @@ function renderChatList() {
 
     const del = document.createElement("button");
     del.className = "nav-del";
-    del.textContent = "✕";
+    del.innerHTML = Icons ? Icons.svg("close", 12) : "✕";
     del.title = "Sohbeti sil";
     del.onclick = async (e) => {
       e.stopPropagation();
@@ -771,6 +1434,7 @@ function renderChatList() {
         renderChatList();
         renderMessages();
         updateContextMeter();
+        if (showcaseOpen) toggleShowcase(false);
       }
     };
     list.appendChild(item);
@@ -856,8 +1520,12 @@ function renderMessages(scrollBottom = true) {
     const isTranslatingThis = translatingMsgIds.has(msg.id);
     const sw = getActiveSwipe(msg);
 
+    const hasSwipes = msg.role === "assistant" && Array.isArray(msg.swipes) && msg.swipes.length > 1;
     const card = document.createElement("div");
-    card.className = "msg " + (msg.role === "user" ? "user" : "assistant");
+    card.className =
+      "msg " +
+      (msg.role === "user" ? "user" : "assistant") +
+      (hasSwipes ? " has-swipes" : "");
     card.dataset.msgId = msg.id;
 
     const head = document.createElement("div");
@@ -899,12 +1567,12 @@ function renderMessages(scrollBottom = true) {
     tools.className = "msg-tools";
 
     // Swipe cubugu (birden fazla alternatif varsa)
-    if (msg.role === "assistant" && Array.isArray(msg.swipes) && msg.swipes.length > 1) {
+    if (hasSwipes) {
       const sb = document.createElement("span");
       sb.className = "swipe-bar";
       const prev = document.createElement("button");
       prev.className = "swipe-btn";
-      prev.textContent = "◀";
+      prev.innerHTML = Icons ? Icons.svg("chevronLeft", 12) : "◀";
       prev.disabled = msg.activeSwipe <= 0 || Boolean(activeRequest);
       prev.onclick = async () => {
         msg.activeSwipe = Math.max(0, msg.activeSwipe - 1);
@@ -916,7 +1584,7 @@ function renderMessages(scrollBottom = true) {
       num.textContent = `${msg.activeSwipe + 1}/${msg.swipes.length}`;
       const next = document.createElement("button");
       next.className = "swipe-btn";
-      next.textContent = "▶";
+      next.innerHTML = Icons ? Icons.svg("chevronRight", 12) : "▶";
       next.disabled = msg.activeSwipe >= msg.swipes.length - 1 || Boolean(activeRequest);
       next.onclick = async () => {
         msg.activeSwipe = Math.min(msg.swipes.length - 1, msg.activeSwipe + 1);
@@ -933,7 +1601,8 @@ function renderMessages(scrollBottom = true) {
       if (sw.translated) {
         const btnToggleTr = document.createElement("button");
         btnToggleTr.className = "msg-tool" + (sw.showTranslated ? " active-tool" : "");
-        btnToggleTr.textContent = sw.showTranslated ? "Orijinali Gör" : "Çeviriyi Gör";
+        btnToggleTr.innerHTML = `${Icons ? Icons.svg("translate", 12) : ""}<span>${sw.showTranslated ? "Orijinal" : "Çeviri"}</span>`;
+        btnToggleTr.title = sw.showTranslated ? "Orijinali Gör" : "Çeviriyi Gör";
         btnToggleTr.onclick = async () => {
           updateActiveSwipe(msg, (cur) => ({ ...cur, showTranslated: !cur.showTranslated }));
           await window.heyst.saveChat(activeChat);
@@ -943,7 +1612,7 @@ function renderMessages(scrollBottom = true) {
 
         const btnReTr = document.createElement("button");
         btnReTr.className = "msg-tool";
-        btnReTr.textContent = isTranslatingThis ? "..." : "↻";
+        btnReTr.innerHTML = isTranslatingThis ? "..." : Icons ? Icons.svg("refresh", 12) : "↻";
         btnReTr.title = "Güncel sağlayıcıyla yeniden çevir";
         btnReTr.disabled = isTranslatingThis;
         btnReTr.onclick = () => translateSingleMessage(msg);
@@ -951,7 +1620,8 @@ function renderMessages(scrollBottom = true) {
       } else {
         const btnTr = document.createElement("button");
         btnTr.className = "msg-tool";
-        btnTr.textContent = isTranslatingThis ? "Çevriliyor..." : "Çevir";
+        btnTr.innerHTML = isTranslatingThis ? "<span>Çevriliyor...</span>" : `${Icons ? Icons.svg("translate", 12) : ""}<span>Çevir</span>`;
+        btnTr.title = "Mesajı çevir";
         btnTr.disabled = isTranslatingThis;
         btnTr.onclick = () => translateSingleMessage(msg);
         tools.appendChild(btnTr);
@@ -960,8 +1630,8 @@ function renderMessages(scrollBottom = true) {
       // Sohbet Dallandirma (Branch)
       const btnBranch = document.createElement("button");
       btnBranch.className = "msg-tool";
-      btnBranch.textContent = "Dallandır";
-      btnBranch.title = "Bu mesaja kadar olan geçmişi yeni bir sohbet olarak kopyala";
+      btnBranch.innerHTML = Icons ? Icons.svg("branch", 12) : "Dallandır";
+      btnBranch.title = "Bu mesaja kadar olan geçmişi yeni bir sohbet olarak dallandır";
       btnBranch.onclick = async () => {
         if (activeRequest) return;
         try {
@@ -978,14 +1648,16 @@ function renderMessages(scrollBottom = true) {
       if (msg.role === "assistant" && isLast && idx > 0) {
         const btnRegen = document.createElement("button");
         btnRegen.className = "msg-tool";
-        btnRegen.textContent = "Yeniden Üret";
+        btnRegen.innerHTML = `${Icons ? Icons.svg("refresh", 12) : ""}<span>Yenile</span>`;
+        btnRegen.title = "Yanıtı yeniden üret";
         btnRegen.onclick = () => regenerateLast();
         tools.appendChild(btnRegen);
       }
 
       const btnEdit = document.createElement("button");
       btnEdit.className = "msg-tool";
-      btnEdit.textContent = "Düzenle";
+      btnEdit.innerHTML = Icons ? Icons.svg("edit", 12) : "Düzenle";
+      btnEdit.title = "Düzenle";
       btnEdit.onclick = () => {
         editingMsgId = msg.id;
         renderMessages(false);
@@ -994,7 +1666,8 @@ function renderMessages(scrollBottom = true) {
 
       const btnCopy = document.createElement("button");
       btnCopy.className = "msg-tool";
-      btnCopy.textContent = "Kopyala";
+      btnCopy.innerHTML = Icons ? Icons.svg("copy", 12) : "Kopyala";
+      btnCopy.title = "Kopyala";
       btnCopy.onclick = () => {
         navigator.clipboard.writeText(getDisplayText(msg));
         showToast("ok", "Mesaj kopyalandı.");
@@ -1003,7 +1676,8 @@ function renderMessages(scrollBottom = true) {
 
       const btnDel = document.createElement("button");
       btnDel.className = "msg-tool danger";
-      btnDel.textContent = "Sil";
+      btnDel.innerHTML = Icons ? Icons.svg("trash", 12) : "Sil";
+      btnDel.title = "Sil";
       btnDel.onclick = async () => {
         if (activeRequest) return;
         activeChat.messages.splice(idx, 1);
@@ -1067,13 +1741,24 @@ function renderMessages(scrollBottom = true) {
 
 async function updateContextMeter() {
   const maxCtx = (appState && appState.config && appState.config.runtime.ctxSize) || 8192;
+  const textEl = $("ctxMeterText");
+  const fillEl = $("ctxMeterFill");
   if (!activeChat) {
-    $("ctxMeter").textContent = `Bağlam: 0 / ${maxCtx} token`;
+    if (textEl) textEl.textContent = `Bağlam: 0 / ${maxCtx} token`;
+    if (fillEl) {
+      fillEl.style.width = "0%";
+      fillEl.className = "ctx-fill ok";
+    }
     return;
   }
   const combined = activeChat.messages.map((m) => getModelText(m)).join("\n");
   const approx = await window.heyst.countTokens(combined);
-  $("ctxMeter").textContent = `Bağlam: ~${approx} / ${maxCtx} token`;
+  const pct = Math.min(100, Math.round((approx / Math.max(1, maxCtx)) * 100));
+  if (textEl) textEl.textContent = `Bağlam: ~${approx} / ${maxCtx} token (%${pct})`;
+  if (fillEl) {
+    fillEl.style.width = `${pct}%`;
+    fillEl.className = "ctx-fill " + (pct >= 85 ? "err" : pct >= 60 ? "warn" : "ok");
+  }
 }
 
 // --- Mesaj Gonderme, Yeniden Uretme, Devam Et ---
@@ -1955,7 +2640,7 @@ async function refreshBackupStats() {
   try {
     const stats = await window.heyst.getBackupStats();
     $("bakStatProfiles").textContent = `${stats.modelProfiles || 0} kayıtlı profil`;
-    $("bakStatChars").textContent = `${stats.characters || 0} karakter · ${stats.chats || 0} sohbet · ${stats.avatars || 0} avatar`;
+    $("bakStatChars").textContent = `${stats.characters || 0} karakter · ${stats.chats || 0} sohbet · ${stats.avatars || 0} avatar · ${stats.backgrounds || 0} arka plan`;
     $("bakStatPersonas").textContent = `${stats.personas || 0} persona · ${stats.loreEntries || 0} Lorebook kaydı`;
   } catch {}
 }
@@ -2022,22 +2707,49 @@ function updateRestoreButtonState() {
 }
 
 // --- Karakter Modali ---
+function refreshCharBgUI() {
+  if (!charBgDraft) charBgDraft = getDefaultBg(true);
+  const previewChar = {
+    color: (activeCharacter && activeCharacter.color) || "var(--accent)",
+    avatarUrl: charAvatarDraft.avatarUrl,
+  };
+  renderToneGrid($("charBgSolidGrid"), charBgDraft.solidTone, (toneId) => {
+    charBgDraft.solidTone = toneId;
+    refreshCharBgUI();
+  });
+  renderBgPresetGrid($("charBgPresetGrid"), charBgDraft.presetId, (presetId) => {
+    charBgDraft.presetId = presetId;
+    refreshCharBgUI();
+  });
+  syncBgEditorUI("char", charBgDraft, previewChar);
+}
+
 function openCharModal(charObj = null) {
   $("charModalTitle").textContent = charObj ? "Karakteri Düzenle" : "Yeni Karakter";
   $("ceId").value = charObj ? charObj.id : "";
   $("ceAvatar").value = charObj ? charObj.avatar || "" : "";
+  $("ceAvatarThumb").value = charObj ? charObj.avatarThumb || "" : "";
   $("ceName").value = charObj ? charObj.name : "";
   $("ceTagline").value = charObj ? charObj.tagline || "" : "";
+  $("ceTags").value = charObj && Array.isArray(charObj.tags) ? charObj.tags.join(", ") : "";
   $("ceDesc").value = charObj ? charObj.description || "" : "";
   $("cePers").value = charObj ? charObj.personality || "" : "";
   $("ceScen").value = charObj ? charObj.scenario || "" : "";
   $("ceFirst").value = charObj ? charObj.firstMessage || "" : "";
   $("ceSysPrompt").value = charObj ? charObj.systemPrompt || "" : "";
-  renderAvatarElement($("ceAvatarPreview"), {
-    name: (charObj && charObj.name) || "K",
-    color: (charObj && charObj.color) || "#5b8cff",
-    avatarUrl: (charObj && charObj.avatarUrl) || "",
-  });
+  charAvatarDraft = {
+    avatar: charObj ? charObj.avatar || "" : "",
+    avatarUrl: charObj ? charObj.avatarUrl || "" : "",
+    avatarThumb: charObj ? charObj.avatarThumb || "" : "",
+    avatarThumbUrl: charObj ? charObj.avatarThumbUrl || "" : "",
+    avatarCrop: charObj ? charObj.avatarCrop || null : null,
+  };
+  charBgDraft = {
+    ...getDefaultBg(true),
+    ...((charObj && charObj.background) || {}),
+  };
+  updateCharAvatarPreviews();
+  refreshCharBgUI();
   $("ceExportRow").classList.toggle("hidden", !charObj);
   $("btnDeleteChar").classList.toggle("hidden", !charObj || characters.length <= 1);
   $("charModal").classList.remove("hidden");
@@ -2055,11 +2767,185 @@ function bindEvents() {
   $("winMax").onclick = () => window.heyst.toggleMaximize();
   $("winClose").onclick = () => window.heyst.closeWindow();
   window.heyst.onMaximizedChange((isMax) => {
-    $("winMax").textContent = isMax ? "❐" : "□";
+    if (Icons) $("winMax").innerHTML = Icons.svg(isMax ? "restore" : "maximize", 12);
+    else $("winMax").textContent = isMax ? "❐" : "□";
   });
 
   $("btnToggleLeft").onclick = () => $("leftSidebar").classList.toggle("collapsed");
   $("btnToggleRight").onclick = () => $("rightDrawer").classList.toggle("collapsed");
+  $("btnZenMode").onclick = () => setZenMode(!(appearanceDraft && appearanceDraft.zenMode));
+  $("btnZenFromDrawer").onclick = () => setZenMode(true);
+  $("btnExitZen").onclick = () => setZenMode(false);
+  $("btnOpenShowcase").onclick = () => toggleShowcase(!showcaseOpen);
+  $("btnBackToChat").onclick = () => toggleShowcase(false);
+  $("showcaseSearch").oninput = () => renderShowcase();
+  $("btnShowcaseNewChar").onclick = () => openCharModal(null);
+  $("btnShowcaseImport").onclick = async () => {
+    const res = await window.heyst.importCardDialog();
+    await handleCardImportResult(res);
+  };
+  $("chatSearchInput").oninput = () => renderChatList();
+  $("sidebarPersonaCard").onclick = () => openPersonaModal(activePersona);
+
+  // Escape ile modal kapat veya Zen modundan cik
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const modalIds = [
+      "avatarCropModal",
+      "avatarGalleryModal",
+      "loreModal",
+      "personaModal",
+      "charModal",
+      "backupModal",
+      "modelsModal",
+    ];
+    for (const id of modalIds) {
+      const el = $(id);
+      if (el && !el.classList.contains("hidden")) {
+        if (id === "avatarCropModal") $("btnCropCancel").click();
+        else el.classList.add("hidden");
+        return;
+      }
+    }
+    if (document.body.classList.contains("zen-mode")) {
+      setZenMode(false);
+    }
+  });
+
+  // Gorunum Sekmesi Olaylari
+  document.querySelectorAll("#layoutPicker .layout-btn").forEach((btn) => {
+    btn.onclick = () => {
+      if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+      appearanceDraft.chatLayout = btn.dataset.layout;
+      applyAppearance(appearanceDraft);
+      fillAppearanceForm();
+    };
+  });
+  $("cfgFontSize").oninput = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.fontSize = Number($("cfgFontSize").value) || 14;
+    $("valFontSize").textContent = `${appearanceDraft.fontSize} px`;
+    applyAppearance(appearanceDraft);
+  };
+  $("cfgLineHeight").oninput = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.lineHeight = Number($("cfgLineHeight").value) || 1.65;
+    $("valLineHeight").textContent = Number(appearanceDraft.lineHeight).toFixed(2);
+    applyAppearance(appearanceDraft);
+  };
+  $("cfgMsgWidth").onchange = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.messageWidth = $("cfgMsgWidth").value;
+    applyAppearance(appearanceDraft);
+  };
+  $("globalBgMode").onchange = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.background.mode = $("globalBgMode").value;
+    fillAppearanceForm();
+    renderChatStageBackground();
+  };
+  $("btnPickGlobalBg").onclick = async () => {
+    const res = await window.heyst.pickBackgroundImage();
+    if (!res || !res.ok) return;
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.background.mode = "custom";
+    appearanceDraft.background.fileName = res.fileName;
+    appearanceDraft.background.fileUrl = res.fileUrl;
+    fillAppearanceForm();
+    renderChatStageBackground();
+  };
+  $("btnClearGlobalBg").onclick = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    appearanceDraft.background.fileName = "";
+    appearanceDraft.background.fileUrl = "";
+    appearanceDraft.background.mode = "solid";
+    fillAppearanceForm();
+    renderChatStageBackground();
+  };
+  for (const [id, key] of [
+    ["globalBgZoom", "zoom"],
+    ["globalBgDim", "dim"],
+    ["globalBgBlur", "blur"],
+  ]) {
+    $(id).oninput = () => {
+      if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+      appearanceDraft.background[key] = Number($(id).value);
+      syncBgEditorUI("global", appearanceDraft.background, activeCharacter);
+      renderChatStageBackground();
+    };
+  }
+  $("btnResetGlobalBg").onclick = () => {
+    if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+    Object.assign(appearanceDraft.background, { focusX: 50, focusY: 50, zoom: 1, dim: 55, blur: 0 });
+    fillAppearanceForm();
+    renderChatStageBackground();
+  };
+  $("btnSaveAppearance").onclick = () => saveAppearance(true);
+
+  if (Cropper) {
+    Cropper.bindBgStagePreview({
+      boxEl: $("globalBgPreviewBox"),
+      getBg: () => appearanceDraft && appearanceDraft.background,
+      onUpdate: (patch) => {
+        if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+        Object.assign(appearanceDraft.background, patch);
+        syncBgEditorUI("global", appearanceDraft.background, activeCharacter);
+        renderChatStageBackground();
+      },
+    });
+    Cropper.bindBgStagePreview({
+      boxEl: $("charBgPreviewBox"),
+      getBg: () => charBgDraft,
+      onUpdate: (patch) => {
+        if (!charBgDraft) charBgDraft = getDefaultBg(true);
+        Object.assign(charBgDraft, patch);
+        refreshCharBgUI();
+      },
+    });
+  }
+
+  // Hazir Avatar Galerisi Kapatma
+  $("btnCloseAvatarGallery").onclick = () => $("avatarGalleryModal").classList.add("hidden");
+
+  // Karakter Ozel Arka Plan Olaylari
+  $("charBgMode").onchange = () => {
+    if (!charBgDraft) charBgDraft = getDefaultBg(true);
+    charBgDraft.mode = $("charBgMode").value;
+    refreshCharBgUI();
+  };
+  $("btnPickCharBg").onclick = async () => {
+    const res = await window.heyst.pickBackgroundImage();
+    if (!res || !res.ok) return;
+    if (!charBgDraft) charBgDraft = getDefaultBg(true);
+    charBgDraft.mode = "custom";
+    charBgDraft.fileName = res.fileName;
+    charBgDraft.fileUrl = res.fileUrl;
+    refreshCharBgUI();
+  };
+  $("btnClearCharBg").onclick = () => {
+    if (!charBgDraft) charBgDraft = getDefaultBg(true);
+    charBgDraft.fileName = "";
+    charBgDraft.fileUrl = "";
+    charBgDraft.mode = "inherit";
+    refreshCharBgUI();
+  };
+  for (const [id, key] of [
+    ["charBgZoom", "zoom"],
+    ["charBgDim", "dim"],
+    ["charBgBlur", "blur"],
+  ]) {
+    $(id).oninput = () => {
+      if (!charBgDraft) charBgDraft = getDefaultBg(true);
+      charBgDraft[key] = Number($(id).value);
+      refreshCharBgUI();
+    };
+  }
+  $("btnResetCharBg").onclick = () => {
+    if (!charBgDraft) charBgDraft = getDefaultBg(true);
+    Object.assign(charBgDraft, { focusX: 50, focusY: 50, zoom: 1, dim: 55, blur: 0 });
+    refreshCharBgUI();
+  };
+
   $("modelPill").onclick = () => openModelsModal("local");
   $("btnOpenModels").onclick = () => openModelsModal("local");
   $("btnOpenBackup").onclick = () => openBackupModal("create");
@@ -2257,18 +3143,25 @@ function bindEvents() {
     else if (res && !res.canceled) showToast("err", res.error || "Dışa aktarma başarısız.", 3500);
   };
 
+  $("btnPickCharGallery").onclick = () => {
+    openAvatarGallery((dataUrl) => applyCroppedAvatar("char", dataUrl));
+  };
   $("btnPickCharAvatar").onclick = async () => {
-    const res = await window.heyst.pickCharacterAvatar();
+    const res = await window.heyst.pickImageData({ title: "Karakter Portre Görseli Seç (832×1216 önerilir)" });
     if (!res || !res.ok) return;
-    $("ceAvatar").value = res.fileName;
-    renderAvatarElement($("ceAvatarPreview"), {
-      name: $("ceName").value || "K",
-      avatarUrl: res.avatarUrl,
-    });
+    await applyCroppedAvatar("char", res.dataUrl);
+  };
+  $("btnCropCharAvatar").onclick = async () => {
+    if (!charAvatarDraft.avatar) return;
+    const res = await window.heyst.readAvatarDataUrl(charAvatarDraft.avatar);
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Avatar okunamadı.");
+    await applyCroppedAvatar("char", res.dataUrl, charAvatarDraft.avatar, charAvatarDraft.avatarCrop);
   };
   $("btnClearCharAvatar").onclick = () => {
+    charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
     $("ceAvatar").value = "";
-    renderAvatarElement($("ceAvatarPreview"), { name: $("ceName").value || "K" });
+    $("ceAvatarThumb").value = "";
+    updateCharAvatarPreviews();
   };
 
   $("btnNewChar").onclick = () => openCharModal(null);
@@ -2277,16 +3170,33 @@ function bindEvents() {
   $("btnCancelChar").onclick = () => $("charModal").classList.add("hidden");
 
   $("btnSaveChar").onclick = async () => {
+    const bgPayload = charBgDraft
+      ? {
+          mode: charBgDraft.mode,
+          solidTone: charBgDraft.solidTone,
+          presetId: charBgDraft.presetId,
+          fileName: charBgDraft.fileName || "",
+          focusX: charBgDraft.focusX,
+          focusY: charBgDraft.focusY,
+          zoom: charBgDraft.zoom,
+          dim: charBgDraft.dim,
+          blur: charBgDraft.blur,
+        }
+      : undefined;
     const saved = await window.heyst.saveCharacter({
       id: $("ceId").value || undefined,
       avatar: $("ceAvatar").value,
+      avatarThumb: $("ceAvatarThumb").value,
+      avatarCrop: charAvatarDraft.avatarCrop,
       name: $("ceName").value,
       tagline: $("ceTagline").value,
+      tags: $("ceTags").value,
       description: $("ceDesc").value,
       personality: $("cePers").value,
       scenario: $("ceScen").value,
       firstMessage: $("ceFirst").value,
       systemPrompt: $("ceSysPrompt").value,
+      background: bgPayload,
     });
     $("charModal").classList.add("hidden");
     await window.heyst.saveConfig({ lastCharacterId: saved.id });
@@ -2319,19 +3229,25 @@ function bindEvents() {
   $("btnClosePersona").onclick = () => $("personaModal").classList.add("hidden");
   $("btnCancelPersona").onclick = () => $("personaModal").classList.add("hidden");
 
+  $("btnPickPersonaGallery").onclick = () => {
+    openAvatarGallery((dataUrl) => applyCroppedAvatar("persona", dataUrl));
+  };
   $("btnPickPersonaAvatar").onclick = async () => {
-    const res = await window.heyst.pickPersonaAvatar();
+    const res = await window.heyst.pickImageData({ title: "Persona Portre Görseli Seç (832×1216 önerilir)" });
     if (!res || !res.ok) return;
-    $("peAvatar").value = res.fileName;
-    renderAvatarElement($("peAvatarPreview"), {
-      name: $("peName").value || "K",
-      color: "#3b82f6",
-      avatarUrl: res.avatarUrl,
-    });
+    await applyCroppedAvatar("persona", res.dataUrl);
+  };
+  $("btnCropPersonaAvatar").onclick = async () => {
+    if (!personaAvatarDraft.avatar) return;
+    const res = await window.heyst.readAvatarDataUrl(personaAvatarDraft.avatar);
+    if (!res || !res.ok) return showToast("err", (res && res.error) || "Avatar okunamadı.");
+    await applyCroppedAvatar("persona", res.dataUrl, personaAvatarDraft.avatar, personaAvatarDraft.avatarCrop);
   };
   $("btnClearPersonaAvatar").onclick = () => {
+    personaAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
     $("peAvatar").value = "";
-    renderAvatarElement($("peAvatarPreview"), { name: $("peName").value || "K", color: "#3b82f6" });
+    $("peAvatarThumb").value = "";
+    updatePersonaAvatarPreviews();
   };
 
   $("btnSavePersona").onclick = async () => {
@@ -2340,6 +3256,8 @@ function bindEvents() {
       name: $("peName").value,
       description: $("peDesc").value,
       avatar: $("peAvatar").value,
+      avatarThumb: $("peAvatarThumb").value,
+      avatarCrop: personaAvatarDraft.avatarCrop,
     });
     await window.heyst.setActivePersona(saved.id);
     $("personaModal").classList.add("hidden");
@@ -2650,6 +3568,7 @@ function bindEvents() {
 
 // --- Baslangic ---
 (async () => {
+  hydrateStaticIcons();
   bindEvents();
   const [st, gpu, queue, isMax, localTr] = await Promise.all([
     window.heyst.getState(),
@@ -2659,11 +3578,14 @@ function bindEvents() {
     window.heyst.getLocalTranslatorStatus(),
   ]);
 
-  $("winMax").textContent = isMax ? "❐" : "□";
+  await refreshBuiltinAssets();
+  if (Icons) $("winMax").innerHTML = Icons.svg(isMax ? "restore" : "maximize", 12);
+  else $("winMax").textContent = isMax ? "❐" : "□";
   downloadQueue = Array.isArray(queue) ? queue : [];
   renderLocalTranslatorStatus(localTr);
   await refreshPersonas();
   renderAppState(st);
+  fillAppearanceForm();
   await refreshLocalModels();
   await refreshCharactersAndChats();
 

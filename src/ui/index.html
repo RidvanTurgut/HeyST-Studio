@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="midnight">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' file: data:;" />
@@ -11,7 +11,7 @@
   <!-- Ozel ince ust baslik cubugu -->
   <header class="titlebar">
     <div class="tb-left">
-      <button id="btnToggleLeft" class="tb-icon-btn" title="Sol paneli aç/kapat">☰</button>
+      <button id="btnToggleLeft" class="tb-icon-btn" title="Sol paneli aç/kapat" data-icon="menu"></button>
       <div class="brand">
         <span class="brand-dot">H</span>
         <span class="brand-name">HeyST Studio</span>
@@ -20,7 +20,7 @@
       <button id="modelPill" class="model-pill" title="Model seç, değiştir veya indir">
         <span id="modelDot" class="status-dot idle"></span>
         <span id="modelPillText">Model seçilmedi</span>
-        <span class="pill-caret">▾</span>
+        <span class="pill-caret" data-icon="chevronDown" data-size="13"></span>
       </button>
 
       <button id="btnStopVram" class="tb-chip hidden" title="Modeli durdur ve VRAM boşalt">VRAM Boşalt</button>
@@ -31,15 +31,25 @@
         <span id="tbDownloadRing"></span>
         <span id="tbDownloadText">0%</span>
       </button>
-      <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">Modeller</button>
-      <button id="btnOpenBackup" class="tb-btn" title="Modüler .stbak Yedekleme ve Geri Yükleme">Yedek</button>
-      <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">Loglar</button>
-      <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat">⚙</button>
+      <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">
+        <span data-icon="box" data-size="14"></span>
+        <span>Modeller</span>
+      </button>
+      <button id="btnOpenBackup" class="tb-btn" title="Modüler .stbak Yedekleme ve Geri Yükleme">
+        <span data-icon="backup" data-size="14"></span>
+        <span>Yedek</span>
+      </button>
+      <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">
+        <span data-icon="logs" data-size="14"></span>
+        <span>Loglar</span>
+      </button>
+      <button id="btnZenMode" class="tb-icon-btn" title="Odak (Zen) Modu (Esc ile çık)" data-icon="zen" data-size="15"></button>
+      <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat" data-icon="settings" data-size="16"></button>
 
       <div class="win-controls">
-        <button id="winMin" class="win-btn" title="Küçült">—</button>
-        <button id="winMax" class="win-btn" title="Büyüt">□</button>
-        <button id="winClose" class="win-btn close" title="Kapat">✕</button>
+        <button id="winMin" class="win-btn" title="Küçült" data-icon="minimize" data-size="13"></button>
+        <button id="winMax" class="win-btn" title="Büyüt" data-icon="maximize" data-size="12"></button>
+        <button id="winClose" class="win-btn close" title="Kapat" data-icon="close" data-size="14"></button>
       </div>
     </div>
   </header>
@@ -60,7 +70,14 @@
     <!-- Sol Panel: Karakterler & Sohbetler -->
     <aside id="leftSidebar" class="sidebar left">
       <div class="sidebar-top">
-        <button id="btnNewChat" class="btn primary full">+ Yeni Sohbet</button>
+        <button id="btnNewChat" class="btn primary full icon-btn">
+          <span data-icon="plus" data-size="14"></span>
+          <span>Yeni Sohbet</span>
+        </button>
+        <button id="btnOpenShowcase" class="btn full icon-btn" style="margin-top:6px">
+          <span data-icon="grid" data-size="14"></span>
+          <span>Karakter Vitrini</span>
+        </button>
       </div>
 
       <div class="sidebar-section">
@@ -79,7 +96,24 @@
         <div class="sec-head">
           <span>SOHBETLER</span>
         </div>
+        <div class="search-field">
+          <span class="search-ico" data-icon="search" data-size="13"></span>
+          <input type="text" id="chatSearchInput" placeholder="Sohbetlerde ara..." />
+        </div>
         <div id="chatList" class="nav-list"></div>
+      </div>
+
+      <!-- Hizli Aktif Persona Karti -->
+      <div id="sidebarPersonaCard" class="sidebar-persona-card" title="Aktif personayı değiştir veya düzenle">
+        <div id="sidebarPersonaAvatar" class="mini-avatar lg circle">K</div>
+        <div class="sidebar-persona-info">
+          <div class="sidebar-persona-top">
+            <span id="sidebarPersonaName" class="sidebar-persona-name">Kullanıcı</span>
+            <span class="sidebar-persona-badge">Persona</span>
+          </div>
+          <div id="sidebarPersonaDesc" class="sidebar-persona-desc muted">Roleplay kimliğini yönet</div>
+        </div>
+        <span class="muted" data-icon="edit" data-size="13"></span>
       </div>
 
       <div class="sidebar-footer">
@@ -87,53 +121,212 @@
       </div>
     </aside>
 
-    <!-- Orta Alan: Sohbet Akisi -->
-    <main class="chat-main">
+    <!-- Orta Alan: Atmosferik Sohbet Sahnesi & Karakter Vitrini -->
+    <main id="chatMain" class="chat-main" data-layout="stream">
+      <!-- Atmosferik arka plan katmani -->
+      <div id="chatStageBg" class="chat-stage-bg" aria-hidden="true">
+        <div id="chatStageImg" class="chat-stage-img"></div>
+        <div id="chatStageDim" class="chat-stage-dim"></div>
+      </div>
+
+      <!-- Zen Modu cikis dugmesi -->
+      <button id="btnExitZen" class="zen-exit-btn hidden" title="Odak Modundan Çık (Esc)">
+        <span data-icon="zenExit" data-size="14"></span>
+        <span>Odak Modundan Çık</span>
+      </button>
+
       <!-- Kalici motor/model uyari cubugu -->
       <div id="bannerBox" class="banner hidden"></div>
 
-      <div class="chat-header">
-        <div class="chat-char-info">
-          <div id="chatAvatar" class="avatar">A</div>
-          <div class="chat-char-text">
-            <div id="chatCharName" class="chat-char-name">Anlatıcı</div>
-            <div id="chatCharTag" class="chat-char-tag"></div>
+      <!-- Gorunum 1: Sohbet Akisi -->
+      <section id="chatView" class="chat-view">
+        <div class="chat-header">
+          <div class="chat-char-info">
+            <div id="chatAvatar" class="avatar circle">A</div>
+            <div class="chat-char-text">
+              <div id="chatCharName" class="chat-char-name">Anlatıcı</div>
+              <div id="chatCharTag" class="chat-char-tag"></div>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <button id="btnEditChar" class="btn sm icon-btn">
+              <span data-icon="edit" data-size="13"></span>
+              <span>Düzenle</span>
+            </button>
+            <button id="btnResetChat" class="btn sm icon-btn">
+              <span data-icon="refresh" data-size="13"></span>
+              <span>Yenile</span>
+            </button>
           </div>
         </div>
-        <div class="chat-header-actions">
-          <button id="btnEditChar" class="btn sm">Karakteri Düzenle</button>
-          <button id="btnResetChat" class="btn sm">Sohbeti Yenile</button>
-        </div>
-      </div>
 
-      <div id="messageList" class="message-list"></div>
+        <div id="messageList" class="message-list"></div>
 
-      <div class="composer-wrap">
-        <div class="composer">
-          <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
-          <div class="composer-actions">
-            <button id="btnContinue" class="btn sm" title="Karakterin son yanıtını kaldığı yerden sürdür">Devam Et</button>
-            <button id="btnSend" class="btn primary">Gönder</button>
-            <button id="btnAbort" class="btn danger hidden">Durdur</button>
+        <div class="composer-wrap">
+          <div class="composer">
+            <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
+            <div class="composer-actions">
+              <button id="btnContinue" class="btn sm icon-btn" title="Karakterin son yanıtını kaldığı yerden sürdür">
+                <span data-icon="play" data-size="12"></span>
+                <span>Devam Et</span>
+              </button>
+              <button id="btnSend" class="btn primary icon-btn">
+                <span data-icon="send" data-size="13"></span>
+                <span>Gönder</span>
+              </button>
+              <button id="btnAbort" class="btn danger icon-btn hidden">
+                <span data-icon="stop" data-size="13"></span>
+                <span>Durdur</span>
+              </button>
+            </div>
+          </div>
+          <div class="composer-meta">
+            <div class="ctx-meter-wrap" id="ctxMeter">
+              <div class="ctx-bar"><div id="ctxMeterFill" class="ctx-fill ok" style="width:0%"></div></div>
+              <span id="ctxMeterText">Bağlam: 0 / 8192 token</span>
+            </div>
+            <span id="speedMeter"></span>
           </div>
         </div>
-        <div class="composer-meta">
-          <span id="ctxMeter">Bağlam: 0 / 8192 token</span>
-          <span id="speedMeter"></span>
+      </section>
+
+      <!-- Gorunum 2: Karakter Vitrini (832x1216 portre kartlari) -->
+      <section id="showcaseView" class="showcase-view hidden">
+        <div class="showcase-head">
+          <div class="showcase-title-group">
+            <button id="btnBackToChat" class="btn sm icon-btn">
+              <span data-icon="arrowLeft" data-size="14"></span>
+              <span>Sohbete Dön</span>
+            </button>
+            <h2>Karakter Vitrini</h2>
+          </div>
+          <div class="showcase-actions">
+            <div class="search-field compact">
+              <span class="search-ico" data-icon="search" data-size="13"></span>
+              <input type="text" id="showcaseSearch" placeholder="İsim, etiket veya açıklama ara..." />
+            </div>
+            <button id="btnShowcaseImport" class="btn sm icon-btn">
+              <span data-icon="upload" data-size="13"></span>
+              <span>Kart İçe Aktar</span>
+            </button>
+            <button id="btnShowcaseNewChar" class="btn sm primary icon-btn">
+              <span data-icon="plus" data-size="13"></span>
+              <span>Yeni Karakter</span>
+            </button>
+          </div>
         </div>
-      </div>
+        <div id="showcaseTagBar" class="showcase-tag-bar"></div>
+        <div id="showcaseGrid" class="showcase-grid"></div>
+      </section>
     </main>
 
-    <!-- Sag Cekmece: 3 Sekmeli (Ayarlar / Roleplay / Ceviri) -->
+    <!-- Sag Cekmece: 4 Sekmeli (Gorunum / Ayarlar / Roleplay / Ceviri) -->
     <aside id="rightDrawer" class="sidebar right">
       <div class="drawer-tabs">
-        <button id="dtab_settings" class="drawer-tab active" data-dtab="settings">Ayarlar</button>
+        <button id="dtab_appearance" class="drawer-tab active" data-dtab="appearance">Görünüm</button>
+        <button id="dtab_settings" class="drawer-tab" data-dtab="settings">Ayarlar</button>
         <button id="dtab_roleplay" class="drawer-tab" data-dtab="roleplay">Roleplay</button>
         <button id="dtab_translate" class="drawer-tab" data-dtab="translate">Çeviri</button>
       </div>
 
-      <!-- Sekme 1: Ayarlar (Genel, Yanit Ornekleme, RTX Motor) -->
-      <div id="dpane_settings" class="drawer-scroll">
+      <!-- Sekme 1: Gorunum (Tema, Duzen, Tipografi, Genel Arka Plan) -->
+      <div id="dpane_appearance" class="drawer-scroll">
+        <div class="drawer-block">
+          <div class="sec-head"><span>TEMA PALETİ</span></div>
+          <div id="themeGrid" class="theme-grid"></div>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span>SOHBET DÜZENİ</span></div>
+          <div id="layoutPicker" class="layout-picker">
+            <button class="layout-btn" data-layout="stream">Modern Akış</button>
+            <button class="layout-btn" data-layout="bubble">Balon</button>
+            <button class="layout-btn" data-layout="novel">Roman</button>
+          </div>
+          <button id="btnZenFromDrawer" class="btn sm full icon-btn" style="margin-top:8px">
+            <span data-icon="zen" data-size="13"></span>
+            <span>Odak (Zen) Modunu Aç</span>
+          </button>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span>TİPOGRAFİ</span></div>
+          <div class="slider-row">
+            <label>Yazı Boyutu <span id="valFontSize">14 px</span></label>
+            <input type="range" id="cfgFontSize" min="12" max="18" step="1" />
+          </div>
+          <div class="slider-row">
+            <label>Satır Aralığı <span id="valLineHeight">1.65</span></label>
+            <input type="range" id="cfgLineHeight" min="1.4" max="1.95" step="0.05" />
+          </div>
+          <label>Mesaj Genişliği</label>
+          <select id="cfgMsgWidth">
+            <option value="compact">Dar (Odaklı okuma)</option>
+            <option value="normal">Normal (Önerilen)</option>
+            <option value="wide">Geniş</option>
+          </select>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span>GENEL SAHNE ARKA PLANI</span></div>
+          <label>Arka Plan Modu</label>
+          <select id="globalBgMode">
+            <option value="solid">Düz / Tonlu Tema</option>
+            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+          </select>
+
+          <div id="globalBgSolidBlock" class="bg-sub-block">
+            <label>Koyu Ton Seçimi</label>
+            <div id="globalBgSolidGrid" class="tone-grid"></div>
+          </div>
+
+          <div id="globalBgPresetBlock" class="bg-sub-block hidden">
+            <label>Hazır Sahneler</label>
+            <div id="globalBgPresetGrid" class="bg-preset-grid"></div>
+            <div class="muted" style="font-size:10.5px;margin-top:5px">Kendi hazır görsellerini <code>src/ui/assets/backgrounds/</code> klasörüne ekleyebilirsin.</div>
+          </div>
+
+          <div id="globalBgCustomBlock" class="bg-sub-block hidden">
+            <div class="btn-row-tight">
+              <button id="btnPickGlobalBg" class="btn sm primary icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Seç</span>
+              </button>
+              <button id="btnClearGlobalBg" class="btn sm danger">Kaldır</button>
+            </div>
+            <div id="globalBgCustomName" class="muted" style="font-size:11px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Görsel seçilmedi</div>
+          </div>
+
+          <div id="globalBgAdjustBlock" class="bg-sub-block hidden">
+            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <div id="globalBgPreviewBox" class="bg-preview-16x9">
+              <div id="globalBgPreviewImg" class="bg-preview-img"></div>
+              <div id="globalBgPreviewDim" class="bg-preview-dim"></div>
+              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+            </div>
+            <div class="slider-row" style="margin-top:8px">
+              <label>Yakınlaştırma <span id="valGlobalBgZoom">1.00×</span></label>
+              <input type="range" id="globalBgZoom" min="1" max="2.5" step="0.05" />
+            </div>
+            <div class="slider-row">
+              <label>Karartma <span id="valGlobalBgDim">55%</span></label>
+              <input type="range" id="globalBgDim" min="0" max="90" step="1" />
+            </div>
+            <div class="slider-row">
+              <label>Bulanıklık <span id="valGlobalBgBlur">0 px</span></label>
+              <input type="range" id="globalBgBlur" min="0" max="24" step="1" />
+            </div>
+            <button id="btnResetGlobalBg" class="btn sm full">Odak ve Efektleri Sıfırla</button>
+          </div>
+
+          <button id="btnSaveAppearance" class="btn primary full" style="margin-top:10px">Görünüm Ayarlarını Kaydet</button>
+        </div>
+      </div>
+
+      <!-- Sekme 2: Ayarlar (Genel, Yanit Ornekleme, RTX Motor) -->
+      <div id="dpane_settings" class="drawer-scroll hidden">
         <div class="drawer-block">
           <div class="sec-head"><span>GENEL</span></div>
           <label>Kullanıcı Adın ({{user}})</label>
@@ -223,7 +416,7 @@
         </div>
       </div>
 
-      <!-- Sekme 2: Roleplay (Persona, Author's Note, Lorebook) -->
+      <!-- Sekme 3: Roleplay (Persona, Author's Note, Lorebook) -->
       <div id="dpane_roleplay" class="drawer-scroll hidden">
         <!-- Persona -->
         <div class="drawer-block">
@@ -232,7 +425,7 @@
             <button id="btnNewPersona" class="link-btn">+ Yeni</button>
           </div>
           <div class="persona-active-card">
-            <div id="activePersonaAvatar" class="mini-avatar lg">K</div>
+            <div id="activePersonaAvatar" class="mini-avatar lg circle">K</div>
             <div class="persona-active-info">
               <select id="personaSelect"></select>
               <div id="activePersonaDesc" class="persona-desc-preview muted">Açıklama yok</div>
@@ -282,7 +475,7 @@
         </div>
       </div>
 
-      <!-- Sekme 3: Ceviri (Mod, Saglayici, Dil, Yerel Model) -->
+      <!-- Sekme 4: Ceviri (Mod, Saglayici, Dil, Yerel Model) -->
       <div id="dpane_translate" class="drawer-scroll hidden">
         <div class="drawer-block">
           <div class="sec-head"><span>ÇEVİRİ MODU</span></div>
@@ -337,7 +530,6 @@
           <p class="small-note">Roleplay içindeki <code>*italik eylem*</code> ve <code>"diyalog"</code> işaretleri çeviri sırasında otomatik korunur.</p>
         </div>
 
-        <!-- Saglayiciya ozel ayarlar -->
         <div id="trLibreBlock" class="drawer-block hidden">
           <div class="sec-head"><span>LIBRETRANSLATE / LINGVA</span></div>
           <label>Sunucu URL</label>
@@ -357,7 +549,6 @@
           <button id="btnSaveTranslation" class="btn primary full">Çeviri Ayarlarını Kaydet</button>
         </div>
 
-        <!-- Yerel CPU Model Yonetimi -->
         <div class="drawer-block">
           <div class="sec-head"><span>YEREL ÇEVİRİ MODELİ (0 VRAM · CPU)</span></div>
           <div id="localTrStatusCard" class="local-tr-card">
@@ -393,12 +584,11 @@
     <div class="modal lg">
       <div class="modal-head">
         <h2>Model Yöneticisi</h2>
-        <button id="btnCloseModels" class="tb-icon-btn">✕</button>
+        <button id="btnCloseModels" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <div id="modalNotice" class="banner hidden" style="margin-bottom:10px"></div>
 
-        <!-- Ustte sabit indirme kuyrugu -->
         <div id="queueBox" class="queue-box hidden">
           <div class="queue-head">
             <span>İndirme Kuyruğu</span>
@@ -470,33 +660,57 @@
     </div>
   </div>
 
-  <!-- Modal: Karakter Olustur / Duzenle + SillyTavern Kart IO -->
+  <!-- Modal: Karakter Olustur / Duzenle + Ozel Arka Plan + SillyTavern Kart IO -->
   <div id="charModal" class="modal-backdrop hidden">
-    <div class="modal md">
+    <div class="modal lg">
       <div class="modal-head">
         <h2 id="charModalTitle">Yeni Karakter</h2>
-        <button id="btnCloseChar" class="tb-icon-btn">✕</button>
+        <button id="btnCloseChar" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="ceId" />
         <input type="hidden" id="ceAvatar" />
+        <input type="hidden" id="ceAvatarThumb" />
 
-        <div class="avatar-picker-row">
-          <div id="ceAvatarPreview" class="avatar lg">K</div>
-          <div class="avatar-picker-actions">
-            <div class="btn-row-tight">
-              <button id="btnPickCharAvatar" class="btn sm">Avatar Seç</button>
-              <button id="btnClearCharAvatar" class="btn sm">Kaldır</button>
-              <button id="btnImportCardModal" class="btn sm">Kart İçe Aktar (.png/.json)</button>
+        <div class="dual-avatar-editor">
+          <div class="portrait-preview-box" title="Karakter Vitrini tam portre oranı (832×1216)">
+            <div id="cePortraitPreview" class="portrait-preview">K</div>
+            <span class="preview-cap">Portre (832×1216)</span>
+          </div>
+          <div class="avatar-editor-controls">
+            <div class="circle-preview-row">
+              <div id="ceAvatarPreview" class="avatar lg circle">K</div>
+              <div>
+                <div style="font-size:12px;font-weight:600">Sohbet Avatarı (1:1 Daire)</div>
+                <div class="muted" style="font-size:11px">Görsel seçtiğinde yüzü daire içine oturtmak için kadraj aracı açılır.</div>
+              </div>
             </div>
-            <div id="ceExportRow" class="btn-row-tight hidden" style="margin-top:6px">
-              <button id="btnExportCardPng" class="btn sm">Kart Dışa Aktar (.png)</button>
-              <button id="btnExportCardJson" class="btn sm">Kart Dışa Aktar (.json)</button>
+            <div class="btn-row-tight" style="margin-top:8px">
+              <button id="btnPickCharGallery" class="btn sm primary icon-btn">
+                <span data-icon="sparkles" data-size="13"></span>
+                <span>Hazır Galeri</span>
+              </button>
+              <button id="btnPickCharAvatar" class="btn sm icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Yükle</span>
+              </button>
+              <button id="btnCropCharAvatar" class="btn sm icon-btn hidden">
+                <span data-icon="crop" data-size="13"></span>
+                <span>Kadrajı Düzenle</span>
+              </button>
+              <button id="btnClearCharAvatar" class="btn sm">Kaldır</button>
+            </div>
+            <div class="btn-row-tight" style="margin-top:6px">
+              <button id="btnImportCardModal" class="btn sm">Kart İçe Aktar (.png/.json)</button>
+              <span id="ceExportRow" class="btn-row-tight hidden">
+                <button id="btnExportCardPng" class="btn sm">Dışa Aktar (.png)</button>
+                <button id="btnExportCardJson" class="btn sm">Dışa Aktar (.json)</button>
+              </span>
             </div>
           </div>
         </div>
 
-        <div class="two-col" style="margin-top:10px">
+        <div class="two-col" style="margin-top:12px">
           <div>
             <label>Karakter Adı</label>
             <input type="text" id="ceName" placeholder="Örn: Lyra" />
@@ -506,20 +720,86 @@
             <input type="text" id="ceTagline" placeholder="Örn: Siberpunk dedektif" />
           </div>
         </div>
+        <label style="margin-top:10px">Vitrin Etiketleri (virgülle ayır)</label>
+        <input type="text" id="ceTags" placeholder="Örn: fantezi, dedektif, gizem, bilim kurgu" />
+
         <label style="margin-top:10px">Açıklama</label>
         <textarea id="ceDesc" rows="3" placeholder="Karakterin geçmişi, görünümü ve rolü..."></textarea>
 
-        <label style="margin-top:10px">Kişilik</label>
-        <textarea id="cePers" rows="2" placeholder="Konuşma tarzı, huyu, tepkileri..."></textarea>
-
-        <label style="margin-top:10px">Senaryo</label>
-        <textarea id="ceScen" rows="2" placeholder="Hikayenin geçtiği ortam ve başlangıç durumu..."></textarea>
+        <div class="two-col" style="margin-top:10px">
+          <div>
+            <label>Kişilik</label>
+            <textarea id="cePers" rows="2" placeholder="Konuşma tarzı, huyu, tepkileri..."></textarea>
+          </div>
+          <div>
+            <label>Senaryo</label>
+            <textarea id="ceScen" rows="2" placeholder="Hikayenin geçtiği ortam ve başlangıç durumu..."></textarea>
+          </div>
+        </div>
 
         <label style="margin-top:10px">İlk Mesaj (Açılış Sahnesi)</label>
         <textarea id="ceFirst" rows="3" placeholder="Karakterin sohbeti başlatacağı ilk mesaj..."></textarea>
 
         <label style="margin-top:10px">Karakter Sistem Yönlendirmesi (Opsiyonel)</label>
         <textarea id="ceSysPrompt" rows="2" placeholder="Yalnızca bu karakter için ek sistem talimatı..."></textarea>
+
+        <!-- Karaktere Ozel Sahne Arka Plani -->
+        <div class="char-bg-section">
+          <div class="sec-head" style="padding:0 0 6px"><span>KARAKTERE ÖZEL SAHNE ARKA PLANI</span></div>
+          <label>Arka Plan Modu</label>
+          <select id="charBgMode">
+            <option value="inherit">Genel Ayarı Kullan</option>
+            <option value="solid">Düz / Tonlu Tema</option>
+            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+          </select>
+
+          <div id="charBgSolidBlock" class="bg-sub-block hidden">
+            <label>Koyu Ton Seçimi</label>
+            <div id="charBgSolidGrid" class="tone-grid"></div>
+          </div>
+
+          <div id="charBgPresetBlock" class="bg-sub-block hidden">
+            <label>Hazır Sahneler</label>
+            <div id="charBgPresetGrid" class="bg-preset-grid"></div>
+          </div>
+
+          <div id="charBgCustomBlock" class="bg-sub-block hidden">
+            <div class="btn-row-tight">
+              <button id="btnPickCharBg" class="btn sm primary icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Seç</span>
+              </button>
+              <button id="btnClearCharBg" class="btn sm danger">Kaldır</button>
+            </div>
+            <div id="charBgCustomName" class="muted" style="font-size:11px;margin-top:5px">Görsel seçilmedi</div>
+          </div>
+
+          <div id="charBgAdjustBlock" class="bg-sub-block hidden">
+            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <div id="charBgPreviewBox" class="bg-preview-16x9">
+              <div id="charBgPreviewImg" class="bg-preview-img"></div>
+              <div id="charBgPreviewDim" class="bg-preview-dim"></div>
+              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+            </div>
+            <div class="three-col" style="margin-top:8px">
+              <div class="slider-row">
+                <label>Zoom <span id="valCharBgZoom">1.00×</span></label>
+                <input type="range" id="charBgZoom" min="1" max="2.5" step="0.05" />
+              </div>
+              <div class="slider-row">
+                <label>Karartma <span id="valCharBgDim">55%</span></label>
+                <input type="range" id="charBgDim" min="0" max="90" step="1" />
+              </div>
+              <div class="slider-row">
+                <label>Bulanıklık <span id="valCharBgBlur">0 px</span></label>
+                <input type="range" id="charBgBlur" min="0" max="24" step="1" />
+              </div>
+            </div>
+            <button id="btnResetCharBg" class="btn sm">Odak ve Efektleri Sıfırla</button>
+          </div>
+        </div>
 
         <div class="modal-foot">
           <button id="btnDeleteChar" class="btn danger hidden">Karakteri Sil</button>
@@ -533,22 +813,43 @@
 
   <!-- Modal: Persona Olustur / Duzenle -->
   <div id="personaModal" class="modal-backdrop hidden">
-    <div class="modal sm-modal">
+    <div class="modal md">
       <div class="modal-head">
         <h2 id="personaModalTitle">Yeni Persona</h2>
-        <button id="btnClosePersona" class="tb-icon-btn">✕</button>
+        <button id="btnClosePersona" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="peId" />
         <input type="hidden" id="peAvatar" />
-        <div class="avatar-picker-row">
-          <div id="peAvatarPreview" class="avatar lg">K</div>
-          <div class="avatar-picker-actions">
-            <div class="btn-row-tight">
-              <button id="btnPickPersonaAvatar" class="btn sm">Avatar Seç</button>
+        <input type="hidden" id="peAvatarThumb" />
+        <div class="dual-avatar-editor">
+          <div class="portrait-preview-box">
+            <div id="pePortraitPreview" class="portrait-preview">K</div>
+            <span class="preview-cap">Portre (832×1216)</span>
+          </div>
+          <div class="avatar-editor-controls">
+            <div class="circle-preview-row">
+              <div id="peAvatarPreview" class="avatar lg circle">K</div>
+              <div>
+                <div style="font-size:12px;font-weight:600">Sohbet Avatarı (1:1 Daire)</div>
+                <div class="muted" style="font-size:11px">Mesajlarda ve {{user}} bağlamında kullanılır.</div>
+              </div>
+            </div>
+            <div class="btn-row-tight" style="margin-top:8px">
+              <button id="btnPickPersonaGallery" class="btn sm primary icon-btn">
+                <span data-icon="sparkles" data-size="13"></span>
+                <span>Hazır Galeri</span>
+              </button>
+              <button id="btnPickPersonaAvatar" class="btn sm icon-btn">
+                <span data-icon="upload" data-size="13"></span>
+                <span>Görsel Yükle</span>
+              </button>
+              <button id="btnCropPersonaAvatar" class="btn sm icon-btn hidden">
+                <span data-icon="crop" data-size="13"></span>
+                <span>Kadrajı Düzenle</span>
+              </button>
               <button id="btnClearPersonaAvatar" class="btn sm">Kaldır</button>
             </div>
-            <div class="muted" style="font-size:11px;margin-top:4px">Mesaj balonlarında ve {{user}} bağlamında kullanılır</div>
           </div>
         </div>
         <label style="margin-top:12px">Persona Adı ({{user}})</label>
@@ -564,12 +865,54 @@
     </div>
   </div>
 
+  <!-- Modal: Hazir Avatar Galerisi (832x1216) -->
+  <div id="avatarGalleryModal" class="modal-backdrop hidden">
+    <div class="modal lg">
+      <div class="modal-head">
+        <h2>Hazır Avatar Galerisi (832×1216)</h2>
+        <button id="btnCloseAvatarGallery" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <p id="avatarGalleryNote" class="small-note" style="margin-top:0;margin-bottom:10px">
+          Bir portre seçtiğinde sohbet için <strong>1:1 daire kadraj düzenleyici</strong> otomatik açılır. Kendi görsellerini <code>src/ui/assets/avatars/</code> klasörüne ekleyebilirsin.
+        </p>
+        <div id="avatarGalleryGrid" class="avatar-gallery-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 1:1 Daire Avatar Kadraj Duzenleyici (HTML5 Canvas) -->
+  <div id="avatarCropModal" class="modal-backdrop hidden" style="z-index:60">
+    <div class="modal sm-modal">
+      <div class="modal-head">
+        <h2 id="cropModalTitle">Sohbet Avatarı Kadrajı (1:1 Daire)</h2>
+        <button id="btnCloseCrop" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="crop-stage-wrap">
+          <canvas id="cropCanvas" class="crop-canvas"></canvas>
+        </div>
+        <div class="slider-row" style="margin-top:12px">
+          <label>Yakınlaştırma <span id="cropZoomVal">1.00×</span></label>
+          <input type="range" id="cropZoomRange" min="1" max="4" step="0.02" value="1" />
+        </div>
+        <p class="small-note" style="margin-top:2px;text-align:center">Görseli fareyle sürükleyerek yüzü daire içine ortala; tekerlekle yakınlaştır.</p>
+        <div class="modal-foot">
+          <button id="btnCropReset" class="btn">Sıfırla</button>
+          <div style="flex:1"></div>
+          <button id="btnCropCancel" class="btn">İptal</button>
+          <button id="btnCropApply" class="btn primary">Kadrajı Uygula</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Lorebook Kaydi Olustur / Duzenle -->
   <div id="loreModal" class="modal-backdrop hidden">
     <div class="modal sm-modal">
       <div class="modal-head">
         <h2 id="loreModalTitle">Yeni Lorebook Kaydı</h2>
-        <button id="btnCloseLore" class="tb-icon-btn">✕</button>
+        <button id="btnCloseLore" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="leId" />
@@ -617,7 +960,7 @@
     <div class="modal md">
       <div class="modal-head">
         <h2>Yedekleme ve Geri Yükleme (.stbak)</h2>
-        <button id="btnCloseBackup" class="tb-icon-btn">✕</button>
+        <button id="btnCloseBackup" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <div id="backupNotice" class="banner hidden" style="margin-bottom:10px"></div>
@@ -635,8 +978,8 @@
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModSettings" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">1. Uygulama &amp; Çeviri Ayarları</div>
-                <div id="bakStatSettings" class="backup-mod-sub muted">config.json (motor, örnekleme ve çeviri)</div>
+                <div class="backup-mod-title">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
+                <div id="bakStatSettings" class="backup-mod-sub muted">config.json (tema, genel arka plan, motor ve çeviri)</div>
               </div>
             </label>
             <label class="backup-mod-item">
@@ -649,7 +992,7 @@
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModChars" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">3. Karakterler, Avatarlar &amp; Sohbetler</div>
+                <div class="backup-mod-title">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
                 <div id="bakStatChars" class="backup-mod-sub muted">0 karakter · 0 sohbet</div>
               </div>
             </label>
@@ -687,7 +1030,7 @@
               <label class="backup-mod-item" id="resWrapSettings">
                 <input type="checkbox" id="resModSettings" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">1. Uygulama &amp; Çeviri Ayarları</div>
+                  <div class="backup-mod-title">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
                   <div id="resStatSettings" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
@@ -701,7 +1044,7 @@
               <label class="backup-mod-item" id="resWrapChars">
                 <input type="checkbox" id="resModChars" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">3. Karakterler, Avatarlar &amp; Sohbetler</div>
+                  <div class="backup-mod-title">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
                   <div id="resStatChars" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
@@ -727,6 +1070,9 @@
     </div>
   </div>
 
+  <script src="icons.js"></script>
+  <script src="presets.js"></script>
+  <script src="cropper.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

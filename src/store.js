@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { isFile, isDir } = require("./paths");
+const { sanitizeBackgroundSettings } = require("./config");
 
 function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
@@ -39,6 +40,19 @@ function normalizeKeys(raw) {
     .filter(Boolean);
 }
 
+function sanitizeAvatarCrop(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const x = Number.parseFloat(raw.x);
+  const y = Number.parseFloat(raw.y);
+  const zoom = Number.parseFloat(raw.zoom);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) return null;
+  return {
+    x: Math.min(100, Math.max(0, x)),
+    y: Math.min(100, Math.max(0, y)),
+    zoom: Math.min(4, Math.max(1, zoom)),
+  };
+}
+
 function defaultAuthorsNote() {
   return {
     text: "",
@@ -52,6 +66,9 @@ class Store {
     this.paths = paths;
     fs.mkdirSync(this.paths.chatsDir, { recursive: true });
     fs.mkdirSync(this.paths.avatarsDir, { recursive: true });
+    if (this.paths.backgroundsDir) {
+      fs.mkdirSync(this.paths.backgroundsDir, { recursive: true });
+    }
     this._ensureSeed();
     this._ensurePersonaSeed();
   }
@@ -94,13 +111,88 @@ class Store {
     return this.saveAvatarBuffer(buf, finalExt, prefix);
   }
 
+  // --- Arka Plan Yardimcilari ---
+  resolveBackgroundPath(fileName) {
+    if (!this.paths.backgroundsDir) return "";
+    const clean = path.basename(String(fileName || "").trim());
+    if (!clean) return "";
+    const full = path.join(this.paths.backgroundsDir, clean);
+    return isFile(full) ? full : "";
+  }
+
+  getBackgroundUrl(fileName) {
+    const full = this.resolveBackgroundPath(fileName);
+    if (!full) return "";
+    try {
+      const mtime = Math.floor(fs.statSync(full).mtimeMs || 0);
+      return `${pathToFileURL(full).href}?v=${mtime}`;
+    } catch {
+      return pathToFileURL(full).href;
+    }
+  }
+
+  saveBackgroundBuffer(buffer, ext = ".png", prefix = "bg") {
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) return "";
+    const safeExt = /^\.[a-z0-9]{2,5}$/i.test(ext) ? ext.toLowerCase() : ".png";
+    const fileName = `${newId(prefix)}${safeExt}`;
+    fs.mkdirSync(this.paths.backgroundsDir, { recursive: true });
+    const full = path.join(this.paths.backgroundsDir, fileName);
+    fs.writeFileSync(full, buffer);
+    return fileName;
+  }
+
+  saveBackgroundFromFile(srcPath, prefix = "bg") {
+    if (!srcPath || !isFile(srcPath)) return "";
+    const ext = path.extname(srcPath).toLowerCase() || ".png";
+    const allowed = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+    const finalExt = allowed.has(ext) ? ext : ".png";
+    const buf = fs.readFileSync(srcPath);
+    return this.saveBackgroundBuffer(buf, finalExt, prefix);
+  }
+
+  _hydrateBackground(rawBg) {
+    const bg = sanitizeBackgroundSettings(rawBg, true);
+    return {
+      ...bg,
+      fileUrl: this.getBackgroundUrl(bg.fileName),
+    };
+  }
+
+  _deleteUnusedBackground(fileName) {
+    if (!this.paths.backgroundsDir) return;
+    const clean = path.basename(String(fileName || "").trim());
+    if (!clean) return;
+    const chars = this._readCharactersRaw();
+    let globalUsed = false;
+    try {
+      if (this.paths.configPath && isFile(this.paths.configPath)) {
+        const cfg = JSON.parse(fs.readFileSync(this.paths.configPath, "utf-8"));
+        const gFile =
+          cfg &&
+          cfg.appearance &&
+          cfg.appearance.background &&
+          cfg.appearance.background.fileName;
+        if (gFile && path.basename(String(gFile)) === clean) globalUsed = true;
+      }
+    } catch {}
+    const charUsed = chars.some(
+      (c) => c.background && c.background.fileName && path.basename(String(c.background.fileName)) === clean
+    );
+    if (globalUsed || charUsed) return;
+    const full = path.join(this.paths.backgroundsDir, clean);
+    try {
+      if (isFile(full)) fs.unlinkSync(full);
+    } catch {}
+  }
+
   _deleteUnusedAvatar(fileName) {
     const clean = path.basename(String(fileName || "").trim());
     if (!clean) return;
     const chars = this._readCharactersRaw();
     const personas = this._readPersonasRaw();
     const stillUsed =
-      chars.some((c) => c.avatar === clean) || personas.some((p) => p.avatar === clean);
+      chars.some((c) => c.avatar === clean || c.avatarThumb === clean) ||
+      personas.some((p) => p.avatar === clean || p.avatarThumb === clean);
     if (stillUsed) return;
     const full = path.join(this.paths.avatarsDir, clean);
     try {
@@ -110,19 +202,30 @@ class Store {
 
   _hydrateCharacter(c) {
     if (!c) return null;
+    const avatarUrl = this.getAvatarUrl(c.avatar);
+    const thumbUrl = this.getAvatarUrl(c.avatarThumb);
     return {
       ...c,
       avatar: c.avatar || "",
-      avatarUrl: this.getAvatarUrl(c.avatar),
+      avatarUrl,
+      avatarThumb: c.avatarThumb || "",
+      avatarThumbUrl: thumbUrl || avatarUrl,
+      avatarCrop: sanitizeAvatarCrop(c.avatarCrop),
+      background: this._hydrateBackground(c.background),
     };
   }
 
   _hydratePersona(p) {
     if (!p) return null;
+    const avatarUrl = this.getAvatarUrl(p.avatar);
+    const thumbUrl = this.getAvatarUrl(p.avatarThumb);
     return {
       ...p,
       avatar: p.avatar || "",
-      avatarUrl: this.getAvatarUrl(p.avatar),
+      avatarUrl,
+      avatarThumb: p.avatarThumb || "",
+      avatarThumbUrl: thumbUrl || avatarUrl,
+      avatarCrop: sanitizeAvatarCrop(p.avatarCrop),
     };
   }
 
@@ -186,11 +289,40 @@ class Store {
     let charObj;
     const idx = input && input.id ? list.findIndex((c) => c.id === input.id) : -1;
     const oldAvatar = idx >= 0 ? list[idx].avatar || "" : "";
+    const oldThumb = idx >= 0 ? list[idx].avatarThumb || "" : "";
+    const oldBgFile =
+      idx >= 0 && list[idx].background && list[idx].background.fileName
+        ? path.basename(String(list[idx].background.fileName))
+        : "";
 
     const nextAvatar =
       input && input.avatar !== undefined
         ? path.basename(String(input.avatar || "").trim())
         : oldAvatar;
+    const nextThumb =
+      input && input.avatarThumb !== undefined
+        ? path.basename(String(input.avatarThumb || "").trim())
+        : idx >= 0 && input && input.avatar === undefined
+        ? oldThumb
+        : nextAvatar ? oldThumb : "";
+    const nextCrop =
+      input && input.avatarCrop !== undefined
+        ? sanitizeAvatarCrop(input.avatarCrop)
+        : idx >= 0
+        ? sanitizeAvatarCrop(list[idx].avatarCrop)
+        : null;
+    const nextTags =
+      input && input.tags !== undefined
+        ? normalizeKeys(input.tags)
+        : idx >= 0
+        ? normalizeKeys(list[idx].tags)
+        : [];
+    const nextBg =
+      input && input.background !== undefined
+        ? sanitizeBackgroundSettings(input.background, true)
+        : idx >= 0
+        ? sanitizeBackgroundSettings(list[idx].background, true)
+        : sanitizeBackgroundSettings(null, true);
 
     if (idx >= 0) {
       const prev = list[idx];
@@ -200,6 +332,9 @@ class Store {
         tagline: String(input.tagline !== undefined ? input.tagline : prev.tagline || "").trim(),
         color: String(input.color || prev.color || "#5b8cff"),
         avatar: nextAvatar,
+        avatarThumb: nextThumb,
+        avatarCrop: nextAvatar ? nextCrop : null,
+        background: nextBg,
         description: String(input.description !== undefined ? input.description : prev.description || "").trim(),
         personality: String(input.personality !== undefined ? input.personality : prev.personality || "").trim(),
         scenario: String(input.scenario !== undefined ? input.scenario : prev.scenario || "").trim(),
@@ -207,7 +342,7 @@ class Store {
         systemPrompt: String(input.systemPrompt !== undefined ? input.systemPrompt : prev.systemPrompt || "").trim(),
         creator: String(input.creator !== undefined ? input.creator : prev.creator || "").trim(),
         creatorNotes: String(input.creatorNotes !== undefined ? input.creatorNotes : prev.creatorNotes || "").trim(),
-        tags: Array.isArray(input.tags) ? input.tags.map(String) : prev.tags || [],
+        tags: nextTags,
         mesExample: String(input.mesExample !== undefined ? input.mesExample : prev.mesExample || "").trim(),
         postHistoryInstructions: String(
           input.postHistoryInstructions !== undefined
@@ -227,6 +362,9 @@ class Store {
         tagline: String((input && input.tagline) || "").trim(),
         color: String((input && input.color) || "#5b8cff"),
         avatar: nextAvatar,
+        avatarThumb: nextThumb,
+        avatarCrop: nextAvatar ? nextCrop : null,
+        background: nextBg,
         description: String((input && input.description) || "").trim(),
         personality: String((input && input.personality) || "").trim(),
         scenario: String((input && input.scenario) || "").trim(),
@@ -234,7 +372,7 @@ class Store {
         systemPrompt: String((input && input.systemPrompt) || "").trim(),
         creator: String((input && input.creator) || "").trim(),
         creatorNotes: String((input && input.creatorNotes) || "").trim(),
-        tags: Array.isArray(input && input.tags) ? input.tags.map(String) : [],
+        tags: nextTags,
         mesExample: String((input && input.mesExample) || "").trim(),
         postHistoryInstructions: String((input && input.postHistoryInstructions) || "").trim(),
         alternateGreetings: Array.isArray(input && input.alternateGreetings)
@@ -250,6 +388,12 @@ class Store {
     if (oldAvatar && oldAvatar !== nextAvatar) {
       this._deleteUnusedAvatar(oldAvatar);
     }
+    if (oldThumb && oldThumb !== nextThumb) {
+      this._deleteUnusedAvatar(oldThumb);
+    }
+    if (oldBgFile && oldBgFile !== nextBg.fileName) {
+      this._deleteUnusedBackground(oldBgFile);
+    }
     return this._hydrateCharacter(charObj);
   }
 
@@ -264,6 +408,12 @@ class Store {
     }
     if (target && target.avatar) {
       this._deleteUnusedAvatar(target.avatar);
+    }
+    if (target && target.avatarThumb) {
+      this._deleteUnusedAvatar(target.avatarThumb);
+    }
+    if (target && target.background && target.background.fileName) {
+      this._deleteUnusedBackground(target.background.fileName);
     }
     this._ensureSeed();
     return { ok: true };
@@ -316,10 +466,23 @@ class Store {
     const cleanName = String((input && input.name) || "").trim() || "Kullanıcı";
     const idx = input && input.id ? list.findIndex((p) => p.id === input.id) : -1;
     const oldAvatar = idx >= 0 ? list[idx].avatar || "" : "";
+    const oldThumb = idx >= 0 ? list[idx].avatarThumb || "" : "";
     const nextAvatar =
       input && input.avatar !== undefined
         ? path.basename(String(input.avatar || "").trim())
         : oldAvatar;
+    const nextThumb =
+      input && input.avatarThumb !== undefined
+        ? path.basename(String(input.avatarThumb || "").trim())
+        : idx >= 0 && input && input.avatar === undefined
+        ? oldThumb
+        : nextAvatar ? oldThumb : "";
+    const nextCrop =
+      input && input.avatarCrop !== undefined
+        ? sanitizeAvatarCrop(input.avatarCrop)
+        : idx >= 0
+        ? sanitizeAvatarCrop(list[idx].avatarCrop)
+        : null;
 
     let persona;
     if (idx >= 0) {
@@ -328,6 +491,8 @@ class Store {
         name: cleanName,
         description: String(input.description !== undefined ? input.description : list[idx].description || "").trim(),
         avatar: nextAvatar,
+        avatarThumb: nextThumb,
+        avatarCrop: nextAvatar ? nextCrop : null,
         color: String(input.color || list[idx].color || "#3b82f6"),
         updatedAt: now,
       };
@@ -338,6 +503,8 @@ class Store {
         name: cleanName,
         description: String((input && input.description) || "").trim(),
         avatar: nextAvatar,
+        avatarThumb: nextThumb,
+        avatarCrop: nextAvatar ? nextCrop : null,
         color: String((input && input.color) || "#3b82f6"),
         createdAt: now,
         updatedAt: now,
@@ -348,6 +515,9 @@ class Store {
     this._writePersonasRaw(list);
     if (oldAvatar && oldAvatar !== nextAvatar) {
       this._deleteUnusedAvatar(oldAvatar);
+    }
+    if (oldThumb && oldThumb !== nextThumb) {
+      this._deleteUnusedAvatar(oldThumb);
     }
     return this._hydratePersona(persona);
   }
@@ -362,6 +532,9 @@ class Store {
     this._writePersonasRaw(list);
     if (target && target.avatar) {
       this._deleteUnusedAvatar(target.avatar);
+    }
+    if (target && target.avatarThumb) {
+      this._deleteUnusedAvatar(target.avatarThumb);
     }
     return { ok: true };
   }
