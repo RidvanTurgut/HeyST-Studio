@@ -45,6 +45,6 @@
 
 ## Faz 9 — İleri Özellikler `[ ]` Devam Ediyor
 - [x] **Grup Sohbeti (Çoklu Karakter — Deneysel):** Aynı sahnede 2–4 karakterin doğal/akıllı yönlendirme, zincirleme çoklu yanıt (`smart` / `one` / `all`), grup kök sistem promptu + lazy karakter özeti ve hazır karakterlerden doğrudan grup kurulumuyla konuşması.
-- [x] **11 Dilli Global Arayüz, Akıllı Sohbet Dili & Çok Dilli Kurulum (`v0.2.0`):** `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko` için paylaşımlı UMD yerelleştirme (656 anahtar), 7 çift yönlü yerel çeviri modeli (`en↔tr/de/es/fr/it/ru/zh`) + otomatik çevrimiçi → yerel yedekleme, `Other (Online)` geniş dil desteği, saf EN motor bağlamı (`enCache` + `modelEn`) ve sistem diliyle açılan `heyst-setup.cs`.
+- [x] **11 Dilli Global Arayüz, Akıllı Sohbet Dili & Çok Dilli Kurulum/Kaldırma (`v0.2.0` / `v0.2.1`):** `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko` için paylaşımlı UMD yerelleştirme (656 anahtar), 7 çift yönlü yerel çeviri modeli (`en↔tr/de/es/fr/it/ru/zh`) + otomatik çevrimiçi → yerel yedekleme, `Other (Online)` geniş dil desteği, saf EN motor bağlamı (`enCache` + `modelEn`), UAC sonrası dil koruyan `heyst-setup.cs` ve 11 dilli `heyst-uninstall.cs`.
 - [ ] **Çoklu Motor Seçeneği:** RTX CUDA yanında ileride AMD/Intel GPU'lar için **Vulkan** veya **CPU** desteği.
 - [ ] **İsteğe Bağlı Seslendirme (TTS):** Karakter yanıtlarını yerel/hafif motorla sesli dinleme.

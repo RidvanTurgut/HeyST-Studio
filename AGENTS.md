@@ -30,8 +30,8 @@
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
-- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
-- `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
+- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, UAC sonrası dil taşıyan, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
+- `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, 11 dilli (`data/config.json` `appLang` + sistem dili algılamalı), verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
 - `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
 - `scripts/check-i18n.js` — 11 dil anahtar/`{placeholder}` eşitliği ve HTML/JS yerelleştirme doğrulama betiği.
 - `src/ui/` — `index.html`, `styles.css`, `app.js`, `i18n.js`, `locales/` (11 dil dosyası: `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko`), `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
