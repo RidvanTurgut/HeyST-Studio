@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Ridvan Turgut")]
 [assembly: AssemblyProduct("HeyST Studio")]
 [assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyFileVersion("0.2.1.0")]
 
 namespace HeySTSetup
 {
@@ -40,6 +40,8 @@ namespace HeySTSetup
             string autoInstallDir = null;
             bool autoDesktop = true;
             bool autoLaunch = true;
+            string autoAppLang = null;
+            string autoChatLang = null;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -68,15 +70,23 @@ namespace HeySTSetup
                 {
                     autoLaunch = args[++i] != "0";
                 }
+                else if (args[i] == "--app-lang" && i + 1 < args.Length)
+                {
+                    autoAppLang = args[++i];
+                }
+                else if (args[i] == "--chat-lang" && i + 1 < args.Length)
+                {
+                    autoChatLang = args[++i];
+                }
             }
 
             if (!string.IsNullOrEmpty(updateDir))
             {
-                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false));
+                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false, autoAppLang, autoChatLang));
             }
             else
             {
-                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch));
+                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch, autoAppLang, autoChatLang));
             }
         }
     }
@@ -192,9 +202,9 @@ namespace HeySTSetup
 
         private static readonly SetupLangMeta[] AppLangs = new[]
         {
-            new SetupLangMeta { Code="en", Name="English", Rec="Recommended", Other="Other", Native="Native", Title="HeyST Studio — Setup Wizard", Sub="Offline Setup • Zero Registry • Embedded RTX CUDA Engine", GpuTitle="Graphics Card Check", DirLabel="Install Folder (Zero Registry, all data stays in this folder):", Browse="Browse...", AppLang="App Language:", ChatLang="Chat Language:", Desktop="Create desktop shortcut (HeyST Studio)", Launch="Launch HeyST Studio after setup", Ready="Ready to install.", Close="Close", Install="Install", Done="Setup completed successfully!", LaunchClose="Launch & Close" },
+            new SetupLangMeta { Code="en", Name="English", Rec="Recommended", Other="Other", Native="Native", Title="HeyST Studio — Setup Wizard", Sub="Offline Setup • Zero Registry • Embedded RTX CUDA Engine", GpuTitle="Graphics Card Check", DirLabel="Install Folder (Zero Registry, all data stays in this folder):", Browse="Browse...", AppLang="App Language:", ChatLang="Chat Language:", Desktop="Create desktop shortcut (HeyST Studio)", Launch="Launch HeyST Studio after setup", Ready="Ready to install.", Close="Close", Install="Install", Done="Setup completed successfully!", LaunchClose="Launch && Close" },
             new SetupLangMeta { Code="tr", Name="Türkçe", Rec="Önerilen", Other="Diğer", Native="Doğal", Title="HeyST Studio — Kurulum Sihirbazı", Sub="Çevrimdışı Kurulum • Sıfır Kayıt Defteri • Gömülü RTX CUDA Motoru", GpuTitle="Ekran Kartı Kontrolü", DirLabel="Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):", Browse="Seç...", AppLang="Uygulama Dili:", ChatLang="Sohbet Dili:", Desktop="Masaüstü kısayolu oluştur (HeyST Studio)", Launch="Kurulum bitince HeyST Studio'yu başlat", Ready="Kuruluma hazır.", Close="Kapat", Install="Kur", Done="Kurulum başarıyla tamamlandı!", LaunchClose="Başlat ve Kapat" },
-            new SetupLangMeta { Code="de", Name="Deutsch", Rec="Empfohlen", Other="Andere", Native="Nativ", Title="HeyST Studio — Installationsassistent", Sub="Offline-Setup • Keine Registry • RTX CUDA Engine", GpuTitle="Grafikkarten-Prüfung", DirLabel="Installationsordner (alle Daten bleiben hier):", Browse="Wählen...", AppLang="App-Sprache:", ChatLang="Chat-Sprache:", Desktop="Desktop-Verknüpfung erstellen (HeyST Studio)", Launch="HeyST Studio nach Installation starten", Ready="Bereit zur Installation.", Close="Schließen", Install="Installieren", Done="Installation erfolgreich abgeschlossen!", LaunchClose="Starten & Schließen" },
+            new SetupLangMeta { Code="de", Name="Deutsch", Rec="Empfohlen", Other="Andere", Native="Nativ", Title="HeyST Studio — Installationsassistent", Sub="Offline-Setup • Keine Registry • RTX CUDA Engine", GpuTitle="Grafikkarten-Prüfung", DirLabel="Installationsordner (alle Daten bleiben hier):", Browse="Wählen...", AppLang="App-Sprache:", ChatLang="Chat-Sprache:", Desktop="Desktop-Verknüpfung erstellen (HeyST Studio)", Launch="HeyST Studio nach Installation starten", Ready="Bereit zur Installation.", Close="Schließen", Install="Installieren", Done="Installation erfolgreich abgeschlossen!", LaunchClose="Starten && Schließen" },
             new SetupLangMeta { Code="es", Name="Español", Rec="Recomendado", Other="Otro", Native="Nativo", Title="HeyST Studio — Asistente de instalación", Sub="Instalación offline • Sin registro • Motor RTX CUDA", GpuTitle="Comprobación de GPU", DirLabel="Carpeta de instalación (todos los datos se guardan aquí):", Browse="Elegir...", AppLang="Idioma de la app:", ChatLang="Idioma del chat:", Desktop="Crear acceso directo en el escritorio", Launch="Iniciar HeyST Studio al finalizar", Ready="Listo para instalar.", Close="Cerrar", Install="Instalar", Done="¡Instalación completada!", LaunchClose="Iniciar y Cerrar" },
             new SetupLangMeta { Code="fr", Name="Français", Rec="Recommandé", Other="Autre", Native="Natif", Title="HeyST Studio — Assistant d'installation", Sub="Installation hors ligne • Sans registre • Moteur RTX CUDA", GpuTitle="Vérification GPU", DirLabel="Dossier d'installation (toutes les données restent ici) :", Browse="Parcourir...", AppLang="Langue de l'app :", ChatLang="Langue du chat :", Desktop="Créer un raccourci sur le bureau", Launch="Lancer HeyST Studio après l'installation", Ready="Prêt à installer.", Close="Fermer", Install="Installer", Done="Installation terminée !", LaunchClose="Lancer et Fermer" },
             new SetupLangMeta { Code="it", Name="Italiano", Rec="Consigliato", Other="Altro", Native="Nativo", Title="HeyST Studio — Installazione guidata", Sub="Setup offline • Zero registro • Motore RTX CUDA", GpuTitle="Controllo GPU", DirLabel="Cartella di installazione (tutti i dati restano qui):", Browse="Sfoglia...", AppLang="Lingua app:", ChatLang="Lingua chat:", Desktop="Crea collegamento sul desktop", Launch="Avvia HeyST Studio al termine", Ready="Pronto per l'installazione.", Close="Chiudi", Install="Installa", Done="Installazione completata!", LaunchClose="Avvia e Chiudi" },
@@ -259,11 +269,12 @@ namespace HeySTSetup
 
         private bool _working;
         private bool _completed;
+        private bool _createdInitialConfig;
 
         [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
-        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch)
+        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch, string autoAppLang, string autoChatLang)
         {
             _isUpdateMode = !string.IsNullOrEmpty(updateDir);
             _updateDir = updateDir;
@@ -273,8 +284,8 @@ namespace HeySTSetup
             _autoDesktop = autoDesktop;
             _autoLaunch = autoLaunch;
             _systemLang = DetectSystemLang();
-            _currentAppLang = _systemLang;
-            _selectedChatLang = _systemLang;
+            _currentAppLang = !string.IsNullOrEmpty(autoAppLang) ? GetLangMeta(autoAppLang).Code : _systemLang;
+            _selectedChatLang = !string.IsNullOrEmpty(autoChatLang) ? autoChatLang : _systemLang;
 
             SetupLangMeta lm = GetLangMeta(_currentAppLang);
             Text = _isUpdateMode ? "HeyST Studio — Updating" : lm.Title;
@@ -666,19 +677,27 @@ namespace HeySTSetup
             if (_btnBrowse != null) _btnBrowse.Text = lm.Browse;
             if (_chkDesktop != null) _chkDesktop.Text = lm.Desktop;
             if (_chkLaunch != null) _chkLaunch.Text = lm.Launch;
-            if (_lblStatus != null && !_working && !_completed) _lblStatus.Text = lm.Ready;
+            if (_lblStatus != null)
+            {
+                if (_completed) _lblStatus.Text = lm.Done;
+                else if (!_working) _lblStatus.Text = lm.Ready;
+            }
             if (_btnClose != null) _btnClose.Text = lm.Close;
-            if (_btnInstall != null && !_completed) _btnInstall.Text = lm.Install;
+            if (_btnInstall != null)
+            {
+                if (_completed) _btnInstall.Text = (_chkLaunch != null && _chkLaunch.Checked) ? lm.LaunchClose : "OK";
+                else _btnInstall.Text = lm.Install;
+            }
         }
 
-        private static void WriteInitialLanguageConfig(string targetDir, string appLang, string chatLang)
+        private bool WriteInitialLanguageConfig(string targetDir, string appLang, string chatLang, bool forceOverwrite)
         {
             try
             {
                 string dataDir = Path.Combine(targetDir, "data");
                 Directory.CreateDirectory(dataDir);
                 string cfgPath = Path.Combine(dataDir, "config.json");
-                if (File.Exists(cfgPath)) return;
+                if (File.Exists(cfgPath) && !forceOverwrite) return false;
 
                 string trMode = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "off" : "both";
                 string userLang = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : chatLang;
@@ -701,8 +720,9 @@ namespace HeySTSetup
                     "  }\r\n" +
                     "}\r\n";
                 File.WriteAllText(cfgPath, json, Encoding.UTF8);
+                return true;
             }
-            catch { }
+            catch { return false; }
         }
 
         private void DetectGpuAsync()
@@ -768,6 +788,10 @@ namespace HeySTSetup
         {
             if (_completed)
             {
+                if (_createdInitialConfig)
+                {
+                    WriteInitialLanguageConfig(_txtPath.Text.Trim(), _currentAppLang, _selectedChatLang, true);
+                }
                 if (_chkLaunch.Checked) LaunchApp(_txtPath.Text.Trim());
                 Close();
                 return;
@@ -790,7 +814,7 @@ namespace HeySTSetup
                 {
                     string selfExe = Assembly.GetExecutingAssembly().Location;
                     ProcessStartInfo psi = new ProcessStartInfo(selfExe);
-                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2}", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0");
+                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2} --app-lang \"{3}\" --chat-lang \"{4}\"", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0", _currentAppLang, _selectedChatLang);
                     psi.Verb = "runas";
                     psi.UseShellExecute = true;
                     Process.Start(psi);
@@ -832,7 +856,7 @@ namespace HeySTSetup
                     Directory.CreateDirectory(backupsDir);
                     ApplyNotIndexed(dataDir);
                     ApplyNotIndexed(backupsDir);
-                    WriteInitialLanguageConfig(targetDir, _currentAppLang, _selectedChatLang);
+                    _createdInitialConfig = WriteInitialLanguageConfig(targetDir, _currentAppLang, _selectedChatLang, false);
 
                     if (createDesktop)
                     {
