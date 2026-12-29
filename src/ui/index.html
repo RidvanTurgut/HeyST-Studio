@@ -177,6 +177,8 @@
               </div>
             </div>
             <div class="chat-header-actions">
+              <button id="btnSearchChat" class="btn sm" title="Sohbet içinde ara (Ctrl+F)">Ara</button>
+              <button id="btnExportChat" class="btn sm" title="Sohbeti .md / .txt / .json olarak dışa aktar">Dışa Aktar</button>
               <button id="btnEditChar" class="btn sm icon-btn">
                 <span data-icon="edit" data-size="13"></span>
                 <span>Düzenle</span>
@@ -186,6 +188,14 @@
                 <span>Yenile</span>
               </button>
             </div>
+          </div>
+
+          <div id="msgSearchBar" class="chat-search-bar hidden">
+            <input id="msgSearchInput" type="text" placeholder="Bu sohbette mesaj ara..." />
+            <span id="msgSearchCount" class="muted">0 / 0</span>
+            <button id="btnMsgSearchPrev" class="btn sm" title="Önceki eşleşme">↑</button>
+            <button id="btnMsgSearchNext" class="btn sm" title="Sonraki eşleşme">↓</button>
+            <button id="btnMsgSearchClose" class="btn sm" title="Kapat (Esc)">✕</button>
           </div>
 
           <div id="messageList" class="message-list"></div>
@@ -422,6 +432,29 @@
             <label>Repeat Penalty <span id="valRep">1.10</span></label>
             <input type="range" id="cfgRep" min="1.0" max="1.4" step="0.01" />
           </div>
+          <div class="slider-row">
+            <label>Presence Penalty <span id="valPresence">0.00</span></label>
+            <input type="range" id="cfgPresence" min="-2.0" max="2.0" step="0.05" />
+          </div>
+          <div class="slider-row">
+            <label>Frequency Penalty <span id="valFrequency">0.00</span></label>
+            <input type="range" id="cfgFrequency" min="-2.0" max="2.0" step="0.05" />
+          </div>
+          <div class="slider-row">
+            <label>DRY Tekrar Önleme <span id="valDryMult">0.00</span></label>
+            <input type="range" id="cfgDryMult" min="0.0" max="2.0" step="0.05" />
+          </div>
+          <div class="slider-row">
+            <label>DRY Taban <span id="valDryBase">1.75</span></label>
+            <input type="range" id="cfgDryBase" min="1.0" max="3.0" step="0.05" />
+          </div>
+          <div class="two-col">
+            <div>
+              <label>DRY İzinli Uzunluk</label>
+              <input type="number" id="cfgDryLen" min="1" max="16" step="1" />
+            </div>
+            <div></div>
+          </div>
           <div class="two-col">
             <div>
               <label>Maks. Yanıt Token</label>
@@ -559,6 +592,24 @@
           <label>Yönlendirme Notu</label>
           <textarea id="anText" rows="3" placeholder="Örn: Sahne gerilimli ve karanlık ilerlesin, kısa diyaloglar kur..."></textarea>
           <button id="btnSaveAuthorsNote" class="btn sm primary full" style="margin-top:8px">Yazar Notunu Kaydet</button>
+        </div>
+
+        <!-- Uzun Sureli Hafiza / Sahne Ozeti -->
+        <div class="drawer-block">
+          <div class="sec-head">
+            <span>SAHNE ÖZETİ (HAFIZA)</span>
+            <span class="muted" style="font-weight:400;letter-spacing:0">Sohbet bazlı</span>
+          </div>
+          <label class="check-line" style="margin-top:2px">
+            <input type="checkbox" id="memEnabled" />
+            <span>Bu sohbette aktif</span>
+          </label>
+          <label>Kısa Özet</label>
+          <textarea id="memText" rows="4" placeholder="Önemli olaylar, mekanlar ve karakter ilişkilerinin kısa özeti..."></textarea>
+          <div class="btn-row-tight" style="margin-top:8px">
+            <button id="btnSaveMemory" class="btn sm primary full">Kaydet</button>
+            <button id="btnAutoSummarize" class="btn sm full">Otomatik Özetle</button>
+          </div>
         </div>
 
         <!-- Lorebook / World Info -->

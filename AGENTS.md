@@ -15,11 +15,11 @@
 - `src/preload.js` — Güvenli `window.heyst` köprüsü (`contextIsolation: true`).
 - `src/paths.js` — Taşınabilir klasör yolları (`data/`, `models/`, `backups/`) ve NTFS `NOT_CONTENT_INDEXED`.
 - `src/config.js` — Atomik `data/config.json` okuma/yazma.
-- `src/store.js` — Karakterler, sohbetler, personalar, Lorebook, Author's Note ve sohbet dallandırma deposu.
+- `src/store.js` — Karakterler, sohbetler, personalar, Lorebook, Author's Note, Sahne Özeti (hafıza) ve sohbet dallandırma deposu.
 - `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
 - `src/translator.js` — Online çeviri ve yerel 0 VRAM CPU çeviri (`@huggingface/transformers` / `opus-mt-tc-big`).
-- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği ve SSE streaming.
-- `src/gguf-meta.js` — Yalnızca başlık/KV alanlarını okuyan, dosya imzasıyla önbellekli hafif GGUF metadata okuyucu.
+- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği, bağlam pencereleme (sliding window), RP rol koruma, boş yanıt kurtarma, DRY/ceza örnekleyicileri, otomatik özetleme ve SSE streaming.
+- `src/gguf-meta.js` — Yalnızca başlık/KV alanlarını (şablon, mimari, `context_length`) okuyan, dosya imzasıyla önbellekli hafif GGUF metadata okuyucu.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, RTX VRAM ölçümü).
 - `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
 - `src/model-profiles.js` — Dosya imzalı (boyut + baş/son SHA-256) model bazlı ayar profilleri ve tek tık RTX öneri hesaplayıcısı.
@@ -30,9 +30,9 @@
 - `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
 - `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
-- `src/native/heyst-uninstall.cs` — Verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
+- `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
 - `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
-- `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
+- `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
 
 ## Çalışma ve Doğrulama Kuralları
 1. **Sohbet Başlangıcı:** Her yeni sohbet başında `AGENTS.md` ve `ROADMAP.md` dosyalarını oku.

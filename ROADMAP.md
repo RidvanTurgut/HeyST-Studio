@@ -30,3 +30,20 @@
 - [x] Gömülü RTX CUDA motorunu içeren, sıfır Kayıt Defteri ve `%APPDATA%` dışı `HeyST-Studio-Setup.exe` kurulum sihirbazı (kullanıcı dizin seçimi, RTX kontrolü, masaüstü `.lnk` kısayolu, `data/` ve `backups/` için `attrib +I`).
 - [x] Verileri koru / her şeyi sil seçenekli ve masaüstü kısayolunu temizleyen `Uninstall.exe`.
 - [x] `RidvanTurgut/HeyST-Studio` GitHub Releases üzerinden açılışta arka plan sürüm kontrolü ve Discord tarzı yeşil güncelleme bildirimi (`data/`, `models/`, `backups/` korunarak güvenli güncelleme).
+
+## Faz 7 — Hata Avı & Kararlılık `[x]` Tamamlandı
+- [x] **Bağlam Taşması (Context Overflow) Koruması:** Uzun sohbetlerde token sayısı `ctxSize` sınırına yaklaştığında sistem mesajı, Lorebook ve `Author's Note` korunarak eski mesajların akıllıca pencereye alınması (sliding window).
+- [x] **Çeviri & Akış Kenar Durumları:** Çeviri modu açıkken hızlı yeniden üretme (swipe), iptal etme (`Durdur`) ve dallandırma (branch) senaryolarının denetlenip sağlamlaştırılması.
+- [x] **Kurulum, Kaldırma & Hata Kurtarma:** `C:\Program Files\HeyST-Studio` altında `Uninstall.exe` (UAC/klasör temizliği) ve güncelleyici kenar durumlarının testi; VRAM dolması veya bozuk GGUF durumlarında anlaşılır Türkçe uyarı ve tek tık çözüm önerisi.
+- [x] **Çekirdek Kod Taraması:** `src/ui/app.js`, `src/llm-host.js`, `src/store.js` ve `src/translator.js` üzerinde sessiz hata/sızıntı noktalarının taranıp giderilmesi.
+
+## Faz 8 — Roleplay Kalitesi & Kullanım İyileştirmeleri `[x]` Tamamlandı
+- [x] **Modern RP Örnekleyicileri (Samplers):** `DRY` (tekrar önleme) ve `Presence / Frequency Penalty` ayarlarının eklenmesi ve model profilleriyle uyumu.
+- [x] **Uzun Süreli Hafıza / Sahne Özeti:** Uzun sohbetlerde önceki olayların kısa özetini tutan hafıza kutusu (manuel + tek tık otomatik özetleme).
+- [x] **Dışa Aktarma, Arama & Kısayollar:** Sohbeti `.md` / `.txt` / `.json` olarak dışa aktarma, sohbet içi mesaj arama ve klavye kısayolları (`Ctrl+K`, `Ctrl+N`).
+- [x] **GGUF Metadata Görünümü:** Model yöneticisinde yerel GGUF kartlarında mimari, şablon durumu (`Jinja` / `Sablonsuz`) ve bağlam bilgisinin gösterilmesi.
+
+## Faz 9 — İleri Özellikler `[ ]` Bekliyor
+- [ ] **Grup Sohbeti (Çoklu Karakter):** Aynı sahnede 2–4 karakterin sırayla veya seçilerek konuşması.
+- [ ] **Çoklu Motor Seçeneği:** RTX CUDA yanında ileride AMD/Intel GPU'lar için **Vulkan** veya **CPU** desteği.
+- [ ] **İsteğe Bağlı Seslendirme (TTS):** Karakter yanıtlarını yerel/hafif motorla sesli dinleme.

@@ -18,6 +18,7 @@ const { createPaths, ensureRuntimeDirs, applyNotContentIndexed, isFile } = requi
 const { loadConfig, toStorablePath, resolveStoredPath, sanitizeBackgroundSettings } = require("./config");
 const { Store } = require("./store");
 const { LlmHost } = require("./llm-host");
+const { readGgufChatMeta } = require("./gguf-meta");
 const {
   isPngBuffer,
   parseCharacterCardBuffer,
@@ -482,6 +483,61 @@ function registerIpc() {
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
   ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
+  ipcMain.handle("store:export-chat", guard(async (chatId) => {
+    const chat = store.getChat(chatId);
+    if (!chat) return { ok: false, error: "Sohbet bulunamadı." };
+    const char = store.getCharacter(chat.characterId);
+    const persona = getActivePersona();
+    const charName = (char && char.name) || "Karakter";
+    const userName =
+      (persona && persona.name && persona.name.trim()) ||
+      llm.config.general.userName ||
+      "Kullanıcı";
+    const safeBase = String(chat.title || charName || "sohbet")
+      .replace(/[<>:"/\\|?*]+/g, "_")
+      .trim()
+      .slice(0, 48) || "sohbet";
+
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: "Sohbeti Dışa Aktar",
+      defaultPath: `${safeBase}.md`,
+      filters: [
+        { name: "Markdown (.md)", extensions: ["md"] },
+        { name: "Düz Metin (.txt)", extensions: ["txt"] },
+        { name: "JSON (.json)", extensions: ["json"] },
+      ],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+
+    const ext = path.extname(res.filePath).toLowerCase();
+    let out = "";
+    if (ext === ".json") {
+      out = JSON.stringify(chat, null, 2);
+    } else {
+      const getText = (m) => {
+        if (!m) return "";
+        const sw = Array.isArray(m.swipes) && m.swipes[m.activeSwipe || 0];
+        if (!sw) return String(m.content || "");
+        if (typeof sw === "string") return sw;
+        return sw.showTranslated && sw.translated ? sw.translated : sw.original || "";
+      };
+      if (ext === ".txt") {
+        out = `${chat.title || charName}\n${"=".repeat(32)}\n\n`;
+        for (const m of chat.messages || []) {
+          const speaker = m.role === "user" ? userName : charName;
+          out += `[${speaker}]\n${getText(m)}\n\n`;
+        }
+      } else {
+        out = `# ${chat.title || charName}\n\n`;
+        for (const m of chat.messages || []) {
+          const speaker = m.role === "user" ? userName : charName;
+          out += `**${speaker}:**\n\n${getText(m)}\n\n---\n\n`;
+        }
+      }
+    }
+    fs.writeFileSync(res.filePath, out, "utf-8");
+    return { ok: true, filePath: res.filePath };
+  }));
 
 function readPackOverrides() {
   try {
@@ -1172,6 +1228,10 @@ function cleanupOldOverrideMedia(oldOv) {
     llm.abortGeneration();
     return { ok: true };
   }));
+  ipcMain.handle("chat:summarize", guard(async (payload) => {
+    const persona = getActivePersona();
+    return llm.summarizeChat({ ...payload, persona });
+  }));
 
   // GPU, Modeller & HF
   ipcMain.handle("gpu:get-info", guard(async () => {
@@ -1184,10 +1244,19 @@ function cleanupOldOverrideMedia(oldOv) {
     const items = listLocalModels(dir, paths.appRoot).map((m) => {
       const absPath = resolveStoredPath(m.path, paths.appRoot);
       const { info, profile } = profileStore ? profileStore.getForModelFile(absPath) : { info: null, profile: null };
+      const gguf = readGgufChatMeta(absPath);
       return {
         ...m,
         signature: info ? info.signature : "",
         hasProfile: Boolean(profile),
+        ggufMeta:
+          gguf && gguf.ok
+            ? {
+                architecture: gguf.architecture || "",
+                hasJinjaTemplate: Boolean(gguf.hasJinjaTemplate),
+                contextLength: Number(gguf.contextLength || 0),
+              }
+            : null,
       };
     });
     return { modelsDir: llm.config.general.modelsDir, items };

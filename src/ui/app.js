@@ -52,6 +52,77 @@ let gpuInfo = null;
 let inspectedBackup = null;
 
 let activeRequest = null; // { requestId, msgId, swipeIndex, mode, baseText }
+let isSendingMessage = false;
+let lastContextTrimmedCount = 0;
+let ctxMeterSeq = 0;
+let msgSearchMatches = [];
+let msgSearchIdx = -1;
+
+function clearMsgSearchHighlights() {
+  for (const el of document.querySelectorAll("#messageList .msg.msg-search-hit, #messageList .msg.msg-search-active")) {
+    el.classList.remove("msg-search-hit", "msg-search-active");
+  }
+  msgSearchMatches = [];
+  msgSearchIdx = -1;
+  const cnt = $("msgSearchCount");
+  if (cnt) cnt.textContent = "0 / 0";
+}
+
+function runMsgSearch(rawQuery) {
+  clearMsgSearchHighlights();
+  const q = String(rawQuery || "").trim();
+  if (!q) return;
+  const qLower = q.toLowerCase();
+  const qTr = q.toLocaleLowerCase("tr-TR");
+  const msgEls = Array.from(document.querySelectorAll("#messageList .msg"));
+  for (const el of msgEls) {
+    const body = el.querySelector(".msg-body");
+    const txt = body ? body.textContent || "" : "";
+    if (txt.toLowerCase().includes(qLower) || txt.toLocaleLowerCase("tr-TR").includes(qTr)) {
+      el.classList.add("msg-search-hit");
+      msgSearchMatches.push(el);
+    }
+  }
+  if (msgSearchMatches.length > 0) {
+    msgSearchIdx = msgSearchMatches.length - 1;
+    focusMsgSearchMatch();
+  }
+}
+
+function focusMsgSearchMatch() {
+  for (const el of msgSearchMatches) el.classList.remove("msg-search-active");
+  const cnt = $("msgSearchCount");
+  if (!msgSearchMatches.length || msgSearchIdx < 0) {
+    if (cnt) cnt.textContent = "0 / 0";
+    return;
+  }
+  const active = msgSearchMatches[msgSearchIdx];
+  active.classList.add("msg-search-active");
+  active.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (cnt) cnt.textContent = `${msgSearchIdx + 1} / ${msgSearchMatches.length}`;
+}
+
+function stepMsgSearch(delta) {
+  if (!msgSearchMatches.length) return;
+  msgSearchIdx = (msgSearchIdx + delta + msgSearchMatches.length) % msgSearchMatches.length;
+  focusMsgSearchMatch();
+}
+
+function openMsgSearch() {
+  const bar = $("msgSearchBar");
+  const inp = $("msgSearchInput");
+  if (!bar || !inp || !activeChat) return;
+  bar.classList.remove("hidden");
+  inp.focus();
+  inp.select();
+  if (inp.value.trim()) runMsgSearch(inp.value);
+}
+
+function closeMsgSearch() {
+  const bar = $("msgSearchBar");
+  if (bar) bar.classList.add("hidden");
+  clearMsgSearchHighlights();
+}
 let editingMsgId = null;
 let translatingMsgIds = new Set();
 let dragDepth = 0;
@@ -1475,7 +1546,25 @@ function renderAppState(st) {
   if (!st.engineReady) {
     showBanner("err", "Gömülü RTX CUDA motoru (llama-server.exe) bulunamadı.");
   } else if (st.phase === "error" && st.errorDetail) {
-    showBanner("err", st.errorDetail, "Loglar", () => window.heyst.openLogs());
+    if (st.errorCode === "vram_oom") {
+      showBanner("err", st.errorDetail, "Önerilen RTX Ayarlarını Uygula", async () => {
+        const rec = await window.heyst.recommendModelSettings();
+        if (!rec || !rec.ok) {
+          showToast("err", "Önerilen ayarlar hesaplanamadı.");
+          return;
+        }
+        await window.heyst.saveConfig({
+          runtime: { ...st.config.runtime, ...(rec.runtime || {}) },
+          sampling: { ...st.config.sampling, ...(rec.sampling || {}) },
+        });
+        showToast("ok", "Önerilen RTX ayarları uygulandı, model yeniden başlatılıyor...", 3500);
+        await window.heyst.startModel();
+      });
+    } else if (st.errorCode === "corrupt_gguf") {
+      showBanner("err", st.errorDetail, "Model Yöneticisini Aç", () => openModelsModal("local"));
+    } else {
+      showBanner("err", st.errorDetail, "Loglar", () => window.heyst.openLogs());
+    }
   } else if (!st.modelExists && st.phase !== "loading") {
     showBanner(
       "warn",
@@ -1550,6 +1639,23 @@ function fillSettingsForm(cfg) {
   $("valMinP").textContent = Number(cfg.sampling.minP).toFixed(2);
   $("cfgRep").value = cfg.sampling.repeatPenalty;
   $("valRep").textContent = Number(cfg.sampling.repeatPenalty).toFixed(2);
+  if ($("cfgPresence")) {
+    $("cfgPresence").value = cfg.sampling.presencePenalty ?? 0;
+    $("valPresence").textContent = Number(cfg.sampling.presencePenalty ?? 0).toFixed(2);
+  }
+  if ($("cfgFrequency")) {
+    $("cfgFrequency").value = cfg.sampling.frequencyPenalty ?? 0;
+    $("valFrequency").textContent = Number(cfg.sampling.frequencyPenalty ?? 0).toFixed(2);
+  }
+  if ($("cfgDryMult")) {
+    $("cfgDryMult").value = cfg.sampling.dryMultiplier ?? 0;
+    $("valDryMult").textContent = Number(cfg.sampling.dryMultiplier ?? 0).toFixed(2);
+  }
+  if ($("cfgDryBase")) {
+    $("cfgDryBase").value = cfg.sampling.dryBase ?? 1.75;
+    $("valDryBase").textContent = Number(cfg.sampling.dryBase ?? 1.75).toFixed(2);
+  }
+  if ($("cfgDryLen")) $("cfgDryLen").value = cfg.sampling.dryAllowedLength ?? 2;
   $("cfgMaxTokens").value = cfg.sampling.maxTokens;
   $("cfgTopP").value = cfg.sampling.topP;
   $("cfgSysPrompt").value = cfg.sampling.systemPrompt || "";
@@ -1581,6 +1687,11 @@ function readSettingsForm() {
       minP: Number($("cfgMinP").value),
       topP: Number($("cfgTopP").value),
       repeatPenalty: Number($("cfgRep").value),
+      presencePenalty: $("cfgPresence") ? Number($("cfgPresence").value) : 0,
+      frequencyPenalty: $("cfgFrequency") ? Number($("cfgFrequency").value) : 0,
+      dryMultiplier: $("cfgDryMult") ? Number($("cfgDryMult").value) : 0,
+      dryBase: $("cfgDryBase") ? Number($("cfgDryBase").value) : 1.75,
+      dryAllowedLength: $("cfgDryLen") ? Number($("cfgDryLen").value) : 2,
       maxTokens: Number($("cfgMaxTokens").value),
       systemPrompt: $("cfgSysPrompt").value,
     },
@@ -1732,6 +1843,70 @@ function fillAuthorsNoteForm() {
   $("anEnabled").checked = an.enabled !== false;
   $("anDepth").value = Number.isFinite(Number(an.depth)) ? Number(an.depth) : 2;
   $("anText").value = an.text || "";
+  fillMemorySummaryForm();
+}
+
+function fillMemorySummaryForm() {
+  const mem = (activeChat && activeChat.memorySummary) || { text: "", enabled: true, updatedAt: 0 };
+  if ($("memEnabled")) $("memEnabled").checked = mem.enabled !== false;
+  if ($("memText")) $("memText").value = mem.text || "";
+}
+
+async function saveMemorySummary(showNotification = true) {
+  if (!activeChat) return;
+  activeChat.memorySummary = {
+    enabled: $("memEnabled") ? $("memEnabled").checked : true,
+    text: $("memText") ? $("memText").value : "",
+    updatedAt: Date.now(),
+  };
+  await window.heyst.saveChat(activeChat);
+  updateContextMeter();
+  if (showNotification) {
+    showToast("ok", "Sahne özeti kaydedildi.");
+  }
+}
+
+async function autoSummarizeActiveChat() {
+  if (activeRequest || isSendingMessage) {
+    showToast("warn", "Yanıt üretilirken özetleme yapılamaz.");
+    return;
+  }
+  if (!activeChat || !Array.isArray(activeChat.messages) || activeChat.messages.length < 2) {
+    showToast("warn", "Özetlenecek en az 2 mesaj olmalı.");
+    return;
+  }
+  const btn = $("btnAutoSummarize");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Özetleniyor...";
+  }
+  try {
+    const res = await window.heyst.summarizeChat({
+      character: activeCharacter,
+      existingSummary: activeChat.memorySummary ? activeChat.memorySummary.text : "",
+      messages: buildHistoryPayload(false),
+    });
+    if (!res || !res.ok) {
+      showToast("err", (res && res.error) || "Otomatik özetleme başarısız oldu.", 3800);
+      return;
+    }
+    activeChat.memorySummary = {
+      enabled: $("memEnabled") ? $("memEnabled").checked : true,
+      text: res.summary,
+      updatedAt: Date.now(),
+    };
+    fillMemorySummaryForm();
+    await window.heyst.saveChat(activeChat);
+    updateContextMeter();
+    showToast("ok", "Sahne özeti güncellendi.");
+  } catch (err) {
+    showToast("err", String(err.message || err), 3800);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Otomatik Özetle";
+    }
+  }
 }
 
 async function saveAuthorsNote(showNotification = true) {
@@ -1886,6 +2061,7 @@ async function refreshCharactersAndChats(selectCharId = null, selectChatId = nul
   chats = await window.heyst.listChats("");
 
   if (selectChatId) {
+    lastContextTrimmedCount = 0;
     const loaded = await window.heyst.getChat(selectChatId);
     if (loaded) {
       activeChat = loaded;
@@ -2058,6 +2234,7 @@ function renderChatList() {
       if (activeRequest) return;
       const loaded = await window.heyst.getChat(ch.id);
       if (loaded) {
+        lastContextTrimmedCount = 0;
         activeChat = loaded;
         activeCharacter = byId.get(loaded.characterId) || null;
         if (activeCharacter) await touchRecentCharacter(activeCharacter.id);
@@ -2129,8 +2306,10 @@ function renderChatHeader() {
 
 // --- Mesaj Bazli Ceviri ---
 async function translateSingleMessage(msg) {
-  if (!msg || translatingMsgIds.has(msg.id)) return;
-  const sw = getActiveSwipe(msg);
+  if (!msg || !activeChat || translatingMsgIds.has(msg.id)) return;
+  const targetChatId = activeChat.id;
+  const targetSwipeIdx = msg.activeSwipe || 0;
+  const sw = normalizeSwipe(msg.swipes && msg.swipes[targetSwipeIdx]);
   const sourceText = sw.original.trim();
   if (!sourceText) return;
 
@@ -2162,23 +2341,31 @@ async function translateSingleMessage(msg) {
       sourceLang,
       targetLang,
     });
+    if (!activeChat || activeChat.id !== targetChatId) return;
     if (!res || !res.ok) {
       showToast("err", (res && res.error) || "Çeviri başarısız oldu.", 3500);
       return;
     }
-    updateActiveSwipe(msg, (cur) => ({
-      ...cur,
-      translated: res.text,
-      originalLang: cur.originalLang || sourceLang,
-      translatedLang: targetLang,
-      showTranslated: true,
-    }));
-    await window.heyst.saveChat(activeChat);
+    if (Array.isArray(msg.swipes) && msg.swipes[targetSwipeIdx]) {
+      const cur = normalizeSwipe(msg.swipes[targetSwipeIdx]);
+      msg.swipes[targetSwipeIdx] = {
+        ...cur,
+        translated: res.text,
+        originalLang: cur.originalLang || sourceLang,
+        translatedLang: targetLang,
+        showTranslated: true,
+      };
+      await window.heyst.saveChat(activeChat);
+    }
   } catch (err) {
-    showToast("err", String(err.message || err), 3500);
+    if (activeChat && activeChat.id === targetChatId) {
+      showToast("err", String(err.message || err), 3500);
+    }
   } finally {
     translatingMsgIds.delete(msg.id);
-    renderMessages(false);
+    if (!activeRequest && activeChat && activeChat.id === targetChatId) {
+      renderMessages(false);
+    }
   }
 }
 
@@ -2312,7 +2499,14 @@ function renderMessages(scrollBottom = true) {
       btnBranch.innerHTML = Icons ? Icons.svg("branch", 12) : "Dallandır";
       btnBranch.title = "Bu mesaja kadar olan geçmişi yeni bir sohbet olarak dallandır";
       btnBranch.onclick = async () => {
-        if (activeRequest) return;
+        if (activeRequest || isSendingMessage) {
+          showToast("warn", "Yanıt üretilirken dallandırma yapılamaz.");
+          return;
+        }
+        if (translatingMsgIds.size > 0) {
+          showToast("warn", "Çeviri tamamlanmadan dallandırma yapılamaz.");
+          return;
+        }
         try {
           const branched = await window.heyst.branchChat(activeChat.id, idx);
           await window.heyst.saveConfig({ lastChatId: branched.id });
@@ -2419,6 +2613,7 @@ function renderMessages(scrollBottom = true) {
 }
 
 async function updateContextMeter() {
+  const seq = ++ctxMeterSeq;
   const maxCtx = (appState && appState.config && appState.config.runtime.ctxSize) || 8192;
   const textEl = $("ctxMeterText");
   const fillEl = $("ctxMeterFill");
@@ -2430,10 +2625,31 @@ async function updateContextMeter() {
     }
     return;
   }
-  const combined = activeChat.messages.map((m) => getModelText(m)).join("\n");
+  const parts = [];
+  const sysPrompt = (appState && appState.config && appState.config.sampling && appState.config.sampling.systemPrompt) || "";
+  if (sysPrompt.trim()) parts.push(sysPrompt.trim());
+  if (activeCharacter) {
+    if (activeCharacter.description) parts.push(activeCharacter.description);
+    if (activeCharacter.personality) parts.push(activeCharacter.personality);
+    if (activeCharacter.scenario) parts.push(activeCharacter.scenario);
+    if (activeCharacter.mesExample) parts.push(activeCharacter.mesExample);
+  }
+  if (activeChat.authorsNote && activeChat.authorsNote.enabled !== false && activeChat.authorsNote.text) {
+    parts.push(activeChat.authorsNote.text);
+  }
+  if (activeChat.memorySummary && activeChat.memorySummary.enabled !== false && activeChat.memorySummary.text) {
+    parts.push(activeChat.memorySummary.text);
+  }
+  for (const m of activeChat.messages) {
+    parts.push(getModelText(m));
+  }
+  const combined = parts.join("\n");
   const approx = await window.heyst.countTokens(combined);
+  if (seq !== ctxMeterSeq) return;
   const pct = Math.min(100, Math.round((approx / Math.max(1, maxCtx)) * 100));
-  if (textEl) textEl.textContent = `Bağlam: ~${approx} / ${maxCtx} token (%${pct})`;
+  const trimSuffix =
+    lastContextTrimmedCount > 0 ? ` · ${lastContextTrimmedCount} eski tur pencere dışı` : "";
+  if (textEl) textEl.textContent = `Bağlam: ~${approx} / ${maxCtx} token (%${pct})${trimSuffix}`;
   if (fillEl) {
     fillEl.style.width = `${pct}%`;
     fillEl.className = "ctx-fill " + (pct >= 85 ? "err" : pct >= 60 ? "warn" : "ok");
@@ -2450,8 +2666,23 @@ function buildHistoryPayload(excludeLastAssistant = false) {
   }));
 }
 
+function cleanupEmptySwipe(msg, swipeIndex) {
+  if (
+    msg &&
+    Array.isArray(msg.swipes) &&
+    msg.swipes.length > 1 &&
+    swipeIndex === msg.swipes.length - 1 &&
+    !(msg.swipes[swipeIndex] && String(msg.swipes[swipeIndex].original || "").trim())
+  ) {
+    msg.swipes.pop();
+    msg.activeSwipe = Math.max(0, msg.swipes.length - 1);
+    return true;
+  }
+  return false;
+}
+
 async function sendUserMessage() {
-  if (activeRequest || !activeChat) return;
+  if (activeRequest || isSendingMessage || !activeChat) return;
   const input = $("msgInput");
   const text = input.value.trim();
   if (!text) return;
@@ -2461,86 +2692,94 @@ async function sendUserMessage() {
     return;
   }
 
-  input.value = "";
-  autoGrowInput();
+  isSendingMessage = true;
+  try {
+    const targetChatId = activeChat.id;
+    input.value = "";
+    autoGrowInput();
 
-  const tr = getTranslationConfig();
-  const userSwipe = {
-    original: text,
-    translated: "",
-    showTranslated: false,
-    originalLang: tr.mode === "both" ? tr.userLang : "",
-    translatedLang: tr.mode === "both" ? tr.modelLang : "",
-  };
+    const tr = getTranslationConfig();
+    const userSwipe = {
+      original: text,
+      translated: "",
+      showTranslated: false,
+      originalLang: tr.mode === "both" ? tr.userLang : "",
+      translatedLang: tr.mode === "both" ? tr.modelLang : "",
+    };
 
-  if (tr.mode === "both" && tr.userLang !== tr.modelLang) {
-    $("speedMeter").textContent = "Mesaj çevriliyor...";
-    const trRes = await window.heyst.translateText({
-      text,
-      sourceLang: tr.userLang,
-      targetLang: tr.modelLang,
-    });
-    if (trRes && trRes.ok && trRes.text) {
-      userSwipe.translated = trRes.text;
-    } else {
-      showToast(
-        "warn",
-        `Giden mesaj çevrilemedi, orijinal gönderiliyor: ${(trRes && trRes.error) || ""}`,
-        3500
-      );
+    if (tr.mode === "both" && tr.userLang !== tr.modelLang) {
+      $("speedMeter").textContent = "Mesaj çevriliyor...";
+      const trRes = await window.heyst.translateText({
+        text,
+        sourceLang: tr.userLang,
+        targetLang: tr.modelLang,
+      });
+      if (!activeChat || activeChat.id !== targetChatId) return;
+      if (trRes && trRes.ok && trRes.text) {
+        userSwipe.translated = trRes.text;
+      } else {
+        showToast(
+          "warn",
+          `Giden mesaj çevrilemedi, orijinal gönderiliyor: ${(trRes && trRes.error) || ""}`,
+          3500
+        );
+      }
+      $("speedMeter").textContent = "";
     }
-    $("speedMeter").textContent = "";
+
+    const userMsg = {
+      id: `m_${Date.now()}_u`,
+      role: "user",
+      swipes: [userSwipe],
+      activeSwipe: 0,
+      createdAt: Date.now(),
+      meta: {},
+    };
+    const aiMsg = {
+      id: `m_${Date.now()}_a`,
+      role: "assistant",
+      swipes: [
+        {
+          original: "",
+          translated: "",
+          showTranslated: false,
+          originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
+          translatedLang: "",
+        },
+      ],
+      activeSwipe: 0,
+      createdAt: Date.now(),
+      meta: {},
+    };
+
+    if (activeChat.messages.length <= 1) {
+      activeChat.title = text.slice(0, 42) + (text.length > 42 ? "..." : "");
+    }
+
+    activeChat.messages.push(userMsg, aiMsg);
+    await window.heyst.saveChat(activeChat);
+    chats = await window.heyst.listChats(activeCharacter.id);
+    renderChatList();
+
+    const requestId = `req_${Date.now()}`;
+    activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
+    renderMessages(true);
+
+    await window.heyst.sendChat({
+      requestId,
+      character: activeCharacter,
+      messages: buildHistoryPayload(true),
+      authorsNote: activeChat.authorsNote,
+      memorySummary: activeChat.memorySummary,
+      mode: "chat",
+    });
+  } finally {
+    isSendingMessage = false;
   }
-
-  const userMsg = {
-    id: `m_${Date.now()}_u`,
-    role: "user",
-    swipes: [userSwipe],
-    activeSwipe: 0,
-    createdAt: Date.now(),
-    meta: {},
-  };
-  const aiMsg = {
-    id: `m_${Date.now()}_a`,
-    role: "assistant",
-    swipes: [
-      {
-        original: "",
-        translated: "",
-        showTranslated: false,
-        originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
-        translatedLang: "",
-      },
-    ],
-    activeSwipe: 0,
-    createdAt: Date.now(),
-    meta: {},
-  };
-
-  if (activeChat.messages.length <= 1) {
-    activeChat.title = text.slice(0, 42) + (text.length > 42 ? "..." : "");
-  }
-
-  activeChat.messages.push(userMsg, aiMsg);
-  await window.heyst.saveChat(activeChat);
-  chats = await window.heyst.listChats(activeCharacter.id);
-  renderChatList();
-
-  const requestId = `req_${Date.now()}`;
-  activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
-  renderMessages(true);
-
-  await window.heyst.sendChat({
-    requestId,
-    character: activeCharacter,
-    messages: buildHistoryPayload(true),
-    authorsNote: activeChat.authorsNote,
-    mode: "chat",
-  });
 }
 
 async function regenerateLast() {
-  if (activeRequest || !activeChat || activeChat.messages.length === 0) return;
+  if (activeRequest || isSendingMessage || !activeChat || activeChat.messages.length === 0) return;
   const last = activeChat.messages[activeChat.messages.length - 1];
   if (last.role !== "assistant") return;
 
@@ -2570,12 +2809,13 @@ async function regenerateLast() {
     character: activeCharacter,
     messages: buildHistoryPayload(true),
     authorsNote: activeChat.authorsNote,
+    memorySummary: activeChat.memorySummary,
     mode: "chat",
   });
 }
 
 async function continueLast() {
-  if (activeRequest || !activeChat || activeChat.messages.length === 0) return;
+  if (activeRequest || isSendingMessage || !activeChat || activeChat.messages.length === 0) return;
   if (!appState || !appState.modelExists) {
     openModelsModal("hf");
     return;
@@ -2620,6 +2860,7 @@ async function continueLast() {
     character: activeCharacter,
     messages: buildHistoryPayload(false),
     authorsNote: activeChat.authorsNote,
+    memorySummary: activeChat.memorySummary,
     mode: "continue",
   });
 }
@@ -3043,7 +3284,20 @@ function renderLocalModelsList() {
     nm.textContent = m.name;
     const meta = document.createElement("div");
     meta.className = "list-meta";
-    meta.textContent = `${fmtSize(m.size)} · ${m.path}`;
+    const metaParts = [fmtSize(m.size)];
+    if (m.ggufMeta) {
+      if (m.ggufMeta.architecture) metaParts.push(m.ggufMeta.architecture);
+      metaParts.push(m.ggufMeta.hasJinjaTemplate ? "Jinja" : "Şablonsuz");
+      if (m.ggufMeta.contextLength > 0) {
+        metaParts.push(
+          m.ggufMeta.contextLength >= 1024
+            ? `${Math.round(m.ggufMeta.contextLength / 1024)}K ctx`
+            : `${m.ggufMeta.contextLength} ctx`
+        );
+      }
+    }
+    metaParts.push(m.path);
+    meta.textContent = metaParts.join(" · ");
     left.append(nm, meta);
 
     const right = document.createElement("div");
@@ -3846,9 +4100,34 @@ function bindEvents() {
   $("chatSearchInput").oninput = () => renderChatList();
   $("sidebarPersonaCard").onclick = () => openPersonaModal(activePersona);
 
-  // Escape ile modal kapat veya Zen modundan cik
+  // Kısayollar: Ctrl+K (sohbet ara), Ctrl+F (mesaj ara), Ctrl+N (yeni sohbet), Escape
   document.addEventListener("keydown", (e) => {
+    const keyLower = String(e.key || "").toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && keyLower === "k") {
+      e.preventDefault();
+      const s = $("chatSearchInput");
+      if (s) { s.focus(); s.select(); }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && keyLower === "f") {
+      if (activeChat) {
+        e.preventDefault();
+        openMsgSearch();
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && keyLower === "n") {
+      e.preventDefault();
+      const btn = $("btnNewChat");
+      if (btn) btn.click();
+      return;
+    }
     if (e.key !== "Escape") return;
+    const msBar = $("msgSearchBar");
+    if (msBar && !msBar.classList.contains("hidden")) {
+      closeMsgSearch();
+      return;
+    }
     const modalIds = [
       "avatarCropModal",
       "avatarGalleryModal",
@@ -4188,6 +4467,30 @@ function bindEvents() {
     toggleShowcase(false);
   };
 
+  if ($("btnSearchChat")) {
+    $("btnSearchChat").onclick = () => {
+      const bar = $("msgSearchBar");
+      if (bar && !bar.classList.contains("hidden")) closeMsgSearch();
+      else openMsgSearch();
+    };
+  }
+  if ($("btnExportChat")) {
+    $("btnExportChat").onclick = async () => {
+      if (!activeChat) return;
+      const res = await window.heyst.exportChat(activeChat.id);
+      if (!res || res.canceled) return;
+      if (!res.ok) {
+        showToast("err", res.error || "Sohbet dışa aktarılamadı.", 3500);
+        return;
+      }
+      showToast("ok", "Sohbet dışa aktarıldı.");
+    };
+  }
+  if ($("msgSearchInput")) $("msgSearchInput").oninput = () => runMsgSearch($("msgSearchInput").value);
+  if ($("btnMsgSearchPrev")) $("btnMsgSearchPrev").onclick = () => stepMsgSearch(-1);
+  if ($("btnMsgSearchNext")) $("btnMsgSearchNext").onclick = () => stepMsgSearch(1);
+  if ($("btnMsgSearchClose")) $("btnMsgSearchClose").onclick = () => closeMsgSearch();
+
   $("btnResetChat").onclick = async () => {
     if (activeRequest || !activeCharacter) return;
     const ch = await window.heyst.createChat(activeCharacter.id);
@@ -4381,6 +4684,11 @@ function bindEvents() {
   $("btnSaveAuthorsNote").onclick = () => saveAuthorsNote(true);
   $("anEnabled").onchange = () => saveAuthorsNote(false);
 
+  // Sahne Ozeti (Hafiza)
+  if ($("btnSaveMemory")) $("btnSaveMemory").onclick = () => saveMemorySummary(true);
+  if ($("memEnabled")) $("memEnabled").onchange = () => saveMemorySummary(false);
+  if ($("btnAutoSummarize")) $("btnAutoSummarize").onclick = () => autoSummarizeActiveChat();
+
   // Lorebook
   $("btnNewLore").onclick = () => openLoreModal(null);
   $("btnCloseLore").onclick = () => $("loreModal").classList.add("hidden");
@@ -4478,6 +4786,10 @@ function bindEvents() {
   $("cfgTemp").oninput = () => { $("valTemp").textContent = Number($("cfgTemp").value).toFixed(2); };
   $("cfgMinP").oninput = () => { $("valMinP").textContent = Number($("cfgMinP").value).toFixed(2); };
   $("cfgRep").oninput = () => { $("valRep").textContent = Number($("cfgRep").value).toFixed(2); };
+  if ($("cfgPresence")) $("cfgPresence").oninput = () => { $("valPresence").textContent = Number($("cfgPresence").value).toFixed(2); };
+  if ($("cfgFrequency")) $("cfgFrequency").oninput = () => { $("valFrequency").textContent = Number($("cfgFrequency").value).toFixed(2); };
+  if ($("cfgDryMult")) $("cfgDryMult").oninput = () => { $("valDryMult").textContent = Number($("cfgDryMult").value).toFixed(2); };
+  if ($("cfgDryBase")) $("cfgDryBase").oninput = () => { $("valDryBase").textContent = Number($("cfgDryBase").value).toFixed(2); };
 
   $("btnApplyRtxRecommended").onclick = async () => {
     const rec = await window.heyst.recommendModelSettings();
@@ -4503,6 +4815,23 @@ function bindEvents() {
     $("cfgTopP").value = rec.sampling.topP;
     $("cfgRep").value = rec.sampling.repeatPenalty;
     $("valRep").textContent = Number(rec.sampling.repeatPenalty).toFixed(2);
+    if ($("cfgPresence")) {
+      $("cfgPresence").value = rec.sampling.presencePenalty ?? 0;
+      $("valPresence").textContent = Number(rec.sampling.presencePenalty ?? 0).toFixed(2);
+    }
+    if ($("cfgFrequency")) {
+      $("cfgFrequency").value = rec.sampling.frequencyPenalty ?? 0;
+      $("valFrequency").textContent = Number(rec.sampling.frequencyPenalty ?? 0).toFixed(2);
+    }
+    if ($("cfgDryMult")) {
+      $("cfgDryMult").value = rec.sampling.dryMultiplier ?? 0;
+      $("valDryMult").textContent = Number(rec.sampling.dryMultiplier ?? 0).toFixed(2);
+    }
+    if ($("cfgDryBase")) {
+      $("cfgDryBase").value = rec.sampling.dryBase ?? 1.75;
+      $("valDryBase").textContent = Number(rec.sampling.dryBase ?? 1.75).toFixed(2);
+    }
+    if ($("cfgDryLen")) $("cfgDryLen").value = rec.sampling.dryAllowedLength ?? 2;
     $("cfgMaxTokens").value = rec.sampling.maxTokens;
 
     showToast("ok", `${rec.note} Değişikliği uygulamak için 'Kaydet ve Motoru Yenile'ye tıkla.`, 4200);
@@ -4605,6 +4934,7 @@ function bindEvents() {
   window.heyst.onChatDone(async (d) => {
     if (!activeRequest || d.requestId !== activeRequest.requestId || !activeChat) return;
     const req = activeRequest;
+    const targetChatId = activeChat.id;
     const msg = activeChat.messages.find((m) => m.id === req.msgId);
     let finalOriginal = d.fullText || "";
 
@@ -4622,9 +4952,13 @@ function bindEvents() {
         showTranslated: false,
       };
       msg.meta = { tokPerSec: d.tokPerSec, tokens: d.completionTokens };
+      if (!finalOriginal.trim()) {
+        cleanupEmptySwipe(msg, req.swipeIndex);
+      }
     }
 
     activeRequest = null;
+    lastContextTrimmedCount = Number(d.contextTrimmedCount) || 0;
     $("speedMeter").textContent = d.tokPerSec ? `Son yanıt: ${d.tokPerSec} tok/s` : "";
     await window.heyst.saveChat(activeChat);
     renderMessages(true);
@@ -4647,32 +4981,59 @@ function bindEvents() {
           sourceLang: tr.modelLang,
           targetLang: tr.userLang,
         });
+        if (!activeChat || activeChat.id !== targetChatId) return;
         if (res && res.ok && res.text) {
-          const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
-          msg.swipes[req.swipeIndex] = {
-            ...cur,
-            originalLang: tr.modelLang,
-            translatedLang: tr.userLang,
-            translated: res.text,
-            showTranslated: true,
-          };
-          await window.heyst.saveChat(activeChat);
+          if (Array.isArray(msg.swipes) && msg.swipes[req.swipeIndex]) {
+            const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
+            if (cur.original === finalOriginal) {
+              msg.swipes[req.swipeIndex] = {
+                ...cur,
+                originalLang: tr.modelLang,
+                translatedLang: tr.userLang,
+                translated: res.text,
+                showTranslated: true,
+              };
+              await window.heyst.saveChat(activeChat);
+            }
+          }
         } else {
           showToast("warn", `Otomatik çeviri başarısız: ${(res && res.error) || ""}`, 3800);
         }
       } catch (err) {
-        showToast("warn", `Otomatik çeviri hatası: ${err.message || err}`, 3800);
+        if (activeChat && activeChat.id === targetChatId) {
+          showToast("warn", `Otomatik çeviri hatası: ${err.message || err}`, 3800);
+        }
       } finally {
         translatingMsgIds.delete(msg.id);
-        $("speedMeter").textContent = d.tokPerSec ? `Son yanıt: ${d.tokPerSec} tok/s` : "";
-        renderMessages(true);
+        if (!activeRequest && activeChat && activeChat.id === targetChatId) {
+          $("speedMeter").textContent = d.tokPerSec ? `Son yanıt: ${d.tokPerSec} tok/s` : "";
+          renderMessages(false);
+        }
       }
     }
   });
 
-  window.heyst.onChatError((e) => {
+  window.heyst.onChatError(async (e) => {
     if (!activeRequest || e.requestId !== activeRequest.requestId) return;
+    const req = activeRequest;
     activeRequest = null;
+    if (activeChat && req) {
+      const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
+      if (msgIdx >= 0) {
+        const msg = activeChat.messages[msgIdx];
+        if (
+          msg.role === "assistant" &&
+          Array.isArray(msg.swipes) &&
+          msg.swipes.length === 1 &&
+          !String((msg.swipes[0] && msg.swipes[0].original) || "").trim()
+        ) {
+          activeChat.messages.splice(msgIdx, 1);
+          await window.heyst.saveChat(activeChat);
+        } else {
+          cleanupEmptySwipe(msg, req.swipeIndex);
+        }
+      }
+    }
     renderMessages(false);
     showBanner("err", e.error || "Yanıt üretilirken hata oluştu.", "Loglar", () => window.heyst.openLogs());
   });

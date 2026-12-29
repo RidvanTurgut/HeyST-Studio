@@ -153,13 +153,13 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
   const sysPrompt = def.sampling.systemPrompt;
   let sampling;
   if (family === "gemma") {
-    sampling = { temperature: 1.0, minP: 0.05, topP: 0.95, repeatPenalty: 1.05, maxTokens: 512, systemPrompt: sysPrompt };
+    sampling = { temperature: 1.0, minP: 0.05, topP: 0.95, repeatPenalty: 1.05, presencePenalty: 0.0, frequencyPenalty: 0.0, dryMultiplier: 0.5, dryBase: 1.75, dryAllowedLength: 2, maxTokens: 512, systemPrompt: sysPrompt };
   } else if (family === "mistral") {
-    sampling = { temperature: 0.85, minP: 0.05, topP: 0.95, repeatPenalty: 1.08, maxTokens: 512, systemPrompt: sysPrompt };
+    sampling = { temperature: 0.85, minP: 0.05, topP: 0.95, repeatPenalty: 1.08, presencePenalty: 0.0, frequencyPenalty: 0.0, dryMultiplier: 0.8, dryBase: 1.75, dryAllowedLength: 2, maxTokens: 512, systemPrompt: sysPrompt };
   } else if (family === "qwen") {
-    sampling = { temperature: 0.75, minP: 0.05, topP: 0.92, repeatPenalty: 1.08, maxTokens: 512, systemPrompt: sysPrompt };
+    sampling = { temperature: 0.75, minP: 0.05, topP: 0.92, repeatPenalty: 1.08, presencePenalty: 0.0, frequencyPenalty: 0.0, dryMultiplier: 0.8, dryBase: 1.75, dryAllowedLength: 2, maxTokens: 512, systemPrompt: sysPrompt };
   } else {
-    sampling = { temperature: 0.8, minP: 0.05, topP: 0.95, repeatPenalty: 1.1, maxTokens: 512, systemPrompt: sysPrompt };
+    sampling = { temperature: 0.8, minP: 0.05, topP: 0.95, repeatPenalty: 1.1, presencePenalty: 0.0, frequencyPenalty: 0.0, dryMultiplier: 0.8, dryBase: 1.75, dryAllowedLength: 2, maxTokens: 512, systemPrompt: sysPrompt };
   }
 
   return {

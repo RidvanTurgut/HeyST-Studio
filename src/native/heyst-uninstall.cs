@@ -22,9 +22,47 @@ namespace HeySTUninstall
         [STAThread]
         static void Main()
         {
+            string appDir = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
+            if (!CanWriteDirectory(appDir))
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location);
+                    psi.UseShellExecute = true;
+                    psi.Verb = "runas";
+                    Process.Start(psi);
+                    return;
+                }
+                catch
+                {
+                    MessageBox.Show(
+                        "Bu klasörü kaldırmak için yönetici izni gerekiyor. Lütfen UAC onayını verin.",
+                        "HeyST Studio Kaldır",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning
+                    );
+                    return;
+                }
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new UninstallForm());
+        }
+
+        private static bool CanWriteDirectory(string dir)
+        {
+            string probe = Path.Combine(dir, ".heyst_perm_test_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 
@@ -208,7 +246,12 @@ namespace HeySTUninstall
                 {
                     if (string.Equals(Path.GetFullPath(file), selfExe, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    try { File.Delete(file); } catch { }
+                    try
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                        File.Delete(file);
+                    }
+                    catch { }
                 }
 
                 foreach (string dir in Directory.GetDirectories(appDir))

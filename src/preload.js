@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("heyst", {
   saveChat: (chat) => ipcRenderer.invoke("store:save-chat", chat),
   deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
   branchChat: (chatId, upToIndex) => ipcRenderer.invoke("store:branch-chat", chatId, upToIndex),
+  exportChat: (chatId) => ipcRenderer.invoke("store:export-chat", chatId),
 
   // Hazir Roleplay Paketleri
   listRoleplayPacks: () => ipcRenderer.invoke("packs:list"),
@@ -79,6 +80,7 @@ contextBridge.exposeInMainWorld("heyst", {
   // Canli sohbet akisi
   sendChat: (payload) => ipcRenderer.invoke("chat:send", payload),
   abortChat: () => ipcRenderer.invoke("chat:abort"),
+  summarizeChat: (payload) => ipcRenderer.invoke("chat:summarize", payload),
   onChatDelta: (cb) => listen("chat:delta", cb),
   onChatDone: (cb) => listen("chat:done", cb),
   onChatError: (cb) => listen("chat:error", cb),

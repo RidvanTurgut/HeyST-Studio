@@ -76,9 +76,14 @@ function buildDefaultConfig() {
       minP: 0.05,
       topP: 0.95,
       repeatPenalty: 1.1,
+      presencePenalty: 0.0,
+      frequencyPenalty: 0.0,
+      dryMultiplier: 0.0,
+      dryBase: 1.75,
+      dryAllowedLength: 2,
       maxTokens: 512,
       systemPrompt:
-        "You are an immersive, creative roleplay partner. Stay strictly in character, write vivid sensory descriptions and natural dialogue, and never speak or act on behalf of {{user}}.",
+        "You are {{char}} in an immersive, ongoing roleplay with {{user}}. Write vividly from {{char}}'s perspective with natural dialogue, sensory detail, and emotional continuity. Stay strictly in character, advance the scene organically, and never speak, act, think, or decide on behalf of {{user}}.",
     },
     translation: {
       mode: "off", // "off" | "both" | "incoming" | "manual"
@@ -212,6 +217,11 @@ function sanitizeConfig(raw) {
       minP: clampFloat(s.minP, def.sampling.minP, 0, 1),
       topP: clampFloat(s.topP, def.sampling.topP, 0.05, 1),
       repeatPenalty: clampFloat(s.repeatPenalty, def.sampling.repeatPenalty, 0.8, 2),
+      presencePenalty: clampFloat(s.presencePenalty, def.sampling.presencePenalty, -2, 2),
+      frequencyPenalty: clampFloat(s.frequencyPenalty, def.sampling.frequencyPenalty, -2, 2),
+      dryMultiplier: clampFloat(s.dryMultiplier, def.sampling.dryMultiplier, 0, 2),
+      dryBase: clampFloat(s.dryBase, def.sampling.dryBase, 1, 4),
+      dryAllowedLength: clampInt(s.dryAllowedLength, def.sampling.dryAllowedLength, 1, 16),
       maxTokens: clampInt(s.maxTokens, def.sampling.maxTokens, 32, 16384),
       systemPrompt:
         s.systemPrompt !== undefined ? String(s.systemPrompt) : def.sampling.systemPrompt,

@@ -379,6 +379,11 @@ class TranslatorService {
         throw new Error("Google Translate beklenmeyen yanıt döndürdü.");
       }
       return data[0].map((part) => (Array.isArray(part) && part[0] ? part[0] : "")).join("");
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
@@ -441,6 +446,11 @@ class TranslatorService {
         throw new Error("LibreTranslate geçersiz yanıt döndürdü.");
       }
       return data.translatedText;
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
@@ -487,6 +497,11 @@ class TranslatorService {
         throw new Error("DeepL geçersiz yanıt döndürdü.");
       }
       return first.text;
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }

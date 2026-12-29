@@ -85,6 +85,26 @@ function tailFile(filePath, maxLines = 100) {
   }
 }
 
+function diagnoseLlmError(rawError, logTail = "") {
+  const hay = (String(rawError || "") + "\n" + String(logTail || "")).toLowerCase();
+  if (/out of memory|cudamalloc failed|failed to allocate|ggml_backend_cuda_buffer_type_alloc_buffer|not enough memory|vram/.test(hay)) {
+    return {
+      code: "vram_oom",
+      message: "Ekran kartı belleği (VRAM) yetersiz. Önerilen RTX ayarlarını uygulayın, bağlam boyutunu düşürün veya daha küçük bir model (Q4_K_M) seçin.",
+    };
+  }
+  if (/invalid magic|not a gguf|gguf_init_from_file|failed to load model|unknown model architecture|truncated|corrupt|incomplete/.test(hay)) {
+    return {
+      code: "corrupt_gguf",
+      message: "Seçili GGUF model dosyası bozuk, eksik inmiş veya desteklenmiyor. Modeli yeniden indirin veya başka bir model seçin.",
+    };
+  }
+  return {
+    code: "generic",
+    message: String(rawError || "Bilinmeyen motor hatası."),
+  };
+}
+
 function applyPlaceholders(text, charName, userName) {
   return String(text || "")
     .replace(/\{\{char\}\}/gi, charName || "Karakter")
@@ -198,6 +218,9 @@ function resolveTemplateCliArgs({ runtime, modelName, modelPath, dataDir, ggufMe
   return { tplArgs, extra, jinjaEnabled, tplLogLabel };
 }
 
+const RP_GUARD_RULE =
+  "[Roleplay Rule: Portray ONLY {{char}}. Never write dialogue, actions, thoughts, or reactions for {{user}}; stop and wait for {{user}}'s response.]";
+
 const STOP_TOKENS = [
   "<|im_end|>",
   "<|im_start|>",
@@ -257,6 +280,47 @@ function stripTrailingStopTokens(text, extraStops = []) {
 
 function estimateTokensApprox(text) {
   return Math.ceil(String(text || "").length / 3.5);
+}
+
+function computePromptBudget(ctxSize, maxTokens) {
+  const ctx = Math.max(512, Number(ctxSize) || 8192);
+  const reserveOutput = Math.min(Math.max(64, Number(maxTokens) || 512), Math.floor(ctx * 0.45));
+  const templateOverhead = 128;
+  const promptBudget = Math.max(256, ctx - reserveOutput - templateOverhead);
+  return { ctxSize: ctx, reserveOutput, promptBudget };
+}
+
+function estimateMessageTokens(msg) {
+  return estimateTokensApprox(msg && msg.content) + 6;
+}
+
+function applySlidingWindow(turns, maxTurnsBudget) {
+  if (!Array.isArray(turns) || turns.length === 0) {
+    return { turns: [], droppedTurns: 0 };
+  }
+  const budget = Math.max(128, Number(maxTurnsBudget) || 128);
+  const kept = [];
+  let used = 0;
+
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    const cost = estimateMessageTokens(t);
+    if (kept.length > 0 && used + cost > budget) {
+      break;
+    }
+    kept.push(t);
+    used += cost;
+  }
+
+  kept.reverse();
+  const droppedTurns = turns.length - kept.length;
+
+  // Gemma vb. kati modellerde pencere sonrasi ilk tur assistant kalirsa 400 hatasini onle
+  if (kept.length > 0 && kept[0].role === "assistant") {
+    kept.unshift({ role: "user", content: "[Begin the scene.]" });
+  }
+
+  return { turns: kept, droppedTurns };
 }
 
 // Son birkac mesajdaki anahtar kelimelere gore aktif Lorebook kayitlarini secer
@@ -346,8 +410,11 @@ function buildNormalizedMessages({
   messages,
   mode,
   authorsNote,
+  memorySummary = null,
   loreEntries,
   ctxSize,
+  maxTokens = 512,
+  returnMeta = false,
 }) {
   const charName = (character && character.name) || "Karakter";
   const uName = (persona && persona.name && persona.name.trim()) || userName || "Kullanici";
@@ -387,9 +454,18 @@ function buildNormalizedMessages({
     sysParts.push(`[World Info / Lorebook]\n${triggeredLore.join("\n\n")}`);
   }
 
+  if (memorySummary && memorySummary.enabled !== false && String(memorySummary.text || "").trim()) {
+    sysParts.push(
+      `[Story Memory / Scene Summary]\n${applyPlaceholders(String(memorySummary.text).trim(), charName, uName)}`
+    );
+  }
+
   if (character && character.postHistoryInstructions && character.postHistoryInstructions.trim()) {
     sysParts.push(applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName));
   }
+
+  // Karakter karti kisa/eksik olsa bile {{char}}/{{user}} rol sinirlarini koru
+  sysParts.push(applyPlaceholders(RP_GUARD_RULE, charName, uName));
 
   const out = [];
   if (sysParts.length > 0) {
@@ -424,13 +500,35 @@ function buildNormalizedMessages({
     turns.push({ role: "user", content: "[Begin the scene.]" });
   }
 
+  // Akilli baglam pencereleme (Author's Note enjeksiyonundan ONCE yapilir ki not asla kirpilmasin)
+  const { promptBudget } = computePromptBudget(ctxSize, maxTokens);
+  const resolvedNote =
+    authorsNote && authorsNote.enabled !== false && String(authorsNote.text || "").trim()
+      ? applyPlaceholders(String(authorsNote.text).trim(), charName, uName)
+      : "";
+  const noteCost = resolvedNote ? estimateTokensApprox(resolvedNote) + 12 : 0;
+  const sysCost = out.reduce((s, m) => s + estimateMessageTokens(m), 0);
+  const turnsBudget = Math.max(128, promptBudget - sysCost - noteCost);
+
+  const windowed = applySlidingWindow(turns, turnsBudget);
+  const finalTurns = windowed.turns;
+
   // Author's Note enjeksiyonu (kati rol sirasi korunur)
-  if (authorsNote && authorsNote.enabled !== false && String(authorsNote.text || "").trim()) {
-    const resolvedNote = applyPlaceholders(String(authorsNote.text).trim(), charName, uName);
-    injectAuthorsNoteIntoTurns(turns, resolvedNote, authorsNote.depth ?? 2);
+  if (resolvedNote) {
+    injectAuthorsNoteIntoTurns(finalTurns, resolvedNote, authorsNote.depth ?? 2);
   }
 
-  return [...out, ...turns];
+  const finalMessages = [...out, ...finalTurns];
+  if (returnMeta) {
+    const estimatedTokens = finalMessages.reduce((s, m) => s + estimateMessageTokens(m), 0);
+    return {
+      messages: finalMessages,
+      droppedTurns: windowed.droppedTurns,
+      promptBudget,
+      estimatedTokens,
+    };
+  }
+  return finalMessages;
 }
 
 class LlmHost extends EventEmitter {
@@ -452,6 +550,7 @@ class LlmHost extends EventEmitter {
       phase: "idle", // idle | loading | ready | error
       statusText: "Model yuklenmedi",
       errorDetail: "",
+      errorCode: "",
       llmRunning: false,
       llmPid: 0,
       activePort: initialConfig.general.llmPort,
@@ -696,6 +795,7 @@ class LlmHost extends EventEmitter {
     this.state.phase = "loading";
     this.state.statusText = `Yukleniyor: ${modelName}`;
     this.state.errorDetail = "";
+    this.state.errorCode = "";
     this._emitChange();
 
     try {
@@ -763,6 +863,7 @@ class LlmHost extends EventEmitter {
           this.state.loadedModelPath = this.config.lastModelPath;
           this.state.loadedModelName = modelName;
           this.state.errorDetail = "";
+          this.state.errorCode = "";
           this.log(`Model hazir: ${modelName} (port=${port}, JobGuard=${this.state.jobGuardActive})`);
           this._emitChange();
           return { ok: true, port, modelName };
@@ -775,12 +876,14 @@ class LlmHost extends EventEmitter {
         return { ok: false, canceled: true };
       }
       const msg = String(err.message || err);
+      const diag = diagnoseLlmError(msg, tailFile(this.paths.llamaLogPath, 40));
       this.state.phase = "error";
       this.state.statusText = "Yukleme hatasi";
-      this.state.errorDetail = msg;
-      this.log(`Model yukleme hatasi: ${msg}`);
+      this.state.errorDetail = diag.message;
+      this.state.errorCode = diag.code;
+      this.log(`Model yukleme hatasi (${diag.code}): ${msg}`);
       this._emitChange();
-      return { ok: false, error: msg };
+      return { ok: false, error: diag.message, errorCode: diag.code };
     }
   }
 
@@ -791,6 +894,7 @@ class LlmHost extends EventEmitter {
     this.state.phase = "idle";
     this.state.statusText = "LLM durduruldu (VRAM bosaltildi)";
     this.state.errorDetail = "";
+    this.state.errorCode = "";
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
     this.log("LLM durduruldu.");
@@ -809,17 +913,22 @@ class LlmHost extends EventEmitter {
     if (!this.state.llmRunning || this.state.phase !== "ready") {
       return Math.ceil(String(text || "").length / 3.8);
     }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
       const res = await fetch(`http://127.0.0.1:${this.state.activePort}/tokenize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: String(text || "") }),
+        signal: ctrl.signal,
       });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.tokens)) return data.tokens.length;
       }
-    } catch {}
+    } catch {} finally {
+      clearTimeout(timer);
+    }
     return Math.ceil(String(text || "").length / 3.8);
   }
 
@@ -845,7 +954,12 @@ class LlmHost extends EventEmitter {
       (persona && persona.name && persona.name.trim()) ||
       this.config.general.userName ||
       "Kullanici";
-    const apiMessages = buildNormalizedMessages({
+    let {
+      messages: apiMessages,
+      droppedTurns,
+      promptBudget,
+      estimatedTokens,
+    } = buildNormalizedMessages({
       character: reqPayload.character,
       persona,
       userName,
@@ -853,9 +967,46 @@ class LlmHost extends EventEmitter {
       messages: reqPayload.messages,
       mode: reqPayload.mode || "chat",
       authorsNote: reqPayload.authorsNote || null,
+      memorySummary: reqPayload.memorySummary || null,
       loreEntries: reqPayload.loreEntries || [],
       ctxSize: this.config.runtime.ctxSize,
+      maxTokens: sampling.maxTokens,
+      returnMeta: true,
     });
+
+    // Sinira yakinsa veya kirpma yapildiysa gercek tokenizer ile dogrula
+    if (estimatedTokens >= Math.floor(promptBudget * 0.85) || droppedTurns > 0) {
+      const hasSystem = apiMessages.length > 0 && apiMessages[0].role === "system";
+      const minLen = hasSystem ? 2 : 1; // En az 1 system + 1 son tur korunsun
+      for (let iter = 0; iter < 6 && apiMessages.length > minLen; iter++) {
+        const joined = apiMessages.map((m) => m.content).join("\n");
+        const realTokens = (await this.countTokens(joined)) + apiMessages.length * 6;
+        if (realTokens <= promptBudget) break;
+
+        const firstTurnIdx = hasSystem ? 1 : 0;
+        if (apiMessages.length - firstTurnIdx <= 1) break;
+        // En eski turu cikar; kalan ilk tur assistant ise bir sonraki user'a kadar temizle
+        apiMessages.splice(firstTurnIdx, 1);
+        droppedTurns += 1;
+        while (
+          apiMessages.length - firstTurnIdx > 1 &&
+          apiMessages[firstTurnIdx].role === "assistant"
+        ) {
+          apiMessages.splice(firstTurnIdx, 1);
+          droppedTurns += 1;
+        }
+        if (
+          apiMessages.length > firstTurnIdx &&
+          apiMessages[firstTurnIdx].role === "assistant"
+        ) {
+          apiMessages.splice(firstTurnIdx, 0, { role: "user", content: "[Begin the scene.]" });
+        }
+      }
+    }
+
+    if (droppedTurns > 0) {
+      this.log(`Baglam pencereleme: ${droppedTurns} eski tur pencere disina alindi (butce=${promptBudget})`);
+    }
 
     const activeTplKey = String((this.config.runtime && this.config.runtime.chatTemplate) || "").trim();
     const extraTplStops = RP_TEMPLATE_EXTRA_STOPS[activeTplKey] || [];
@@ -869,9 +1020,16 @@ class LlmHost extends EventEmitter {
       min_p: Number(sampling.minP),
       top_p: Number(sampling.topP),
       repeat_penalty: Number(sampling.repeatPenalty),
+      presence_penalty: Number(sampling.presencePenalty || 0),
+      frequency_penalty: Number(sampling.frequencyPenalty || 0),
       max_tokens: Number(sampling.maxTokens),
       stop: stopList,
     };
+    if (Number(sampling.dryMultiplier) > 0) {
+      body.dry_multiplier = Number(sampling.dryMultiplier);
+      body.dry_base = Number(sampling.dryBase || 1.75);
+      body.dry_allowed_length = Number(sampling.dryAllowedLength || 2);
+    }
 
     this.chatAbortController = new AbortController();
     this.state.generating = true;
@@ -884,11 +1042,11 @@ class LlmHost extends EventEmitter {
     let completionTokens = 0;
     let reportedTps = 0;
 
-    try {
+    const runStreamAttempt = async (reqBody) => {
       const res = await fetch(`http://127.0.0.1:${this.state.activePort}/v1/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(reqBody),
         signal: this.chatAbortController.signal,
       });
 
@@ -901,51 +1059,84 @@ class LlmHost extends EventEmitter {
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
 
-        let nlIdx;
-        while ((nlIdx = buffer.indexOf("\n")) >= 0) {
-          const line = buffer.slice(0, nlIdx).trim();
-          buffer = buffer.slice(nlIdx + 1);
-          if (!line.startsWith("data:")) continue;
-          const jsonStr = line.slice(5).trim();
-          if (!jsonStr || jsonStr === "[DONE]") continue;
+          let nlIdx;
+          while ((nlIdx = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, nlIdx).trim();
+            buffer = buffer.slice(nlIdx + 1);
+            if (!line.startsWith("data:")) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr || jsonStr === "[DONE]") continue;
 
-          let parsed;
-          try {
-            parsed = JSON.parse(jsonStr);
-          } catch {
-            continue;
-          }
-
-          const delta = parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
-          if (delta && typeof delta.content === "string" && delta.content.length > 0) {
-            fullText += delta.content;
-            chunkTokens += 1;
-            const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
-            callbacks.onDelta({
-              requestId: reqPayload.requestId,
-              delta: delta.content,
-              fullText,
-              liveTps: chunkTokens / elapsedSec,
-            });
-          }
-
-          if (parsed && parsed.timings) {
-            if (parsed.timings.predicted_per_second) {
-              reportedTps = Number(parsed.timings.predicted_per_second);
+            let parsed;
+            try {
+              parsed = JSON.parse(jsonStr);
+            } catch {
+              continue;
             }
-            if (parsed.timings.prompt_n) promptTokens = Number(parsed.timings.prompt_n);
-            if (parsed.timings.predicted_n) completionTokens = Number(parsed.timings.predicted_n);
-          }
-          if (parsed && parsed.usage) {
-            if (parsed.usage.prompt_tokens) promptTokens = Number(parsed.usage.prompt_tokens);
-            if (parsed.usage.completion_tokens) completionTokens = Number(parsed.usage.completion_tokens);
+
+            const delta = parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
+            if (delta && typeof delta.content === "string" && delta.content.length > 0) {
+              fullText += delta.content;
+              chunkTokens += 1;
+              const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
+              callbacks.onDelta({
+                requestId: reqPayload.requestId,
+                delta: delta.content,
+                fullText,
+                liveTps: chunkTokens / elapsedSec,
+              });
+            }
+
+            if (parsed && parsed.timings) {
+              if (parsed.timings.predicted_per_second) {
+                reportedTps = Number(parsed.timings.predicted_per_second);
+              }
+              if (parsed.timings.prompt_n) promptTokens = Number(parsed.timings.prompt_n);
+              if (parsed.timings.predicted_n) completionTokens = Number(parsed.timings.predicted_n);
+            }
+            if (parsed && parsed.usage) {
+              if (parsed.usage.prompt_tokens) promptTokens = Number(parsed.usage.prompt_tokens);
+              if (parsed.usage.completion_tokens) completionTokens = Number(parsed.usage.completion_tokens);
+            }
           }
         }
+      } finally {
+        try { reader.releaseLock(); } catch {}
+      }
+    };
+
+    try {
+      await runStreamAttempt(body);
+      let cleanedText = stripTrailingStopTokens(fullText, extraTplStops);
+
+      // Bos yanit korumasi: erken stop token durumunda 1 kez otomatik yeniden dene
+      if (!cleanedText.trim()) {
+        this.log("Bos yanit algilandi, erken stop olmadan 1 kez yeniden deneniyor...");
+        fullText = "";
+        chunkTokens = 0;
+        promptTokens = 0;
+        completionTokens = 0;
+        reportedTps = 0;
+        await runStreamAttempt({
+          ...body,
+          stop: [...STOP_TOKENS, ...extraTplStops],
+          temperature: Math.min(1.3, Number(sampling.temperature) + 0.1),
+        });
+        cleanedText = stripTrailingStopTokens(fullText, extraTplStops);
+      }
+
+      if (!cleanedText.trim()) {
+        const emptyErr =
+          "Model boş yanıt döndürdü. Yeniden üretmeyi veya model şablonunu kontrol etmeyi deneyin.";
+        this.log(`Bos yanit (yeniden deneme sonrasi): ${emptyErr}`);
+        callbacks.onError({ requestId: reqPayload.requestId, error: emptyErr });
+        return { ok: false, error: emptyErr };
       }
 
       const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
@@ -954,11 +1145,12 @@ class LlmHost extends EventEmitter {
 
       callbacks.onDone({
         requestId: reqPayload.requestId,
-        fullText: stripTrailingStopTokens(fullText, extraTplStops),
+        fullText: cleanedText,
         aborted: false,
         promptTokens,
         completionTokens: finalTokens,
         tokPerSec: Number(finalTps.toFixed(1)),
+        contextTrimmedCount: droppedTurns,
       });
       return { ok: true };
     } catch (err) {
@@ -972,6 +1164,7 @@ class LlmHost extends EventEmitter {
           promptTokens,
           completionTokens: chunkTokens,
           tokPerSec: Number((chunkTokens / elapsedSec).toFixed(1)),
+          contextTrimmedCount: droppedTurns,
         });
         return { ok: true, aborted: true };
       }
@@ -984,6 +1177,96 @@ class LlmHost extends EventEmitter {
       this.chatAbortController = null;
       this.state.generating = false;
       this._emitChange();
+    }
+  }
+
+  async summarizeChat({ character, persona, userName, existingSummary, messages } = {}) {
+    if (this.state.generating) {
+      return { ok: false, error: "Yanıt üretimi devam ederken özetleme yapılamaz." };
+    }
+    if (this.state.phase !== "ready" || !this.state.llmRunning) {
+      const startRes = await this.startModel();
+      if (!startRes.ok) {
+        return { ok: false, error: startRes.error || "Model yüklenemedi." };
+      }
+    }
+
+    const charName = (character && character.name) || "Karakter";
+    const uName =
+      (persona && persona.name && persona.name.trim()) ||
+      userName ||
+      this.config.general.userName ||
+      "Kullanici";
+
+    const recent = (Array.isArray(messages) ? messages : []).slice(-24);
+    let transcript = recent
+      .map((m) => `${m.role === "user" ? uName : charName}: ${String(m.content || "").trim()}`)
+      .filter((l) => !l.endsWith(":"))
+      .join("\n");
+    if (transcript.length > 6000) {
+      transcript = transcript.slice(-6000);
+    }
+    if (!transcript.trim()) {
+      return { ok: false, error: "Özetlenecek yeterli sohbet mesajı yok." };
+    }
+
+    const userPromptParts = [];
+    if (existingSummary && String(existingSummary).trim()) {
+      userPromptParts.push(`Existing Summary:\n${String(existingSummary).trim()}`);
+    }
+    userPromptParts.push(`Recent Conversation:\n${transcript}`);
+    userPromptParts.push("Write the updated concise summary:");
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 90000);
+    try {
+      const res = await fetch(`http://127.0.0.1:${this.state.activePort}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: this.state.loadedModelName || "local",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a concise roleplay memory summarizer. Summarize key plot events, locations, relationships, and current scene state in 4-6 short bullet points. Keep it factual, neutral, and compact. Use the same language as the conversation.",
+            },
+            { role: "user", content: userPromptParts.join("\n\n") },
+          ],
+          stream: false,
+          temperature: 0.3,
+          top_p: 0.9,
+          max_tokens: 320,
+          stop: STOP_TOKENS,
+        }),
+        signal: ctrl.signal,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        return { ok: false, error: `Özetleme hatası (HTTP ${res.status}): ${errText.slice(0, 180)}` };
+      }
+      const data = await res.json();
+      const raw =
+        data &&
+        data.choices &&
+        data.choices[0] &&
+        data.choices[0].message &&
+        typeof data.choices[0].message.content === "string"
+          ? data.choices[0].message.content
+          : "";
+      const summary = stripTrailingStopTokens(raw).trim();
+      if (!summary) {
+        return { ok: false, error: "Model boş bir özet döndürdü." };
+      }
+      return { ok: true, summary };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        return { ok: false, error: "Özetleme isteği zaman aşımına uğradı." };
+      }
+      return { ok: false, error: String(err.message || err) };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -1007,7 +1290,10 @@ class LlmHost extends EventEmitter {
 
 module.exports = {
   LlmHost,
+  diagnoseLlmError,
   buildNormalizedMessages,
+  computePromptBudget,
+  applySlidingWindow,
   selectTriggeredLore,
   injectAuthorsNoteIntoTurns,
   detectSmartChatTemplate,

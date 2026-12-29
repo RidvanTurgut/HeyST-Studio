@@ -1299,3 +1299,35 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   background: #23a55a !important; border-color: #23a55a !important; color: #fff !important; font-weight: 600;
 }
 .btn-update-confirm:hover { background: #1e8e4c !important; }
+
+/* Sohbet Ici Mesaj Arama Cubugu */
+.chat-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  z-index: 5;
+}
+.chat-search-bar input {
+  flex: 1;
+  min-width: 120px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.chat-search-bar #msgSearchCount {
+  font-size: 11.5px;
+  min-width: 44px;
+  text-align: center;
+}
+.msg.msg-search-hit {
+  outline: 1px solid rgba(108, 158, 255, 0.45);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.msg.msg-search-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}

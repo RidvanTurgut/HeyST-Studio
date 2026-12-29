@@ -13,9 +13,16 @@ function newId(prefix) {
 
 function writeJsonAtomic(filePath, obj) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = filePath + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf-8");
-  fs.renameSync(tmp, filePath);
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf-8");
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
 }
 
 function readJsonArraySafe(filePath) {
@@ -58,6 +65,14 @@ function defaultAuthorsNote() {
     text: "",
     depth: 2,
     enabled: true,
+  };
+}
+
+function defaultMemorySummary() {
+  return {
+    text: "",
+    enabled: true,
+    updatedAt: 0,
   };
 }
 
@@ -781,12 +796,18 @@ class Store {
     if (!chat) return null;
     const an = chat.authorsNote && typeof chat.authorsNote === "object" ? chat.authorsNote : {};
     const depthNum = Number.parseInt(an.depth, 10);
+    const mem = chat.memorySummary && typeof chat.memorySummary === "object" ? chat.memorySummary : {};
     return {
       ...chat,
       authorsNote: {
         text: String(an.text || ""),
         depth: Number.isFinite(depthNum) ? Math.max(0, Math.min(20, depthNum)) : 2,
         enabled: an.enabled !== undefined ? Boolean(an.enabled) : true,
+      },
+      memorySummary: {
+        text: String(mem.text || ""),
+        enabled: mem.enabled !== undefined ? Boolean(mem.enabled) : true,
+        updatedAt: Number(mem.updatedAt || 0),
       },
       messages: Array.isArray(chat.messages) ? chat.messages : [],
     };
@@ -893,6 +914,7 @@ class Store {
       characterId: char ? char.id : "",
       title: char ? `${char.name} — Yeni Sohbet` : "Yeni Sohbet",
       authorsNote: chatAuthorsNote,
+      memorySummary: defaultMemorySummary(),
       messages,
       createdAt: now,
       updatedAt: now,
@@ -919,6 +941,7 @@ class Store {
       title: `${baseTitle} (Dal)`,
       branchedFrom: src.id,
       authorsNote: { ...(src.authorsNote || defaultAuthorsNote()) },
+      memorySummary: { ...(src.memorySummary || defaultMemorySummary()) },
       messages: clonedMessages,
       createdAt: now,
       updatedAt: now,

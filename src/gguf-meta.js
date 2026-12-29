@@ -169,6 +169,7 @@ function readGgufChatMeta(filePath) {
     chatTemplate: "",
     hasJinjaTemplate: false,
     architecture: "",
+    contextLength: 0,
     name: "",
     basename: "",
     tokenizerModel: "",
@@ -205,11 +206,22 @@ function readGgufChatMeta(filePath) {
     const nKv = reader.u64();
 
     const found = {};
+    let contextLength = 0;
     for (let i = 0; i < nKv; i++) {
       const key = reader.str();
       const type = reader.u32();
       if (WANTED_KEYS.has(key) && type === T_STRING) {
         found[key] = reader.str();
+      } else if (key.endsWith(".context_length")) {
+        if (type === T_UINT32) contextLength = reader.readBytes(4).readUInt32LE(0);
+        else if (type === T_INT32) contextLength = reader.readBytes(4).readInt32LE(0);
+        else if (type === T_UINT64) contextLength = reader.u64();
+        else if (type === T_INT64) {
+          const v = reader.readBytes(8).readBigInt64LE(0);
+          if (v > BigInt(0) && v <= BigInt(Number.MAX_SAFE_INTEGER)) contextLength = Number(v);
+        } else {
+          reader.skipValue(type);
+        }
       } else {
         reader.skipValue(type);
       }
@@ -221,6 +233,7 @@ function readGgufChatMeta(filePath) {
       chatTemplate,
       hasJinjaTemplate: isJinjaTemplateSource(chatTemplate),
       architecture: String(found["general.architecture"] || ""),
+      contextLength: Number(contextLength || 0),
       name: String(found["general.name"] || ""),
       basename: String(found["general.basename"] || ""),
       tokenizerModel: String(found["tokenizer.ggml.model"] || ""),
