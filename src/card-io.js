@@ -27,6 +27,10 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+function stripBom(str) {
+  return String(str || "").replace(/^\uFEFF/, "");
+}
+
 function isPngBuffer(buf) {
   return Buffer.isBuffer(buf) && buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIG);
 }
@@ -150,6 +154,17 @@ function extractTextChunks(pngBuf) {
           : payload.toString("utf-8");
         if (!map.has(key)) map.set(key, text);
       } catch {}
+    } else if (ch.type === "zTXt") {
+      const nul = ch.data.indexOf(0);
+      if (nul <= 0 || nul + 2 >= ch.data.length) continue;
+      const key = ch.data.subarray(0, nul).toString("latin1").toLowerCase();
+      const compMethod = ch.data[nul + 1];
+      if (compMethod !== 0) continue;
+      const payload = ch.data.subarray(nul + 2);
+      try {
+        const text = zlib.inflateSync(payload).toString("latin1");
+        if (!map.has(key)) map.set(key, text);
+      } catch {}
     }
   }
   return map;
@@ -264,7 +279,7 @@ function parseCharacterCardBuffer(buf, fileName = "") {
     }
     let parsed;
     try {
-      parsed = JSON.parse(decodedStr);
+      parsed = JSON.parse(stripBom(decodedStr));
     } catch {
       throw new Error("PNG içindeki karakter JSON verisi geçersiz.");
     }
@@ -278,7 +293,7 @@ function parseCharacterCardBuffer(buf, fileName = "") {
 
   let parsed;
   try {
-    parsed = JSON.parse(buf.toString("utf-8"));
+    parsed = JSON.parse(stripBom(buf.toString("utf-8")));
   } catch {
     throw new Error("JSON karakter kartı okunamadı.");
   }
@@ -389,8 +404,8 @@ function exportCharacterCardPng(character, basePngBuffer = null, loreEntries = [
   let inserted = false;
 
   for (const ch of chunks) {
-    // Eski chara / ccv3 chunklarini temizle
-    if (ch.type === "tEXt") {
+    // Eski chara / ccv3 chunklarini temizle (tEXt / iTXt / zTXt)
+    if (ch.type === "tEXt" || ch.type === "iTXt" || ch.type === "zTXt") {
       const nul = ch.data.indexOf(0);
       if (nul > 0) {
         const key = ch.data.subarray(0, nul).toString("latin1").toLowerCase();
@@ -424,7 +439,7 @@ function exportCharacterCardJson(character, loreEntries = []) {
 function parseLorebookJson(rawText) {
   let parsed;
   try {
-    parsed = typeof rawText === "string" ? JSON.parse(rawText) : rawText;
+    parsed = typeof rawText === "string" ? JSON.parse(stripBom(rawText)) : rawText;
   } catch {
     throw new Error("Lorebook JSON dosyası geçersiz.");
   }

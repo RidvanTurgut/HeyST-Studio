@@ -46,6 +46,20 @@ function sanitizeBackgroundSettings(raw, allowInherit = false) {
   };
 }
 
+function sanitizeHexColor(raw) {
+  const val = String(raw || "").trim();
+  return /^#[0-9a-f]{6}$/i.test(val) ? val : "";
+}
+
+function sanitizeTextColors(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    quote: sanitizeHexColor(src.quote),
+    italic: sanitizeHexColor(src.italic),
+    narration: sanitizeHexColor(src.narration),
+  };
+}
+
 function buildDefaultConfig() {
   return {
     schemaVersion: 4,
@@ -104,6 +118,7 @@ function buildDefaultConfig() {
       messageWidth: "normal", // "compact" | "normal" | "wide"
       zenMode: false,
       background: sanitizeBackgroundSettings(null, false),
+      textColors: sanitizeTextColors(null),
     },
   };
 }
@@ -166,7 +181,7 @@ function sanitizeConfig(raw) {
     ? String(t.provider || def.translation.provider)
     : def.translation.provider;
 
-  const themeAllowed = new Set(["midnight", "obsidian", "crimson", "emerald"]);
+  const themeAllowed = new Set(["midnight", "slate", "nordic", "espresso", "moss", "obsidian", "crimson", "emerald"]);
   const layoutAllowed = new Set(["stream", "bubble", "novel"]);
   const widthAllowed = new Set(["compact", "normal", "wide"]);
   const theme = themeAllowed.has(String(a.theme || def.appearance.theme))
@@ -247,6 +262,7 @@ function sanitizeConfig(raw) {
       messageWidth,
       zenMode: a.zenMode !== undefined ? Boolean(a.zenMode) : def.appearance.zenMode,
       background: sanitizeBackgroundSettings(a.background, false),
+      textColors: sanitizeTextColors(a.textColors),
     },
   };
 }

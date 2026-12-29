@@ -179,8 +179,14 @@ function matchesQuant(fileName, quantTag) {
   return re.test(String(fileName));
 }
 
+function isSplitGguf(fileName) {
+  return /-\d{4,5}-of-\d{4,5}\.gguf$/i.test(String(fileName || ""));
+}
+
 function pickMatchingQuantFile(files, preferredQuant) {
-  const pool = (Array.isArray(files) ? files : []).filter((f) => f && !f.isMmproj && f.fileName);
+  const pool = (Array.isArray(files) ? files : []).filter(
+    (f) => f && !f.isMmproj && f.fileName && !isSplitGguf(f.fileName)
+  );
   if (pool.length === 0) return null;
 
   const candidates = [preferredQuant, "Q4_K_M", "Q4_K_S"].filter(Boolean);
@@ -212,6 +218,7 @@ module.exports = {
   TIER_LABELS,
   detectVramTier,
   getRecommendedModels,
+  isSplitGguf,
   pickMatchingQuantFile,
   resolveRecommendedDownload,
 };

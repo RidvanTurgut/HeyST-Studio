@@ -42,10 +42,35 @@ function appendFileStream(srcPath, destFd) {
 function buildPayloadZip() {
   if (fs.existsSync(TEMP_ZIP)) fs.unlinkSync(TEMP_ZIP);
   console.log("[build-setup] Paketleniyor:", UNPACKED_DIR);
+  const srcEsc = UNPACKED_DIR.replace(/'/g, "''");
+  const zipEsc = TEMP_ZIP.replace(/'/g, "''");
   const psScript = [
     "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName System.IO.Compression",
     "Add-Type -AssemblyName System.IO.Compression.FileSystem",
-    `[System.IO.Compression.ZipFile]::CreateFromDirectory('${UNPACKED_DIR.replace(/'/g, "''")}', '${TEMP_ZIP.replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`,
+    `$src = [System.IO.Path]::GetFullPath('${srcEsc}').TrimEnd('\\')`,
+    `$dst = '${zipEsc}'`,
+    "$excluded = @('data','models','backups','_staging','logs')",
+    "$skipped = New-Object System.Collections.Generic.List[string]",
+    "$zip = [System.IO.Compression.ZipFile]::Open($dst, [System.IO.Compression.ZipArchiveMode]::Create)",
+    "try {",
+    "  $prefixLen = $src.Length + 1",
+    "  $items = Get-ChildItem -LiteralPath $src -Recurse -Force",
+    "  foreach ($item in $items) {",
+    "    $rel = $item.FullName.Substring($prefixLen)",
+    "    $top = ($rel -split '[\\\\/]')[0].ToLowerInvariant()",
+    "    if ($excluded -contains $top) {",
+    "      if (-not $skipped.Contains($top)) { $skipped.Add($top) }",
+    "      continue",
+    "    }",
+    "    if ($item.PSIsContainer) { continue }",
+    "    $entryName = $rel -replace '\\\\', '/'",
+    "    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $item.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null",
+    "  }",
+    "} finally {",
+    "  $zip.Dispose()",
+    "}",
+    "if ($skipped.Count -gt 0) { Write-Host ('[build-setup] Atlanan calisma klasorleri: ' + ($skipped -join ', ')) }",
   ].join("; ");
   execFileSync("powershell.exe", ["-NoProfile", "-Command", psScript], {
     stdio: "inherit",

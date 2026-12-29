@@ -32,7 +32,7 @@ jobs:
             /win32icon:src\ui\assets\icon.ico `
             /r:System.Windows.Forms.dll /r:System.Drawing.dll `
             /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-            /r:System.Management.dll `
+            /r:System.Management.dll /r:System.Web.Extensions.dll `
             /out:bin\heyst-setup.exe src\native\heyst-setup.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -116,13 +116,33 @@ jobs:
               $mainAsset = $best.Asset
               $chosenVer = $best.Ver
 
-              $cudarts = @($assets | Where-Object {
-                $cn = $_.name.ToLowerInvariant()
-                $cn.StartsWith("cudart") -and $cn.Contains("win") -and -not $cn.Contains("arm64") -and ($cn.EndsWith(".zip") -or $cn.EndsWith(".tar.gz"))
-              })
-              if ($cudarts.Count -gt 0) {
-                $exact = $cudarts | Where-Object { $_.name.ToLowerInvariant().Contains($chosenVer) } | Select-Object -First 1
-                $cudartAsset = if ($exact) { $exact } else { $cudarts[0] }
+              $cudartCands = @()
+              foreach ($ca in $assets) {
+                $cn = $ca.name.ToLowerInvariant()
+                if (-not $cn.StartsWith("cudart")) { continue }
+                if (-not $cn.Contains("win")) { continue }
+                if ($cn -match "arm64|win32|x86_32|debug") { continue }
+                if (-not ($cn.EndsWith(".zip") -or $cn.EndsWith(".tar.gz"))) { continue }
+                if ($cn -match "(?:cuda[-_]?|cublas[-_]?|[-_]cu)([0-9]+(?:\.[0-9]+)*)") {
+                  $cver = $Matches[1]
+                  $ct = Parse-Ver $cver
+                  $cudartCands += [PSCustomObject]@{
+                    Asset = $ca
+                    Ver   = $cver
+                    Major = $ct[0]
+                    Minor = $ct[1]
+                    IsZip = $cn.EndsWith(".zip")
+                  }
+                }
+              }
+              $sameMajorCudart = @($cudartCands | Where-Object { $_.Major -eq $best.Major })
+              if ($sameMajorCudart.Count -gt 0) {
+                $exactCudart = @($sameMajorCudart | Where-Object { $_.Minor -eq $best.Minor })
+                $cPool = if ($exactCudart.Count -gt 0) { $exactCudart } else { $sameMajorCudart }
+                $bestCudart = $cPool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1
+                $cudartAsset = $bestCudart.Asset
+              } else {
+                Write-Host "Not: CUDA $($best.Major).x ile uyumlu ayri cudart paketi bulunamadi (farkli major surume dusulmedi)."
               }
               break
             }
@@ -137,6 +157,7 @@ jobs:
           $mainPath = "_dl\$($mainAsset.name)"
           Invoke-WebRequest -Uri $mainAsset.browser_download_url -OutFile $mainPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
           tar.exe -xf $mainPath -C _dl\main
+          if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed (exit $LASTEXITCODE): $mainPath" }
 
           $serverExe = Get-ChildItem -Path _dl\main -Recurse -Filter "llama-server.exe" | Select-Object -First 1
           if (-not $serverExe) { throw "Arsivde llama-server.exe bulunamadi." }
@@ -149,6 +170,7 @@ jobs:
             $cudartPath = "_dl\$($cudartAsset.name)"
             Invoke-WebRequest -Uri $cudartAsset.browser_download_url -OutFile $cudartPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
             tar.exe -xf $cudartPath -C _dl\cudart
+            if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed (exit $LASTEXITCODE): $cudartPath" }
             Get-ChildItem -Path _dl\cudart -Recurse -Filter "*.dll" | ForEach-Object {
               Copy-Item -Path $_.FullName -Destination bundled-engine\ -Force
             }
@@ -163,8 +185,18 @@ jobs:
             }
           }
 
+          if (-not (Test-Path "bundled-engine\llama-server.exe")) {
+            throw "bundled-engine dogrulamasi basarisiz: llama-server.exe eksik."
+          }
+          $cudaDlls = @(Get-ChildItem -Path "bundled-engine" -Filter "*.dll" | Where-Object {
+            $_.Name -match "^(cudart64_.*\.dll|cublas64_.*\.dll|ggml-cuda\.dll)$"
+          })
+          if ($cudaDlls.Count -eq 0) {
+            throw "bundled-engine dogrulamasi basarisiz: CUDA DLL (cudart64_/cublas64_/ggml-cuda) bulunamadi."
+          }
+
           $count = (Get-ChildItem -Path bundled-engine).Count
-          Write-Host "bundled-engine hazir ($count dosya)."
+          Write-Host "bundled-engine hazir ($count dosya, $($cudaDlls.Count) CUDA DLL)."
           Remove-Item -Recurse -Force _dl
 
       - name: Install build dependencies
@@ -189,4 +221,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag dist/HeyST-Studio-Setup.exe --title "HeyST Studio $tag" --generate-notes
+          $releaseArgs = @("release", "create", $tag, "dist/HeyST-Studio-Setup.exe", "--title", "HeyST Studio $tag", "--generate-notes")
+          if ($tag -match "-") {
+            $releaseArgs += "--prerelease"
+          }
+          & gh @releaseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

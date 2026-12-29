@@ -8,8 +8,8 @@ using System.Threading;
 [assembly: AssemblyCompany("Ridvan Turgut")]
 [assembly: AssemblyProduct("HeyST Studio")]
 [assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
-[assembly: AssemblyVersion("0.2.1.0")]
-[assembly: AssemblyFileVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyFileVersion("0.2.2.0")]
 
 namespace HeyStGuard
 {
@@ -80,6 +80,7 @@ namespace HeyStGuard
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr hObject);
 
+        private static readonly object _sync = new object();
         private static IntPtr _jobHandle = IntPtr.Zero;
         private static int _exiting = 0;
 
@@ -87,8 +88,11 @@ namespace HeyStGuard
         {
             try
             {
-                Console.Out.WriteLine(text);
-                Console.Out.Flush();
+                lock (_sync)
+                {
+                    Console.Out.WriteLine(text);
+                    Console.Out.Flush();
+                }
             }
             catch { }
         }
@@ -97,20 +101,31 @@ namespace HeyStGuard
         {
             if (Interlocked.Exchange(ref _exiting, 1) != 0) return;
 
-            IntPtr job = _jobHandle;
-            _jobHandle = IntPtr.Zero;
-            if (job != IntPtr.Zero)
+            IntPtr job = IntPtr.Zero;
+            lock (_sync)
             {
-                try { TerminateJobObject(job, 0); } catch { }
-                try { CloseHandle(job); } catch { }
+                job = _jobHandle;
+                _jobHandle = IntPtr.Zero;
+                if (job != IntPtr.Zero)
+                {
+                    try { TerminateJobObject(job, 0); } catch { }
+                    try { CloseHandle(job); } catch { }
+                }
             }
             Environment.Exit(code);
         }
 
-        private static IntPtr CreateKillOnCloseJob()
+        private static IntPtr CreateKillOnCloseJob(out int win32Err, out string failedStep)
         {
+            win32Err = 0;
+            failedStep = "";
             IntPtr job = CreateJobObject(IntPtr.Zero, null);
-            if (job == IntPtr.Zero) return IntPtr.Zero;
+            if (job == IntPtr.Zero)
+            {
+                win32Err = Marshal.GetLastWin32Error();
+                failedStep = "CreateJobObject";
+                return IntPtr.Zero;
+            }
 
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -122,6 +137,8 @@ namespace HeyStGuard
                 Marshal.StructureToPtr(info, ptr, false);
                 if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ptr, (uint)size))
                 {
+                    win32Err = Marshal.GetLastWin32Error();
+                    failedStep = "SetInformationJobObject";
                     CloseHandle(job);
                     return IntPtr.Zero;
                 }
@@ -149,32 +166,42 @@ namespace HeyStGuard
         private static bool AssignPid(uint pid, out string err)
         {
             err = "";
-            if (_jobHandle == IntPtr.Zero) { err = "Job handle yok"; return false; }
-
             IntPtr hProc = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
             if (hProc == IntPtr.Zero)
             {
-                err = "OpenProcess basarisiz (" + Marshal.GetLastWin32Error().ToString() + ")";
+                int openErr = Marshal.GetLastWin32Error();
+                err = "OpenProcess basarisiz (" + openErr.ToString() + ")";
                 return false;
             }
             try
             {
-                if (!AssignProcessToJobObject(_jobHandle, hProc))
+                lock (_sync)
                 {
-                    err = "AssignProcessToJobObject basarisiz (" + Marshal.GetLastWin32Error().ToString() + ")";
-                    return false;
+                    if (_jobHandle == IntPtr.Zero)
+                    {
+                        err = "Job handle yok";
+                        return false;
+                    }
+                    if (!AssignProcessToJobObject(_jobHandle, hProc))
+                    {
+                        int assignErr = Marshal.GetLastWin32Error();
+                        err = "AssignProcessToJobObject basarisiz (" + assignErr.ToString() + ")";
+                        return false;
+                    }
+                    return true;
                 }
-                return true;
             }
             finally { CloseHandle(hProc); }
         }
 
         private static int Main(string[] args)
         {
-            _jobHandle = CreateKillOnCloseJob();
+            int win32Err;
+            string failedStep;
+            _jobHandle = CreateKillOnCloseJob(out win32Err, out failedStep);
             if (_jobHandle == IntPtr.Zero)
             {
-                WriteReply("FATAL CreateJobObject failed " + Marshal.GetLastWin32Error().ToString());
+                WriteReply("FATAL " + failedStep + " failed " + win32Err.ToString());
                 return 2;
             }
 

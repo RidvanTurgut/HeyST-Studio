@@ -14,6 +14,30 @@
       swatches: ["#0d1017", "#141824", "#5b8cff"],
     },
     {
+      id: "slate",
+      name: "Yumuşak Arduvaz",
+      nameKey: "theme_slate",
+      swatches: ["#121418", "#1a1e25", "#6c9bd2"],
+    },
+    {
+      id: "nordic",
+      name: "Kuzey Sisi",
+      nameKey: "theme_nordic",
+      swatches: ["#151921", "#1e2430", "#78b4c4"],
+    },
+    {
+      id: "espresso",
+      name: "Gece Kahvesi",
+      nameKey: "theme_espresso",
+      swatches: ["#141210", "#1d1916", "#c99362"],
+    },
+    {
+      id: "moss",
+      name: "Adaçayı Gecesi",
+      nameKey: "theme_moss",
+      swatches: ["#111614", "#19211e", "#6fb596"],
+    },
+    {
       id: "obsidian",
       name: "Obsidyen & Kehribar",
       nameKey: "theme_obsidian",

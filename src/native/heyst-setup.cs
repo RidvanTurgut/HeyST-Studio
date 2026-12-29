@@ -12,6 +12,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("HeyST Studio Kurulum Sihirbazı")]
@@ -19,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Ridvan Turgut")]
 [assembly: AssemblyProduct("HeyST Studio")]
 [assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
-[assembly: AssemblyVersion("0.2.1.0")]
-[assembly: AssemblyFileVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyFileVersion("0.2.2.0")]
 
 namespace HeySTSetup
 {
@@ -44,6 +45,7 @@ namespace HeySTSetup
             string autoAppLang = null;
             string autoChatLang = null;
             bool autoLangChanged = false;
+            string desktopDir = null;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -84,15 +86,41 @@ namespace HeySTSetup
                 {
                     autoLangChanged = args[++i] == "1";
                 }
+                else if (args[i] == "--desktop-dir" && i + 1 < args.Length)
+                {
+                    desktopDir = args[++i];
+                }
             }
 
             if (!string.IsNullOrEmpty(updateDir))
             {
-                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false, autoAppLang, autoChatLang, autoLangChanged));
+                if (!SetupForm.CanWriteToDirectory(updateDir) && !SetupForm.IsAdmin())
+                {
+                    try
+                    {
+                        string selfExe = Assembly.GetExecutingAssembly().Location;
+                        string elevArgs = "--update-dir " + SetupForm.QuoteArg(updateDir);
+                        if (waitPid > 0) elevArgs += " --wait-pid " + waitPid.ToString();
+                        if (relaunch) elevArgs += " --relaunch";
+                        if (!string.IsNullOrEmpty(autoAppLang)) elevArgs += " --app-lang " + SetupForm.QuoteArg(autoAppLang);
+                        ProcessStartInfo psi = new ProcessStartInfo(selfExe);
+                        psi.Arguments = elevArgs;
+                        psi.Verb = "runas";
+                        psi.UseShellExecute = true;
+                        Process.Start(psi);
+                        return;
+                    }
+                    catch
+                    {
+                        SetupForm.ShowAdminNeededMessage(updateDir, autoAppLang);
+                        return;
+                    }
+                }
+                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false, autoAppLang, autoChatLang, autoLangChanged, desktopDir));
             }
             else
             {
-                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch, autoAppLang, autoChatLang, autoLangChanged));
+                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch, autoAppLang, autoChatLang, autoLangChanged, desktopDir));
             }
         }
     }
@@ -162,6 +190,14 @@ namespace HeySTSetup
         private readonly string _autoInstallDir;
         private readonly bool _autoDesktop;
         private readonly bool _autoLaunch;
+        private readonly string _desktopDir;
+
+        private bool _gpuCheckDone;
+        private bool _gpuHasRtx;
+        private bool _gpuIsNvidia;
+        private string _gpuName = "";
+        private int _gpuVramMb;
+        private string _gpuFallbackNames = "";
 
         private readonly Color BgColor = Color.FromArgb(15, 18, 24);
         private readonly Color PanelColor = Color.FromArgb(24, 29, 39);
@@ -299,7 +335,110 @@ namespace HeySTSetup
         [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
-        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch, string autoAppLang, string autoChatLang, bool autoLangChanged)
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr GetShellWindow();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, uint processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool LookupPrivilegeValue(string lpSystemName, string lpName, out LUID lpLuid);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool AdjustTokenPrivileges(IntPtr TokenHandle, bool DisableAllPrivileges, ref TOKEN_PRIVILEGES NewState, uint BufferLength, IntPtr PreviousState, IntPtr ReturnLength);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool DuplicateTokenEx(IntPtr hExistingToken, uint dwDesiredAccess, IntPtr lpTokenAttributes, int ImpersonationLevel, int TokenType, out IntPtr phNewToken);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcessWithTokenW(IntPtr hToken, uint dwLogonFlags, string lpApplicationName, string lpCommandLine, uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+
+        private const uint PROCESS_QUERY_INFORMATION = 0x0400;
+        private const uint TOKEN_DUPLICATE = 0x0002;
+        private const uint TOKEN_QUERY = 0x0008;
+        private const uint TOKEN_ASSIGN_PRIMARY = 0x0001;
+        private const uint TOKEN_ADJUST_PRIVILEGES = 0x0020;
+        private const uint TOKEN_ADJUST_DEFAULT = 0x0080;
+        private const uint TOKEN_ADJUST_SESSIONID = 0x0100;
+        private const uint SE_PRIVILEGE_ENABLED = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LUID
+        {
+            public uint LowPart;
+            public int HighPart;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct TOKEN_PRIVILEGES
+        {
+            public uint PrivilegeCount;
+            public LUID Luid;
+            public uint Attributes;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved;
+            public string lpDesktop;
+            public string lpTitle;
+            public int dwX;
+            public int dwY;
+            public int dwXSize;
+            public int dwYSize;
+            public int dwXCountChars;
+            public int dwYCountChars;
+            public int dwFillAttribute;
+            public int dwFlags;
+            public short wShowWindow;
+            public short cbReserved2;
+            public IntPtr lpReserved2;
+            public IntPtr hStdInput;
+            public IntPtr hStdOutput;
+            public IntPtr hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess;
+            public IntPtr hThread;
+            public int dwProcessId;
+            public int dwThreadId;
+        }
+
+        public static string QuoteArg(string arg)
+        {
+            if (arg == null) return "\"\"";
+            string s = arg.Replace("\"", "\\\"");
+            int bs = 0;
+            for (int i = s.Length - 1; i >= 0 && s[i] == '\\'; i--) bs++;
+            if (bs > 0) s += new string('\\', bs);
+            return "\"" + s + "\"";
+        }
+
+        public static void ShowAdminNeededMessage(string appDir, string appLang)
+        {
+            string cfgLang = DetectConfigLang(appDir);
+            string code = !string.IsNullOrEmpty(appLang)
+                ? appLang
+                : (!string.IsNullOrEmpty(cfgLang) ? cfgLang : DetectSystemLang());
+            SetupLangMeta lm = GetLangMeta(code);
+            MessageBox.Show(lm.AdminNeeded, lm.UpdErrTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch, string autoAppLang, string autoChatLang, bool autoLangChanged, string desktopDir)
         {
             _isUpdateMode = !string.IsNullOrEmpty(updateDir);
             _updateDir = updateDir;
@@ -308,6 +447,7 @@ namespace HeySTSetup
             _autoInstallDir = autoInstallDir;
             _autoDesktop = autoDesktop;
             _autoLaunch = autoLaunch;
+            _desktopDir = desktopDir ?? "";
             _langUserChanged = autoLangChanged;
             _systemLang = DetectSystemLang();
             string cfgLang = _isUpdateMode ? DetectConfigLang(_updateDir) : "";
@@ -318,7 +458,7 @@ namespace HeySTSetup
 
             SetupLangMeta lm = GetLangMeta(_currentAppLang);
             Text = _isUpdateMode ? lm.UpdWinTitle : lm.Title;
-            ClientSize = _isUpdateMode ? new Size(460, 175) : new Size(540, 468);
+            ClientSize = _isUpdateMode ? new Size(504, 188) : new Size(564, 480);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -362,12 +502,12 @@ namespace HeySTSetup
                 sub.Text = lm.UpdSub;
                 sub.ForeColor = MutedColor;
                 sub.Location = new Point(24, 50);
-                sub.AutoSize = true;
+                sub.Size = new Size(456, 34);
                 Controls.Add(sub);
 
                 _progress = new ProgressBar();
-                _progress.Location = new Point(24, 86);
-                _progress.Size = new Size(412, 22);
+                _progress.Location = new Point(24, 94);
+                _progress.Size = new Size(456, 22);
                 _progress.Minimum = 0;
                 _progress.Maximum = 100;
                 Controls.Add(_progress);
@@ -375,8 +515,9 @@ namespace HeySTSetup
                 _lblStatus = new Label();
                 _lblStatus.Text = lm.UpdWait;
                 _lblStatus.ForeColor = MutedColor;
-                _lblStatus.Location = new Point(24, 120);
-                _lblStatus.Size = new Size(412, 24);
+                _lblStatus.Location = new Point(24, 128);
+                _lblStatus.Size = new Size(456, 24);
+                _lblStatus.AutoEllipsis = true;
                 Controls.Add(_lblStatus);
                 return;
             }
@@ -399,15 +540,16 @@ namespace HeySTSetup
             _lblHeaderSub = new Label();
             _lblHeaderSub.Font = new Font("Segoe UI", 8.8f);
             _lblHeaderSub.ForeColor = MutedColor;
-            _lblHeaderSub.Location = new Point(25, 45);
-            _lblHeaderSub.AutoSize = true;
+            _lblHeaderSub.Location = new Point(24, 45);
+            _lblHeaderSub.Size = new Size(516, 20);
+            _lblHeaderSub.AutoEllipsis = true;
             header.Controls.Add(_lblHeaderSub);
 
             // GPU Check Card
             Panel gpuCard = new Panel();
             gpuCard.BackColor = PanelColor;
             gpuCard.Location = new Point(24, 88);
-            gpuCard.Size = new Size(492, 54);
+            gpuCard.Size = new Size(516, 54);
             Controls.Add(gpuCard);
 
             _lblGpuTitle = new Label();
@@ -421,13 +563,14 @@ namespace HeySTSetup
             _lblGpuStatus.Text = "GPU...";
             _lblGpuStatus.ForeColor = MutedColor;
             _lblGpuStatus.Location = new Point(12, 29);
-            _lblGpuStatus.Size = new Size(468, 20);
+            _lblGpuStatus.Size = new Size(492, 20);
+            _lblGpuStatus.AutoEllipsis = true;
             gpuCard.Controls.Add(_lblGpuStatus);
 
             // Language selectors
             _lblAppLang = new Label();
             _lblAppLang.ForeColor = TextColor;
-            _lblAppLang.Location = new Point(24, 152);
+            _lblAppLang.Location = new Point(24, 154);
             _lblAppLang.AutoSize = true;
             Controls.Add(_lblAppLang);
 
@@ -435,13 +578,13 @@ namespace HeySTSetup
             _cmbAppLang.DropDownStyle = ComboBoxStyle.DropDownList;
             _cmbAppLang.BackColor = PanelColor;
             _cmbAppLang.ForeColor = TextColor;
-            _cmbAppLang.Location = new Point(24, 174);
-            _cmbAppLang.Size = new Size(216, 26);
+            _cmbAppLang.Location = new Point(24, 176);
+            _cmbAppLang.Size = new Size(224, 26);
             Controls.Add(_cmbAppLang);
 
             _lblChatLang = new Label();
             _lblChatLang.ForeColor = TextColor;
-            _lblChatLang.Location = new Point(252, 152);
+            _lblChatLang.Location = new Point(260, 154);
             _lblChatLang.AutoSize = true;
             Controls.Add(_lblChatLang);
 
@@ -449,16 +592,16 @@ namespace HeySTSetup
             _cmbChatLang.DropDownStyle = ComboBoxStyle.DropDownList;
             _cmbChatLang.BackColor = PanelColor;
             _cmbChatLang.ForeColor = TextColor;
-            _cmbChatLang.Location = new Point(252, 174);
-            _cmbChatLang.Size = new Size(264, 26);
+            _cmbChatLang.Location = new Point(260, 176);
+            _cmbChatLang.Size = new Size(280, 26);
             Controls.Add(_cmbChatLang);
 
             _cmbChatOtherLang = new ComboBox();
             _cmbChatOtherLang.DropDownStyle = ComboBoxStyle.DropDownList;
             _cmbChatOtherLang.BackColor = PanelColor;
             _cmbChatOtherLang.ForeColor = TextColor;
-            _cmbChatOtherLang.Location = new Point(252, 204);
-            _cmbChatOtherLang.Size = new Size(264, 24);
+            _cmbChatOtherLang.Location = new Point(260, 206);
+            _cmbChatOtherLang.Size = new Size(280, 24);
             _cmbChatOtherLang.Visible = false;
             Controls.Add(_cmbChatOtherLang);
 
@@ -508,8 +651,9 @@ namespace HeySTSetup
             // Install path
             _lblDir = new Label();
             _lblDir.ForeColor = TextColor;
-            _lblDir.Location = new Point(24, 236);
-            _lblDir.AutoSize = true;
+            _lblDir.Location = new Point(24, 238);
+            _lblDir.Size = new Size(516, 22);
+            _lblDir.AutoEllipsis = true;
             Controls.Add(_lblDir);
 
             _txtPath = new TextBox();
@@ -517,8 +661,8 @@ namespace HeySTSetup
             _txtPath.BackColor = PanelColor;
             _txtPath.ForeColor = TextColor;
             _txtPath.BorderStyle = BorderStyle.FixedSingle;
-            _txtPath.Location = new Point(24, 260);
-            _txtPath.Size = new Size(396, 26);
+            _txtPath.Location = new Point(24, 262);
+            _txtPath.Size = new Size(400, 26);
             Controls.Add(_txtPath);
 
             _btnBrowse = new Button();
@@ -526,8 +670,8 @@ namespace HeySTSetup
             _btnBrowse.ForeColor = TextColor;
             _btnBrowse.FlatStyle = FlatStyle.Flat;
             _btnBrowse.FlatAppearance.BorderColor = BorderColor;
-            _btnBrowse.Location = new Point(428, 259);
-            _btnBrowse.Size = new Size(88, 27);
+            _btnBrowse.Location = new Point(432, 261);
+            _btnBrowse.Size = new Size(108, 27);
             _btnBrowse.Click += delegate
             {
                 using (FolderBrowserDialog fbd = new FolderBrowserDialog())
@@ -553,29 +697,30 @@ namespace HeySTSetup
             _chkDesktop = new CheckBox();
             _chkDesktop.Checked = true;
             _chkDesktop.ForeColor = TextColor;
-            _chkDesktop.Location = new Point(24, 298);
+            _chkDesktop.Location = new Point(24, 300);
             _chkDesktop.AutoSize = true;
             Controls.Add(_chkDesktop);
 
             _chkLaunch = new CheckBox();
             _chkLaunch.Checked = true;
             _chkLaunch.ForeColor = TextColor;
-            _chkLaunch.Location = new Point(24, 324);
+            _chkLaunch.Location = new Point(24, 326);
             _chkLaunch.AutoSize = true;
             Controls.Add(_chkLaunch);
 
             // Progress
             _progress = new ProgressBar();
-            _progress.Location = new Point(24, 360);
-            _progress.Size = new Size(492, 20);
+            _progress.Location = new Point(24, 362);
+            _progress.Size = new Size(516, 20);
             _progress.Minimum = 0;
             _progress.Maximum = 100;
             Controls.Add(_progress);
 
             _lblStatus = new Label();
             _lblStatus.ForeColor = MutedColor;
-            _lblStatus.Location = new Point(24, 386);
-            _lblStatus.Size = new Size(492, 22);
+            _lblStatus.Location = new Point(24, 388);
+            _lblStatus.Size = new Size(516, 22);
+            _lblStatus.AutoEllipsis = true;
             Controls.Add(_lblStatus);
 
             // Buttons
@@ -584,8 +729,8 @@ namespace HeySTSetup
             _btnClose.ForeColor = TextColor;
             _btnClose.FlatStyle = FlatStyle.Flat;
             _btnClose.FlatAppearance.BorderColor = BorderColor;
-            _btnClose.Location = new Point(270, 418);
-            _btnClose.Size = new Size(100, 34);
+            _btnClose.Location = new Point(236, 424);
+            _btnClose.Size = new Size(112, 34);
             _btnClose.Click += delegate { if (!_working) Close(); };
             Controls.Add(_btnClose);
 
@@ -595,8 +740,8 @@ namespace HeySTSetup
             _btnInstall.FlatStyle = FlatStyle.Flat;
             _btnInstall.FlatAppearance.BorderSize = 0;
             _btnInstall.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            _btnInstall.Location = new Point(380, 418);
-            _btnInstall.Size = new Size(136, 34);
+            _btnInstall.Location = new Point(356, 424);
+            _btnInstall.Size = new Size(184, 34);
             _btnInstall.Click += OnInstallClick;
             Controls.Add(_btnInstall);
 
@@ -724,18 +869,68 @@ namespace HeySTSetup
                 if (_completed) _btnInstall.Text = (_chkLaunch != null && _chkLaunch.Checked) ? lm.LaunchClose : "OK";
                 else _btnInstall.Text = lm.Install;
             }
+            UpdateGpuStatusText();
+        }
+
+        private static string SanitizeLangCode(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return "en";
+            string trimmed = code.Trim();
+            if (Regex.IsMatch(trimmed, "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$"))
+                return trimmed;
+            return "en";
+        }
+
+        private static string EscapeJson(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
+        }
+
+        private static void WriteUtf8NoBomAtomic(string path, string content)
+        {
+            UTF8Encoding utf8NoBom = new UTF8Encoding(false);
+            string tmpPath = path + ".tmp";
+            File.WriteAllText(tmpPath, content, utf8NoBom);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    File.Replace(tmpPath, path, null);
+                    return;
+                }
+                catch
+                {
+                    File.Delete(path);
+                }
+            }
+            File.Move(tmpPath, path);
+        }
+
+        private static Dictionary<string, object> GetOrCreateDict(Dictionary<string, object> parent, string key)
+        {
+            object val;
+            if (parent.TryGetValue(key, out val))
+            {
+                Dictionary<string, object> d = val as Dictionary<string, object>;
+                if (d != null) return d;
+            }
+            Dictionary<string, object> created = new Dictionary<string, object>();
+            parent[key] = created;
+            return created;
         }
 
         private bool WriteInitialLanguageConfig(string targetDir, string appLang, string chatLang, bool forceOverwrite)
         {
             try
             {
+                string safeAppLang = SanitizeLangCode(appLang);
+                string safeChatLang = SanitizeLangCode(chatLang);
                 string dataDir = Path.Combine(targetDir, "data");
                 Directory.CreateDirectory(dataDir);
                 string cfgPath = Path.Combine(dataDir, "config.json");
-                UTF8Encoding utf8NoBom = new UTF8Encoding(false);
-                string trMode = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "off" : "both";
-                string userLang = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : chatLang;
+                string trMode = string.Equals(safeChatLang, "en", StringComparison.OrdinalIgnoreCase) ? "off" : "both";
+                string userLang = string.Equals(safeChatLang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : safeChatLang;
 
                 if (!File.Exists(cfgPath) || forceOverwrite)
                 {
@@ -747,103 +942,136 @@ namespace HeySTSetup
                         "    \"llmPort\": 8080,\r\n" +
                         "    \"modelsDir\": \"models\",\r\n" +
                         "    \"userName\": \"User\",\r\n" +
-                        "    \"appLang\": \"" + appLang + "\",\r\n" +
-                        "    \"chatLang\": \"" + chatLang + "\"\r\n" +
+                        "    \"appLang\": \"" + EscapeJson(safeAppLang) + "\",\r\n" +
+                        "    \"chatLang\": \"" + EscapeJson(safeChatLang) + "\"\r\n" +
                         "  },\r\n" +
                         "  \"translation\": {\r\n" +
-                        "    \"mode\": \"" + trMode + "\",\r\n" +
+                        "    \"mode\": \"" + EscapeJson(trMode) + "\",\r\n" +
                         "    \"provider\": \"google\",\r\n" +
-                        "    \"userLang\": \"" + userLang + "\",\r\n" +
+                        "    \"userLang\": \"" + EscapeJson(userLang) + "\",\r\n" +
                         "    \"modelLang\": \"en\"\r\n" +
                         "  }\r\n" +
                         "}\r\n";
-                    File.WriteAllText(cfgPath, json, utf8NoBom);
+                    WriteUtf8NoBomAtomic(cfgPath, json);
                     return true;
                 }
 
                 string existing = File.ReadAllText(cfgPath, Encoding.UTF8).TrimStart('\uFEFF');
-                bool hasEmptyAppLang = Regex.IsMatch(existing, "\"appLang\"\\s*:\\s*\"\"");
-                bool hasAppLang = Regex.IsMatch(existing, "\"appLang\"\\s*:");
-                if (!_langUserChanged && hasAppLang && !hasEmptyAppLang)
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                ser.MaxJsonLength = int.MaxValue;
+                Dictionary<string, object> root = ser.Deserialize<Dictionary<string, object>>(existing);
+                if (root == null) return false;
+
+                Dictionary<string, object> general = GetOrCreateDict(root, "general");
+                string existingAppLang = "";
+                object existingVal;
+                if (general.TryGetValue("appLang", out existingVal) && existingVal != null)
+                {
+                    existingAppLang = existingVal.ToString().Trim();
+                }
+
+                if (!_langUserChanged && !string.IsNullOrEmpty(existingAppLang))
                 {
                     return false;
                 }
 
-                string updated = existing;
-                if (hasAppLang)
-                {
-                    updated = Regex.Replace(updated, "(\"appLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + appLang + "\"");
-                }
-                else
-                {
-                    updated = Regex.Replace(updated, "(\"general\"\\s*:\\s*\\{)", "$1\r\n    \"appLang\": \"" + appLang + "\",");
-                }
-
-                if (Regex.IsMatch(updated, "\"chatLang\"\\s*:"))
-                {
-                    updated = Regex.Replace(updated, "(\"chatLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + chatLang + "\"");
-                }
-                else
-                {
-                    updated = Regex.Replace(updated, "(\"general\"\\s*:\\s*\\{)", "$1\r\n    \"chatLang\": \"" + chatLang + "\",");
-                }
+                general["appLang"] = safeAppLang;
+                general["chatLang"] = safeChatLang;
 
                 if (_langUserChanged)
                 {
-                    if (Regex.IsMatch(updated, "\"translation\"\\s*:\\s*\\{[^{}]*\"mode\"\\s*:"))
-                    {
-                        updated = Regex.Replace(updated, "(\"translation\"\\s*:\\s*\\{[^{}]*\"mode\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + trMode + "\"");
-                    }
-                    if (Regex.IsMatch(updated, "\"translation\"\\s*:\\s*\\{[^{}]*\"userLang\"\\s*:"))
-                    {
-                        updated = Regex.Replace(updated, "(\"translation\"\\s*:\\s*\\{[^{}]*\"userLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + userLang + "\"");
-                    }
+                    Dictionary<string, object> translation = GetOrCreateDict(root, "translation");
+                    translation["mode"] = trMode;
+                    translation["userLang"] = userLang;
                 }
 
-                File.WriteAllText(cfgPath, updated, utf8NoBom);
+                string updated = ser.Serialize(root);
+                WriteUtf8NoBomAtomic(cfgPath, updated);
                 return false;
             }
             catch { return false; }
         }
 
+        private void UpdateGpuStatusText()
+        {
+            if (_lblGpuStatus == null || !_gpuCheckDone) return;
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
+            string summary;
+            if (!string.IsNullOrEmpty(_gpuName))
+            {
+                string vramTxt = _gpuVramMb > 0
+                    ? string.Format(" ({0:0.0} GB VRAM)", _gpuVramMb / 1024.0)
+                    : "";
+                summary = _gpuName + vramTxt;
+                if (!_gpuHasRtx && _gpuIsNvidia) summary += lm.GpuNonRtx;
+            }
+            else if (!string.IsNullOrEmpty(_gpuFallbackNames))
+            {
+                summary = _gpuFallbackNames + lm.GpuRtxRec;
+            }
+            else
+            {
+                summary = lm.GpuNotFound;
+            }
+
+            _lblGpuStatus.Text = (_gpuHasRtx ? "✓ " : "⚠ ") + summary;
+            _lblGpuStatus.ForeColor = _gpuHasRtx ? GreenColor : AmberColor;
+        }
+
         private void DetectGpuAsync()
         {
-            SetupLangMeta lm = GetLangMeta(_currentAppLang);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool hasRtx = false;
-                string summary = lm.GpuNotFound;
+                bool isNvidia = false;
+                string chosenName = "";
+                int chosenVramMb = 0;
+                string fallbackNames = "";
                 try
                 {
-                    string smi = RunProcessCapture("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader,nounits");
+                    string smi = RunProcessCapture("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader,nounits", 4000);
                     if (!string.IsNullOrEmpty(smi))
                     {
-                        string line = smi.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0];
-                        string[] parts = line.Split(',');
-                        string name = parts.Length > 0 ? parts[0].Trim() : line.Trim();
-                        string mem = parts.Length > 1 ? parts[1].Trim() : "";
-                        int vramMb;
-                        string vramTxt = int.TryParse(mem, out vramMb) ? string.Format(" ({0:0.0} GB VRAM)", vramMb / 1024.0) : "";
-                        summary = name + vramTxt;
-                        hasRtx = name.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
-                        if (!hasRtx && name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0)
+                        string[] lines = smi.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                        foreach (string rawLine in lines)
                         {
-                            summary += lm.GpuNonRtx;
+                            string[] parts = rawLine.Split(',');
+                            string name = parts.Length > 0 ? parts[0].Trim() : rawLine.Trim();
+                            if (string.IsNullOrEmpty(name)) continue;
+                            string mem = parts.Length > 1 ? parts[1].Trim() : "";
+                            double vramVal = 0;
+                            int vramMb = double.TryParse(mem, NumberStyles.Float, CultureInfo.InvariantCulture, out vramVal)
+                                ? (int)Math.Round(vramVal)
+                                : 0;
+                            bool lineIsRtx = name.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool lineIsNvidia = name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (lineIsRtx || string.IsNullOrEmpty(chosenName))
+                            {
+                                chosenName = name;
+                                chosenVramMb = vramMb;
+                                hasRtx = lineIsRtx;
+                                isNvidia = lineIsNvidia || lineIsRtx;
+                                if (lineIsRtx) break;
+                            }
                         }
                     }
                     else
                     {
                         using (ManagementObjectSearcher searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
+                        using (ManagementObjectCollection results = searcher.Get())
                         {
                             List<string> names = new List<string>();
-                            foreach (ManagementObject obj in searcher.Get())
+                            foreach (ManagementObject obj in results)
                             {
-                                object n = obj["Name"];
-                                if (n != null) names.Add(n.ToString());
+                                using (obj)
+                                {
+                                    object n = obj["Name"];
+                                    if (n != null) names.Add(n.ToString());
+                                }
                             }
                             if (names.Count > 0)
                             {
-                                summary = string.Join(" / ", names.ToArray()) + lm.GpuRtxRec;
+                                fallbackNames = string.Join(" / ", names.ToArray());
                                 foreach (string n in names)
                                 {
                                     if (n.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -860,8 +1088,13 @@ namespace HeySTSetup
 
                 SafeInvoke(delegate
                 {
-                    _lblGpuStatus.Text = (hasRtx ? "✓ " : "⚠ ") + summary;
-                    _lblGpuStatus.ForeColor = hasRtx ? GreenColor : AmberColor;
+                    _gpuHasRtx = hasRtx;
+                    _gpuIsNvidia = isNvidia;
+                    _gpuName = chosenName;
+                    _gpuVramMb = chosenVramMb;
+                    _gpuFallbackNames = fallbackNames;
+                    _gpuCheckDone = true;
+                    UpdateGpuStatusText();
                 });
             });
         }
@@ -895,9 +1128,20 @@ namespace HeySTSetup
             {
                 try
                 {
+                    string desktop = !string.IsNullOrEmpty(_desktopDir)
+                        ? _desktopDir
+                        : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                     string selfExe = Assembly.GetExecutingAssembly().Location;
                     ProcessStartInfo psi = new ProcessStartInfo(selfExe);
-                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2} --app-lang \"{3}\" --chat-lang \"{4}\" --lang-changed {5}", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0", _currentAppLang, _selectedChatLang, _langUserChanged ? "1" : "0");
+                    psi.Arguments = string.Format(
+                        "--install-dir {0} --desktop {1} --launch {2} --app-lang {3} --chat-lang {4} --lang-changed {5} --desktop-dir {6}",
+                        QuoteArg(targetDir.TrimEnd('\\')),
+                        createDesktop ? "1" : "0",
+                        launchAfter ? "1" : "0",
+                        QuoteArg(_currentAppLang),
+                        QuoteArg(_selectedChatLang),
+                        _langUserChanged ? "1" : "0",
+                        QuoteArg(desktop));
                     psi.Verb = "runas";
                     psi.UseShellExecute = true;
                     Process.Start(psi);
@@ -922,6 +1166,9 @@ namespace HeySTSetup
             _btnBrowse.Enabled = false;
             _txtPath.Enabled = false;
             _chkDesktop.Enabled = false;
+            _cmbAppLang.Enabled = false;
+            _cmbChatLang.Enabled = false;
+            _cmbChatOtherLang.Enabled = false;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -943,7 +1190,7 @@ namespace HeySTSetup
 
                     if (createDesktop)
                     {
-                        CreateDesktopShortcut(targetDir);
+                        CreateDesktopShortcut(targetDir, _desktopDir);
                     }
                     RefreshShellIconCache();
 
@@ -974,6 +1221,9 @@ namespace HeySTSetup
                         _btnBrowse.Enabled = true;
                         _txtPath.Enabled = true;
                         _chkDesktop.Enabled = true;
+                        _cmbAppLang.Enabled = true;
+                        _cmbChatLang.Enabled = true;
+                        _cmbChatOtherLang.Enabled = true;
                     });
                 }
             });
@@ -1014,8 +1264,12 @@ namespace HeySTSetup
                         LaunchApp(_updateDir);
                     }
 
-                    ScheduleSelfCleanupIfInStaging(_updateDir);
-                    SafeInvoke(delegate { _working = false; Close(); });
+                    SafeInvoke(delegate
+                    {
+                        ScheduleSelfCleanupIfInStaging(_updateDir);
+                        _working = false;
+                        Close();
+                    });
                 }
                 catch (Exception ex)
                 {
@@ -1108,7 +1362,7 @@ namespace HeySTSetup
 
         private static void ExtractEntryWithRetry(ZipArchiveEntry entry, string destPath)
         {
-            for (int attempt = 0; attempt < 5; attempt++)
+            for (int attempt = 0; attempt < 6; attempt++)
             {
                 try
                 {
@@ -1117,8 +1371,15 @@ namespace HeySTSetup
                 }
                 catch (IOException)
                 {
-                    if (attempt == 4) throw;
-                    Thread.Sleep(350);
+                    if (attempt == 5) throw;
+                    try { if (File.Exists(destPath)) File.SetAttributes(destPath, FileAttributes.Normal); } catch { }
+                    Thread.Sleep(300 * (attempt + 1));
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (attempt == 5) throw;
+                    try { if (File.Exists(destPath)) File.SetAttributes(destPath, FileAttributes.Normal); } catch { }
+                    Thread.Sleep(300 * (attempt + 1));
                 }
             }
         }
@@ -1127,8 +1388,10 @@ namespace HeySTSetup
         {
             try
             {
-                Process p = Process.GetProcessById(pid);
-                if (!p.HasExited) p.WaitForExit(timeoutMs);
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    if (!p.HasExited) p.WaitForExit(timeoutMs);
+                }
             }
             catch { }
         }
@@ -1144,27 +1407,32 @@ namespace HeySTSetup
                     Process[] procs = Process.GetProcessesByName(name);
                     foreach (Process p in procs)
                     {
-                        try
+                        using (p)
                         {
-                            string fn = p.MainModule != null ? p.MainModule.FileName : "";
-                            if (!string.IsNullOrEmpty(fn) && fn.StartsWith(normDir, StringComparison.OrdinalIgnoreCase))
+                            try
                             {
-                                p.Kill();
-                                p.WaitForExit(3000);
+                                string fn = p.MainModule != null ? p.MainModule.FileName : "";
+                                if (!string.IsNullOrEmpty(fn) && fn.StartsWith(normDir, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    p.Kill();
+                                    p.WaitForExit(3000);
+                                }
                             }
+                            catch { }
                         }
-                        catch { }
                     }
                 }
                 catch { }
             }
         }
 
-        private static void CreateDesktopShortcut(string targetDir)
+        private static void CreateDesktopShortcut(string targetDir, string preferredDesktopDir)
         {
             try
             {
-                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string desktop = !string.IsNullOrEmpty(preferredDesktopDir)
+                    ? preferredDesktopDir
+                    : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string lnkPath = Path.Combine(desktop, "HeyST Studio.lnk");
                 string exePath = Path.Combine(targetDir, "HeyST Studio.exe");
 
@@ -1187,7 +1455,7 @@ namespace HeySTSetup
             RunProcessHidden("attrib", "+I \"" + dir + "\"");
         }
 
-        private static bool IsAdmin()
+        public static bool IsAdmin()
         {
             try
             {
@@ -1200,7 +1468,7 @@ namespace HeySTSetup
             catch { return false; }
         }
 
-        private static bool CanWriteToDirectory(string dir)
+        public static bool CanWriteToDirectory(string dir)
         {
             try
             {
@@ -1236,16 +1504,85 @@ namespace HeySTSetup
             RunProcessHidden("ie4uinit.exe", "-show");
         }
 
+        private static bool TryLaunchDeElevated(string exePath, string workingDir)
+        {
+            IntPtr hCurToken = IntPtr.Zero;
+            IntPtr hShellProc = IntPtr.Zero;
+            IntPtr hShellToken = IntPtr.Zero;
+            IntPtr hPrimaryToken = IntPtr.Zero;
+            PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+            try
+            {
+                using (Process self = Process.GetCurrentProcess())
+                {
+                    if (!OpenProcessToken(self.Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out hCurToken))
+                        return false;
+                }
+
+                LUID luid;
+                if (!LookupPrivilegeValue(null, "SeIncreaseQuotaPrivilege", out luid))
+                    return false;
+
+                TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
+                tp.PrivilegeCount = 1;
+                tp.Luid = luid;
+                tp.Attributes = SE_PRIVILEGE_ENABLED;
+                AdjustTokenPrivileges(hCurToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+
+                IntPtr shellWnd = GetShellWindow();
+                if (shellWnd == IntPtr.Zero) return false;
+
+                uint shellPid;
+                GetWindowThreadProcessId(shellWnd, out shellPid);
+                if (shellPid == 0) return false;
+
+                hShellProc = OpenProcess(PROCESS_QUERY_INFORMATION, false, shellPid);
+                if (hShellProc == IntPtr.Zero) return false;
+
+                if (!OpenProcessToken(hShellProc, TOKEN_DUPLICATE, out hShellToken))
+                    return false;
+
+                uint access = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+                if (!DuplicateTokenEx(hShellToken, access, IntPtr.Zero, 2, 1, out hPrimaryToken))
+                    return false;
+
+                STARTUPINFO si = new STARTUPINFO();
+                si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+                return CreateProcessWithTokenW(hPrimaryToken, 0, exePath, null, 0, IntPtr.Zero, workingDir, ref si, out pi);
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+                if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+                if (hPrimaryToken != IntPtr.Zero) CloseHandle(hPrimaryToken);
+                if (hShellToken != IntPtr.Zero) CloseHandle(hShellToken);
+                if (hShellProc != IntPtr.Zero) CloseHandle(hShellProc);
+                if (hCurToken != IntPtr.Zero) CloseHandle(hCurToken);
+            }
+        }
+
         private static void LaunchApp(string targetDir)
         {
             string exe = Path.Combine(targetDir, "HeyST Studio.exe");
-            if (File.Exists(exe))
+            if (!File.Exists(exe)) return;
+
+            if (IsAdmin())
+            {
+                if (TryLaunchDeElevated(exe, targetDir)) return;
+            }
+
+            try
             {
                 ProcessStartInfo psi = new ProcessStartInfo(exe);
                 psi.WorkingDirectory = targetDir;
                 psi.UseShellExecute = true;
                 Process.Start(psi);
             }
+            catch { }
         }
 
         private static void ScheduleSelfCleanupIfInStaging(string updateDir)
@@ -1253,13 +1590,16 @@ namespace HeySTSetup
             try
             {
                 string selfExe = Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
-                string stagingUpdate = Path.GetFullPath(Path.Combine(updateDir, "_staging", "update"));
-                if (selfExe.StartsWith(stagingUpdate, StringComparison.OrdinalIgnoreCase))
+                string stagingUpdate = Path.GetFullPath(Path.Combine(updateDir, "_staging", "update")).TrimEnd(Path.DirectorySeparatorChar);
+                string stagingPrefix = stagingUpdate + Path.DirectorySeparatorChar;
+                if (selfExe.StartsWith(stagingPrefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"" + stagingUpdate + "\"");
+                    string cmd = "/c for /L %i in (1,1,15) do (ping 127.0.0.1 -n 2 >nul & rmdir /s /q \"" + stagingUpdate + "\" 2>nul & if not exist \"" + stagingUpdate + "\" exit /b 0)";
+                    ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", cmd);
                     psi.CreateNoWindow = true;
                     psi.UseShellExecute = false;
                     psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    psi.WorkingDirectory = Path.GetPathRoot(updateDir) ?? "C:\\";
                     Process.Start(psi);
                 }
             }
@@ -1282,21 +1622,34 @@ namespace HeySTSetup
             catch { }
         }
 
-        private static string RunProcessCapture(string fileName, string args)
+        private static string RunProcessCapture(string fileName, string args, int timeoutMs)
         {
             try
             {
+                StringBuilder outBuf = new StringBuilder();
                 ProcessStartInfo psi = new ProcessStartInfo(fileName, args);
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
                 psi.RedirectStandardOutput = true;
                 psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi))
+                using (Process p = new Process())
                 {
-                    if (p == null) return "";
-                    string output = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(4000);
-                    return output.Trim();
+                    p.StartInfo = psi;
+                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    {
+                        if (e.Data != null) outBuf.AppendLine(e.Data);
+                    };
+                    p.ErrorDataReceived += delegate { };
+                    if (!p.Start()) return "";
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    if (!p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                        return "";
+                    }
+                    p.WaitForExit();
+                    return outBuf.ToString().Trim();
                 }
             }
             catch { return ""; }

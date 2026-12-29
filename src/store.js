@@ -604,8 +604,18 @@ class Store {
     const list = raw.filter((c) => c.id !== id);
     this._writeCharactersRaw(list);
 
-    for (const chat of this.listChats(id)) {
-      this.deleteChat(chat.id);
+    for (const chatSummary of this.listChats(id)) {
+      if (chatSummary.isGroup) {
+        const fullChat = this.getChat(chatSummary.id);
+        if (fullChat && fullChat.isGroup) {
+          const remainingIds = (fullChat.characterIds || []).filter((cid) => cid !== id);
+          if (remainingIds.length >= 2) {
+            this.updateGroupChat(fullChat.id, { characterIds: remainingIds });
+            continue;
+          }
+        }
+      }
+      this.deleteChat(chatSummary.id);
     }
     this.deleteLoreEntriesForCharacter(id);
     if (target && target.avatar) {
@@ -1100,11 +1110,16 @@ class Store {
   branchChat(chatId, upToIndex) {
     const src = this.getChat(chatId);
     if (!src) throw new Error(tMain("en", "store_branch_not_found"));
-    const maxIdx = Math.max(0, Math.min(src.messages.length - 1, Number(upToIndex)));
-    const clonedMessages = src.messages.slice(0, maxIdx + 1).map((m) => ({
-      ...JSON.parse(JSON.stringify(m)),
-      id: newId("msg"),
-    }));
+    const parsedIdx = Number(upToIndex);
+    const safeIdx = Number.isFinite(parsedIdx) ? Math.trunc(parsedIdx) : src.messages.length - 1;
+    const maxIdx = src.messages.length > 0 ? Math.max(0, Math.min(src.messages.length - 1, safeIdx)) : -1;
+    const clonedMessages =
+      maxIdx >= 0
+        ? src.messages.slice(0, maxIdx + 1).map((m) => ({
+            ...JSON.parse(JSON.stringify(m)),
+            id: newId("msg"),
+          }))
+        : [];
 
     const baseTitle = String(src.title || "Sohbet").replace(/\s*\(Dal(?:\s+\d+)?\)\s*$/i, "").trim();
     const now = Date.now();

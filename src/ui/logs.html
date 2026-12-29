@@ -55,13 +55,39 @@
   let activeTab = "app";
   let lastLogs = { app: "", llama: "" };
   let activeLang = "en";
+  let renderedText = null;
+  let renderedLang = "";
+  let refreshBusy = false;
   const I18n = window.HeystI18n;
+
+  function hasSelectionIn(el) {
+    if (!el || typeof window.getSelection !== "function") return false;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+    return el.contains(sel.anchorNode) || el.contains(sel.focusNode);
+  }
+
+  function renderOut(force = false) {
+    const outEl = document.getElementById("out");
+    const nextText = lastLogs[activeTab] || "";
+    if (!force && nextText === renderedText) return;
+    if (!force && hasSelectionIn(outEl)) return;
+    const nearBottom = outEl.scrollHeight - outEl.scrollTop - outEl.clientHeight < 24;
+    const prevScrollTop = outEl.scrollTop;
+    outEl.textContent = nextText;
+    renderedText = nextText;
+    if (nearBottom) outEl.scrollTop = outEl.scrollHeight;
+    else outEl.scrollTop = prevScrollTop;
+  }
 
   function renderMeta(st) {
     if (I18n && st) {
       const cfgLang = st.config && st.config.general && st.config.general.appLang;
       activeLang = cfgLang || st.systemLang || "en";
-      I18n.applyTranslations(activeLang);
+      if (activeLang !== renderedLang) {
+        renderedLang = activeLang;
+        I18n.applyTranslations(activeLang);
+      }
     }
     const guard = st.jobGuardActive
       ? (I18n ? I18n.t(activeLang, "logs_guard_active") : "Job Object Active")
@@ -80,24 +106,30 @@
     activeTab = name;
     document.getElementById("t_app").classList.toggle("active", name === "app");
     document.getElementById("t_llama").classList.toggle("active", name === "llama");
-    document.getElementById("out").textContent = lastLogs[name] || "";
+    renderOut(true);
   }
 
-  async function refresh() {
-    lastLogs = await window.heyst.getLogs();
-    document.getElementById("out").textContent = lastLogs[activeTab] || "";
-    const st = await window.heyst.getState();
-    renderMeta(st);
+  async function refresh(force = false) {
+    if (refreshBusy) return;
+    refreshBusy = true;
+    try {
+      lastLogs = await window.heyst.getLogs();
+      renderOut(force);
+      const st = await window.heyst.getState();
+      renderMeta(st);
+    } finally {
+      refreshBusy = false;
+    }
   }
 
   document.getElementById("t_app").onclick = () => setTab("app");
   document.getElementById("t_llama").onclick = () => setTab("llama");
-  document.getElementById("btnRef").onclick = refresh;
+  document.getElementById("btnRef").onclick = () => refresh(true);
   document.getElementById("btnDir").onclick = () => window.heyst.openLogsFolder();
 
   window.heyst.onStateChange(renderMeta);
-  refresh();
-  setInterval(refresh, 2000);
+  refresh(true);
+  setInterval(() => refresh(false), 2000);
 </script>
 </body>
 </html>

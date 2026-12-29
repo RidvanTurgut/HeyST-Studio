@@ -220,12 +220,12 @@ function resolveTemplateCliArgs({ runtime, modelName, modelPath, dataDir, ggufMe
 }
 
 const RP_GUARD_RULE =
-  "[Roleplay Rule: Portray ONLY {{char}}. Never write dialogue, actions, thoughts, or reactions for {{user}}; stop and wait for {{user}}'s response.]";
+  "Roleplay Guidelines: Portray ONLY {{char}}. Never write dialogue, actions, thoughts, or reactions for {{user}}; stop and wait for {{user}}'s response. Format actions, narration, and descriptions in *italics* and spoken dialogue in \"double quotes\"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes, OOC remarks, or system instructions.";
 
 const GROUP_CORE_SYSTEM_PROMPT =
-  "[Group Roleplay Core Rules]\n" +
+  "Group Roleplay Rules:\n" +
   "This is a shared multi-character roleplay scene. All listed characters are physically present together and hear each other's dialogue.\n" +
-  'You are currently portraying ONLY {{char}}. Respond strictly from {{char}}\'s perspective, react naturally to the latest speaker and scene, and never write dialogue, actions, or thoughts for {{user}} or other characters. Do not prefix your reply with "{{char}}:".';
+  'You are currently portraying ONLY {{char}}. Respond strictly from {{char}}\'s perspective, react naturally to the latest speaker and scene, and never write dialogue, actions, or thoughts for {{user}} or other characters. Do not prefix your reply with "{{char}}:". Format actions/descriptions in *italics* and spoken dialogue in "double quotes"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes or OOC instructions.';
 
 const STOP_TOKENS = [
   "<|im_end|>",
@@ -282,6 +282,18 @@ function stripTrailingStopTokens(text, extraStops = []) {
     }
   }
   return out;
+}
+
+const LEAKED_META_LINE_RE =
+  /^\s*\[(?:Author'?s?\s*Note|Roleplay\s*(?:Rule|Guidelines?)|Language(?:\s*Rule)?|System\s*(?:Note|Rule|Prompt|Instruction)?|OOC|Note|Reminder|Rule|Instruction|Reply\s+naturally\s+in\s+English|Never\s+(?:decide|write|speak|act|control)|Do\s+not\s+(?:decide|write|speak|act|control|prefix)|Portray\s+ONLY|Stay\s+strictly\s+SFW|It\s+is\s+now\s+.+?'s\s+turn|Continue\s+your\s+previous\s+response|Begin\s+the\s+scene)[^\]]*\]\s*$/i;
+
+function stripLeakedMetaNotes(text) {
+  const input = String(text || "");
+  if (!input.includes("[")) return input;
+  const lines = input.split(/\r?\n/);
+  const kept = lines.filter((line) => !LEAKED_META_LINE_RE.test(line));
+  if (kept.length === lines.length) return input;
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
 }
 
 function stripLeadingSpeakerPrefix(text, speakerName) {
@@ -400,7 +412,7 @@ function injectAuthorsNoteIntoTurns(turns, noteText, depth = 2) {
   const cleanNote = String(noteText || "").trim();
   if (!cleanNote || !Array.isArray(turns) || turns.length === 0) return;
 
-  const block = `[Author's Note: ${cleanNote}]`;
+  const block = `Author's Note (style guidance only, do not repeat): ${cleanNote}`;
   const d = Math.max(0, Math.min(20, Number.parseInt(depth, 10) || 0));
   const pos = Math.max(0, Math.min(turns.length, turns.length - d));
 
@@ -548,12 +560,12 @@ function buildNormalizedMessages({
 
   // Karakter karti kisa/eksik olsa bile {{char}}/{{user}} (ve grup uyeleri) rol sinirlarini koru
   if (forceEnglishReply) {
-    sysParts.push("[Language Rule: Respond naturally in English.]");
+    sysParts.push("Language: Respond naturally in English.");
   }
   if (isGroup && otherChars.length > 0) {
     const otherNames = otherChars.map((oc) => String(oc.name || "Karakter").trim()).filter(Boolean).join(", ");
     sysParts.push(
-      `[Roleplay Rule: Portray ONLY ${charName}. Never write dialogue, actions, thoughts, or reactions for ${uName} or other characters (${otherNames}); stop after ${charName}'s turn.]`
+      `Roleplay Guidelines: Portray ONLY ${charName}. Never write dialogue, actions, thoughts, or reactions for ${uName} or other characters (${otherNames}); stop after ${charName}'s turn. Format actions/descriptions in *italics* and spoken dialogue in "double quotes"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes, OOC remarks, or system instructions.`
     );
   } else {
     sysParts.push(applyPlaceholders(RP_GUARD_RULE, charName, uName));
@@ -585,16 +597,22 @@ function buildNormalizedMessages({
     }
   }
 
+  const appendUserDirective = (directive) => {
+    if (turns.length > 0 && turns[turns.length - 1].role === "user") {
+      turns[turns.length - 1].content += "\n\n" + directive;
+    } else {
+      turns.push({ role: "user", content: directive });
+    }
+  };
+
   if (mode === "continue") {
-    turns.push({
-      role: "user",
-      content: `[Continue your previous response seamlessly as ${charName} without repeating earlier text.]`,
-    });
+    appendUserDirective(
+      `[Continue your previous response seamlessly as ${charName} without repeating earlier text.]`
+    );
   } else if (isGroup) {
-    turns.push({
-      role: "user",
-      content: `[It is now ${charName}'s turn. Reply ONLY as ${charName}, without prefixing other characters' lines.]`,
-    });
+    appendUserDirective(
+      `[It is now ${charName}'s turn. Reply ONLY as ${charName}, without prefixing other characters' lines.]`
+    );
   }
 
   // Bazi modeller (Gemma) ilk rolun user olmasini zorunlu kilar
@@ -618,18 +636,19 @@ function buildNormalizedMessages({
   const windowed = applySlidingWindow(turns, turnsBudget);
   const finalTurns = windowed.turns;
 
-  // Author's Note enjeksiyonu (kati rol sirasi korunur)
+  // Author's Note enjeksiyonu: kisa sohbetlerde system'a al, uzun sohbetlerde belirtilen derinlige ekle
+  const noteDepth = Number.parseInt(authorsNote && authorsNote.depth, 10);
+  const effDepth = Number.isFinite(noteDepth) ? Math.max(0, Math.min(20, noteDepth)) : 2;
   if (resolvedNote) {
-    injectAuthorsNoteIntoTurns(finalTurns, resolvedNote, authorsNote.depth ?? 2);
-  }
-
-  // Modelin uretimden hemen once gordugu en son tura dil kuralini ekle (12B modeller en son talimata uyar)
-  if (forceEnglishReply) {
-    const langTail = "[Reply naturally in English only.]";
-    if (finalTurns.length > 0 && finalTurns[finalTurns.length - 1].role === "user") {
-      finalTurns[finalTurns.length - 1].content = `${finalTurns[finalTurns.length - 1].content}\n\n${langTail}`;
+    if (finalTurns.length <= Math.max(4, effDepth)) {
+      const noteBlock = `Author's Note (scene direction; do not echo or quote this note):\n${resolvedNote}`;
+      if (out.length > 0 && out[0].role === "system") {
+        out[0].content = `${out[0].content}\n\n${noteBlock}`;
+      } else {
+        out.unshift({ role: "system", content: noteBlock });
+      }
     } else {
-      finalTurns.push({ role: "user", content: langTail });
+      injectAuthorsNoteIntoTurns(finalTurns, resolvedNote, effDepth);
     }
   }
 
@@ -1053,14 +1072,22 @@ class LlmHost extends EventEmitter {
 
   async streamChat(reqPayload, callbacks) {
     if (this.state.generating) {
-      return { ok: false, error: "Zaten bir yanit uretiliyor." };
+      const err = "Already generating a reply.";
+      if (callbacks && typeof callbacks.onError === "function") {
+        callbacks.onError({ requestId: reqPayload && reqPayload.requestId, error: err });
+      }
+      return { ok: false, error: err };
     }
 
     // Model kapaliysa ama secili model varsa otomatik yukle
     if (this.state.phase !== "ready" || !this.state.llmRunning) {
       const startRes = await this.startModel();
       if (!startRes.ok) {
-        return { ok: false, error: startRes.error || "Model yuklenemedi." };
+        const err = startRes.error || tMain(this._getUiLang(), "llm_model_load_failed");
+        if (callbacks && typeof callbacks.onError === "function") {
+          callbacks.onError({ requestId: reqPayload && reqPayload.requestId, error: err });
+        }
+        return { ok: false, error: err };
       }
     }
 
@@ -1104,7 +1131,9 @@ class LlmHost extends EventEmitter {
     if (estimatedTokens >= Math.floor(promptBudget * 0.85) || droppedTurns > 0) {
       const hasSystem = apiMessages.length > 0 && apiMessages[0].role === "system";
       const minLen = hasSystem ? 2 : 1; // En az 1 system + 1 son tur korunsun
-      for (let iter = 0; iter < 6 && apiMessages.length > minLen; iter++) {
+      const maxTrimIters = Math.max(24, apiMessages.length);
+      for (let iter = 0; iter < maxTrimIters && apiMessages.length > minLen; iter++) {
+        const prevLen = apiMessages.length;
         const joined = apiMessages.map((m) => m.content).join("\n");
         const realTokens = (await this.countTokens(joined)) + apiMessages.length * 6;
         if (realTokens <= promptBudget) break;
@@ -1127,6 +1156,7 @@ class LlmHost extends EventEmitter {
         ) {
           apiMessages.splice(firstTurnIdx, 0, { role: "user", content: "[Begin the scene.]" });
         }
+        if (apiMessages.length >= prevLen) break;
       }
     }
 
@@ -1229,7 +1259,7 @@ class LlmHost extends EventEmitter {
               callbacks.onDelta({
                 requestId: reqPayload.requestId,
                 delta: delta.content,
-                fullText,
+                fullText: stripLeakedMetaNotes(fullText),
                 liveTps: chunkTokens / elapsedSec,
               });
             }
@@ -1254,7 +1284,7 @@ class LlmHost extends EventEmitter {
 
     try {
       await runStreamAttempt(body);
-      let cleanedText = stripTrailingStopTokens(fullText, extraTplStops);
+      let cleanedText = stripLeakedMetaNotes(stripTrailingStopTokens(fullText, extraTplStops));
 
       // Bos yanit korumasi: erken stop token durumunda 1 kez otomatik yeniden dene
       if (!cleanedText.trim()) {
@@ -1269,7 +1299,7 @@ class LlmHost extends EventEmitter {
           stop: [...STOP_TOKENS, ...extraTplStops],
           temperature: Math.min(1.3, Number(sampling.temperature) + 0.1),
         });
-        cleanedText = stripTrailingStopTokens(fullText, extraTplStops);
+        cleanedText = stripLeakedMetaNotes(stripTrailingStopTokens(fullText, extraTplStops));
       }
 
       if (
@@ -1308,7 +1338,7 @@ class LlmHost extends EventEmitter {
         const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
         callbacks.onDone({
           requestId: reqPayload.requestId,
-          fullText: stripTrailingStopTokens(fullText, extraTplStops),
+          fullText: stripLeakedMetaNotes(stripTrailingStopTokens(fullText, extraTplStops)),
           aborted: true,
           promptTokens,
           completionTokens: chunkTokens,
@@ -1350,7 +1380,10 @@ class LlmHost extends EventEmitter {
 
     const recent = (Array.isArray(messages) ? messages : []).slice(-24);
     let transcript = recent
-      .map((m) => `${m.role === "user" ? uName : charName}: ${String(m.content || "").trim()}`)
+      .map((m) => {
+        const speaker = (m.speakerName && String(m.speakerName).trim()) || (m.role === "user" ? uName : charName);
+        return `${speaker}: ${String(m.content || "").trim()}`;
+      })
       .filter((l) => !l.endsWith(":"))
       .join("\n");
     if (transcript.length > 6000) {
@@ -1449,5 +1482,6 @@ module.exports = {
   detectSmartChatTemplate,
   resolveTemplateCliArgs,
   stripTrailingStopTokens,
+  stripLeakedMetaNotes,
   BUILTIN_RP_JINJA_TEMPLATES,
 };

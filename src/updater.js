@@ -29,7 +29,7 @@ function compareSemver(a, b) {
   return 0;
 }
 
-function httpsGetJson(url, timeoutMs = 10000) {
+function httpsGetJson(url, timeoutMs = 10000, redirectsLeft = 5, lang = "en") {
   return new Promise((resolve, reject) => {
     const req = https.get(
       url,
@@ -43,7 +43,11 @@ function httpsGetJson(url, timeoutMs = 10000) {
       (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          resolve(httpsGetJson(res.headers.location, timeoutMs));
+          if (redirectsLeft <= 0) {
+            reject(new Error(tMain(lang, "upd_too_many_redirects")));
+            return;
+          }
+          resolve(httpsGetJson(res.headers.location, timeoutMs, redirectsLeft - 1, lang));
           return;
         }
         let body = "";
@@ -67,23 +71,23 @@ function httpsGetJson(url, timeoutMs = 10000) {
       }
     );
     req.on("timeout", () => {
-      req.destroy(new Error(tMain("en", "upd_timeout")));
+      req.destroy(new Error(tMain(lang, "upd_timeout")));
     });
     req.on("error", reject);
   });
 }
 
-async function checkForUpdates(currentVersion) {
+async function checkForUpdates(currentVersion, lang = "en") {
   const url = `https://api.github.com/repos/${REPO}/releases/latest`;
   try {
-    const rel = await httpsGetJson(url, 10000);
+    const rel = await httpsGetJson(url, 10000, 5, lang);
     if (!rel || rel._notFound || !rel.tag_name) {
       return {
         ok: true,
         hasUpdate: false,
         currentVersion,
         latestVersion: currentVersion,
-        message: tMain("en", "upd_no_release"),
+        message: tMain(lang, "upd_no_release"),
       };
     }
 
@@ -117,7 +121,7 @@ async function checkForUpdates(currentVersion) {
   }
 }
 
-function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5) {
+function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5, lang = "en") {
   return new Promise((resolve, reject) => {
     const req = https.get(
       url,
@@ -132,21 +136,29 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5)
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) {
-            reject(new Error(tMain("en", "upd_too_many_redirects")));
+            reject(new Error(tMain(lang, "upd_too_many_redirects")));
             return;
           }
-          resolve(downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectsLeft - 1));
+          resolve(downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectsLeft - 1, lang));
           return;
         }
         if (res.statusCode < 200 || res.statusCode >= 300) {
           res.resume();
-          reject(new Error(tMain("en", "upd_dl_http_err", { status: res.statusCode })));
+          reject(new Error(tMain(lang, "upd_dl_http_err", { status: res.statusCode })));
           return;
         }
 
         const totalBytes = Number(res.headers["content-length"] || 0);
         let downloadedBytes = 0;
         let lastEmit = 0;
+        let settled = false;
+        const fail = (err) => {
+          if (settled) return;
+          settled = true;
+          out.destroy();
+          try { fs.unlinkSync(destPath); } catch {}
+          reject(err);
+        };
         const out = fs.createWriteStream(destPath);
 
         res.on("data", (chunk) => {
@@ -160,30 +172,34 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5)
         });
 
         out.on("finish", () => {
-          out.close(() => resolve(destPath));
+          out.close(() => {
+            if (settled) return;
+            if (totalBytes > 0 && downloadedBytes < totalBytes) {
+              settled = true;
+              try { fs.unlinkSync(destPath); } catch {}
+              reject(new Error(tMain(lang, "upd_dl_http_err", { status: `incomplete ${downloadedBytes}/${totalBytes}` })));
+              return;
+            }
+            settled = true;
+            resolve(destPath);
+          });
         });
-        out.on("error", (err) => {
-          try { fs.unlinkSync(destPath); } catch {}
-          reject(err);
-        });
-        res.on("error", (err) => {
-          out.destroy();
-          try { fs.unlinkSync(destPath); } catch {}
-          reject(err);
-        });
+        out.on("error", fail);
+        res.on("error", fail);
+        res.on("aborted", () => fail(new Error(tMain(lang, "upd_dl_timeout"))));
         res.pipe(out);
       }
     );
-    req.on("timeout", () => req.destroy(new Error(tMain("en", "upd_dl_timeout"))));
+    req.on("timeout", () => req.destroy(new Error(tMain(lang, "upd_dl_timeout"))));
     req.on("error", reject);
   });
 }
 
-async function downloadUpdate(assetUrl, stagingDir, onProgress) {
+async function downloadUpdate(assetUrl, stagingDir, onProgress, lang = "en") {
   const updateDir = path.join(stagingDir, "update");
   fs.mkdirSync(updateDir, { recursive: true });
   const destPath = path.join(updateDir, SETUP_ASSET_NAME);
-  await downloadFileWithRedirects(assetUrl, destPath, onProgress);
+  await downloadFileWithRedirects(assetUrl, destPath, onProgress, 5, lang);
   return destPath;
 }
 
@@ -197,6 +213,7 @@ function launchUpdaterAndQuit(installerPath, appRoot, onQuit) {
       windowsHide: false,
     }
   );
+  child.on("error", () => {});
   child.unref();
   if (typeof onQuit === "function") {
     setTimeout(onQuit, 250);

@@ -10,6 +10,7 @@ const {
   nativeImage,
   shell,
 } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
@@ -387,6 +388,10 @@ function mergeConfig(partial) {
       background: {
         ...(curApp.background || {}),
         ...(pApp.background || {}),
+      },
+      textColors: {
+        ...(curApp.textColors || {}),
+        ...(pApp.textColors || {}),
       },
     },
   };
@@ -1233,10 +1238,15 @@ function cleanupOldOverrideMedia(oldOv) {
         ...llm.config.translation,
         ...((opts && opts.configOverride) || {}),
       };
+      const protectedNames = [
+        getActiveUserName(),
+        ...((opts && Array.isArray(opts.protectedNames)) ? opts.protectedNames : []),
+      ].filter(Boolean);
       const translated = await translator.translate(opts && opts.text, {
         sourceLang: opts && opts.sourceLang,
         targetLang: opts && opts.targetLang,
         config: mergedCfg,
+        protectedNames,
       });
       return { ok: true, text: translated };
     } catch (err) {
@@ -1334,6 +1344,7 @@ function cleanupOldOverrideMedia(oldOv) {
           sourceLang: "auto",
           targetLang: "en",
           config: trCfg,
+          protectedNames: [getActiveUserName(), charObj && charObj.name].filter(Boolean),
         });
         if (translated && translated.trim()) {
           cache[f] = translated.trim();
@@ -1370,14 +1381,19 @@ function cleanupOldOverrideMedia(oldOv) {
   }
 
   async function normalizeHistoryMessagesForEnglish(rawMessages, chatObj, charCandidates, trCfg, userName) {
-    if (!Array.isArray(rawMessages) || rawMessages.length === 0) return rawMessages;
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+      return { messages: rawMessages, modelEnUpdates: {} };
+    }
     const needsEn =
       trCfg &&
       (trCfg.mode === "both" || trCfg.mode === "incoming") &&
       String(trCfg.modelLang || "en").toLowerCase() === "en";
-    if (!needsEn) return rawMessages;
+    if (!needsEn) {
+      return { messages: rawMessages, modelEnUpdates: {} };
+    }
 
     let chatDirty = false;
+    const modelEnUpdates = {};
     const out = [];
     for (const m of rawMessages) {
       const item = { ...m };
@@ -1390,10 +1406,15 @@ function cleanupOldOverrideMedia(oldOv) {
         }
         if (!enText) {
           try {
+            const protectedNames = [
+              userName,
+              ...(Array.isArray(charCandidates) ? charCandidates.map((c) => c && c.name) : []),
+            ].filter(Boolean);
             const trRes = await translator.translate(content, {
               sourceLang: "auto",
               targetLang: "en",
               config: trCfg,
+              protectedNames,
             });
             if (trRes && trRes.trim()) enText = trRes.trim();
           } catch (err) {
@@ -1402,6 +1423,9 @@ function cleanupOldOverrideMedia(oldOv) {
         }
         if (enText) {
           item.content = enText;
+          if (item.msgId) {
+            modelEnUpdates[item.msgId] = enText;
+          }
           if (chatObj && item.msgId && Array.isArray(chatObj.messages)) {
             const targetMsg = chatObj.messages.find((x) => x && x.id === item.msgId);
             if (targetMsg && Array.isArray(targetMsg.swipes)) {
@@ -1433,78 +1457,87 @@ function cleanupOldOverrideMedia(oldOv) {
         store.saveChat(chatObj);
       } catch {}
     }
-    return out;
+    return { messages: out, modelEnUpdates };
   }
 
   // Canli sohbet akisi
   ipcMain.handle("chat:send", guard(async (payload) => {
-    const persona = getActivePersona();
-    const userName = (persona && persona.name && persona.name.trim()) || llm.config.general.userName || "User";
-    const trCfg = llm.config.translation || {};
-    const chatId = payload && payload.chatId ? String(payload.chatId) : "";
-    const chatObj = chatId ? store.getChat(chatId) : null;
-    const isGroup = Boolean(chatObj && chatObj.isGroup && Array.isArray(chatObj.characterIds) && chatObj.characterIds.length >= 2);
+    try {
+      const persona = getActivePersona();
+      const userName = (persona && persona.name && persona.name.trim()) || llm.config.general.userName || "User";
+      const trCfg = llm.config.translation || {};
+      const chatId = payload && payload.chatId ? String(payload.chatId) : "";
+      const chatObj = chatId ? store.getChat(chatId) : null;
+      const isGroup = Boolean(chatObj && chatObj.isGroup && Array.isArray(chatObj.characterIds) && chatObj.characterIds.length >= 2);
 
-    let activeChar = payload && payload.character ? payload.character : null;
-    let groupContext = null;
-    let loreEntries = [];
-    let rawParticipants = [];
+      let activeChar = payload && payload.character ? payload.character : null;
+      let groupContext = null;
+      let loreEntries = [];
+      let rawParticipants = [];
 
-    if (isGroup) {
-      rawParticipants = chatObj.characterIds.map((id) => store.getCharacter(id)).filter(Boolean);
-      const requestedId = (activeChar && activeChar.id) || (payload && payload.characterId) || "";
-      activeChar = rawParticipants.find((p) => p.id === requestedId) || rawParticipants[0] || activeChar;
-      const seenLore = new Set();
-      for (const cid of chatObj.characterIds) {
-        for (const entry of store.listLoreEntries(cid)) {
-          if (entry && entry.id && !seenLore.has(entry.id)) {
-            seenLore.add(entry.id);
-            loreEntries.push(entry);
+      if (isGroup) {
+        rawParticipants = chatObj.characterIds.map((id) => store.getCharacter(id)).filter(Boolean);
+        const requestedId = (activeChar && activeChar.id) || (payload && payload.characterId) || "";
+        activeChar = rawParticipants.find((p) => p.id === requestedId) || rawParticipants[0] || activeChar;
+        const seenLore = new Set();
+        for (const cid of chatObj.characterIds) {
+          for (const entry of store.listLoreEntries(cid)) {
+            if (entry && entry.id && !seenLore.has(entry.id)) {
+              seenLore.add(entry.id);
+              loreEntries.push(entry);
+            }
           }
         }
+        const resolvedParticipants = await Promise.all(
+          rawParticipants.map((p) => resolveCharacterForModel(p, trCfg))
+        );
+        activeChar = resolvedParticipants.find((p) => p && activeChar && p.id === activeChar.id) || resolvedParticipants[0] || activeChar;
+        groupContext = {
+          isGroup: true,
+          participants: resolvedParticipants,
+          scenario: (chatObj.groupSettings && chatObj.groupSettings.scenario) || "",
+        };
+      } else {
+        const charId = activeChar ? activeChar.id : "";
+        const freshChar = charId ? store.getCharacter(charId) : null;
+        const charForModel = freshChar || activeChar;
+        if (charForModel) rawParticipants = [charForModel];
+        activeChar = await resolveCharacterForModel(charForModel, trCfg);
+        loreEntries = store.listLoreEntries(charId);
       }
-      const resolvedParticipants = await Promise.all(
-        rawParticipants.map((p) => resolveCharacterForModel(p, trCfg))
+
+      const { messages: normalizedHistory, modelEnUpdates } = await normalizeHistoryMessagesForEnglish(
+        payload && payload.messages,
+        chatObj,
+        rawParticipants,
+        trCfg,
+        userName
       );
-      activeChar = resolvedParticipants.find((p) => p && activeChar && p.id === activeChar.id) || resolvedParticipants[0] || activeChar;
-      groupContext = {
-        isGroup: true,
-        participants: resolvedParticipants,
-        scenario: (chatObj.groupSettings && chatObj.groupSettings.scenario) || "",
-      };
-    } else {
-      const charId = activeChar ? activeChar.id : "";
-      const freshChar = charId ? store.getCharacter(charId) : null;
-      const charForModel = freshChar || activeChar;
-      if (charForModel) rawParticipants = [charForModel];
-      activeChar = await resolveCharacterForModel(charForModel, trCfg);
-      loreEntries = store.listLoreEntries(charId);
+
+      llm.streamChat(
+        {
+          ...payload,
+          character: activeChar,
+          messages: normalizedHistory,
+          persona,
+          loreEntries,
+          groupContext,
+        },
+        {
+          onDelta: (d) => sendMain("chat:delta", d),
+          onDone: (d) => sendMain("chat:done", d),
+          onError: (e) => sendMain("chat:error", e),
+        }
+      ).catch((err) => {
+        const msg = String((err && err.message) || err);
+        sendMain("chat:error", { requestId: payload && payload.requestId, error: msg });
+      });
+      return { ok: true, modelEnUpdates };
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      sendMain("chat:error", { requestId: payload && payload.requestId, error: msg });
+      return { ok: false, error: msg };
     }
-
-    const normalizedHistory = await normalizeHistoryMessagesForEnglish(
-      payload && payload.messages,
-      chatObj,
-      rawParticipants,
-      trCfg,
-      userName
-    );
-
-    llm.streamChat(
-      {
-        ...payload,
-        character: activeChar,
-        messages: normalizedHistory,
-        persona,
-        loreEntries,
-        groupContext,
-      },
-      {
-        onDelta: (d) => sendMain("chat:delta", d),
-        onDone: (d) => sendMain("chat:done", d),
-        onError: (e) => sendMain("chat:error", e),
-      }
-    );
-    return { ok: true };
   }));
   ipcMain.handle("chat:abort", guard(() => {
     llm.abortGeneration();
@@ -1785,7 +1818,7 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("updater:check", guard(async () => {
     if (updateBusy) return updateState;
     setUpdateState({ state: "checking", error: "" });
-    const res = await checkForUpdates(app.getVersion());
+    const res = await checkForUpdates(app.getVersion(), getUiLang());
     if (!res.ok) {
       return setUpdateState({
         state: "error",
@@ -1823,7 +1856,7 @@ function cleanupOldOverrideMedia(oldOv) {
           downloadedBytes: p.downloadedBytes,
           totalBytes: p.totalBytes || updateState.assetSize || 0,
         });
-      });
+      }, getUiLang());
       setUpdateState({ state: "installing", percent: 100 });
       launchUpdaterAndQuit(installerPath, paths.appRoot, () => gracefulQuit());
       return { ok: true };
@@ -1839,7 +1872,7 @@ function cleanupOldOverrideMedia(oldOv) {
   setTimeout(async () => {
     if (isQuitting || updateBusy) return;
     try {
-      const res = await checkForUpdates(app.getVersion());
+      const res = await checkForUpdates(app.getVersion(), getUiLang());
       if (res && res.ok && res.hasUpdate) {
         setUpdateState({
           state: "available",

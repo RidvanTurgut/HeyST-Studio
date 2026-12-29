@@ -91,7 +91,7 @@ function hasOnnxFiles(modelDir) {
 
 // Roleplay bicimlerini (*italik*, **kalin**, "diyalog", `kod`) koruyarak boler
 function tokenizeLineSegments(line) {
-  const regex = /(`[^`]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|"[^"\n]+?"|“[^”\n]+?”)/g;
+  const regex = /(`[^`]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|"[^"\n]+?"|“[^”\n]+?”|«[^»\n]+?»)/g;
   const parts = [];
   let lastIdx = 0;
   let match;
@@ -111,6 +111,8 @@ function tokenizeLineSegments(line) {
       parts.push({ raw: false, wrapL: '"', wrapR: '"', text: token.slice(1, -1) });
     } else if (token.startsWith("“") && token.endsWith("”")) {
       parts.push({ raw: false, wrapL: "“", wrapR: "”", text: token.slice(1, -1) });
+    } else if (token.startsWith("«") && token.endsWith("»")) {
+      parts.push({ raw: false, wrapL: "«", wrapR: "»", text: token.slice(1, -1) });
     } else {
       parts.push({ raw: false, wrapL: "", wrapR: "", text: token });
     }
@@ -121,6 +123,78 @@ function tokenizeLineSegments(line) {
     parts.push({ raw: false, wrapL: "", wrapR: "", text: line.slice(lastIdx) });
   }
   return parts;
+}
+
+const NAME_STOPWORDS = new Set([
+  "a", "an", "as", "at", "be", "by", "do", "go", "he", "if", "in", "is", "it", "me", "my",
+  "no", "of", "on", "or", "so", "to", "up", "us", "we", "the", "and", "for", "you", "are",
+  "but", "not", "all", "can", "had", "her", "was", "one", "our", "out", "she", "his", "him",
+  "ve", "bu", "su", "o", "da", "de", "ki", "mi", "ne", "en", "bir", "ile", "ama", "ben", "sen", "biz", "siz",
+]);
+
+function normalizeProtectedNames(rawNames) {
+  if (!Array.isArray(rawNames) || rawNames.length === 0) return [];
+  const seen = new Set();
+  const out = [];
+  const pushName = (n) => {
+    const clean = String(n || "").trim();
+    if (!clean || clean.length < 2) return;
+    const key = clean.toLowerCase();
+    if (NAME_STOPWORDS.has(key) || seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  for (const raw of rawNames) {
+    const clean = String(raw || "").trim();
+    if (!clean) continue;
+    pushName(clean);
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length > 1 && parts[0].length >= 3) {
+      pushName(parts[0]);
+    }
+  }
+  out.sort((a, b) => b.length - a.length);
+  return out;
+}
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function protectNamesForTranslation(text, rawNames) {
+  const input = String(text || "");
+  const names = normalizeProtectedNames(rawNames);
+  if (!input || names.length === 0) {
+    return { text: input, replacements: [] };
+  }
+  let prefix = "HXNM";
+  let pIdx = 0;
+  while (input.toUpperCase().includes(prefix)) {
+    prefix = `QXZP${pIdx++}`;
+  }
+  const replacements = [];
+  let protectedText = input;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    const re = new RegExp(`(?<!\\p{L})${escapeRegExp(name)}(?!\\p{L})`, "giu");
+    if (!re.test(protectedText)) continue;
+    re.lastIndex = 0;
+    const token = `${prefix}${replacements.length}Q`;
+    protectedText = protectedText.replace(re, token);
+    replacements.push({ token, original: name });
+  }
+  return { text: protectedText, replacements };
+}
+
+function restoreProtectedNames(text, replacements) {
+  let out = String(text || "");
+  if (!out || !Array.isArray(replacements) || replacements.length === 0) return out;
+  for (const item of replacements) {
+    if (!item || !item.token) continue;
+    const re = new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(item.token)}(?![A-Za-z0-9])`, "gi");
+    out = out.replace(re, () => item.original);
+  }
+  return out;
 }
 
 function hasTranslatableLetters(str) {
@@ -268,7 +342,7 @@ class TranslatorService {
           file: item.repo,
           error: "",
         };
-        onProgress(this.getLocalStatus());
+        onProgress(this.getLocalStatus(lang));
         this.log(`Yerel ceviri modeli indiriliyor: ${item.repo} -> ${this.paths.translatorDir}`);
 
         const pipe = await pipeline("translation", item.repo, {
@@ -304,7 +378,7 @@ class TranslatorService {
               file: fileName,
               error: "",
             };
-            onProgress(this.getLocalStatus());
+            onProgress(this.getLocalStatus(lang));
           },
         });
 
@@ -385,11 +459,15 @@ class TranslatorService {
     return pipe;
   }
 
-  async _translateLocalRaw(text, sourceLang, targetLang) {
+  async _translateLocalRaw(text, sourceLang, targetLang, cfg = {}) {
     const tgt = normalizeLocalLangCode(targetLang);
     let src = String(sourceLang || "").trim().toLowerCase();
     if (!src || src === "auto") {
-      src = tgt === "en" ? "tr" : "en";
+      if (tgt === "en") {
+        src = normalizeLocalLangCode((cfg && cfg.userLang) || "tr");
+      } else {
+        src = "en";
+      }
     } else {
       src = normalizeLocalLangCode(src);
     }
@@ -565,7 +643,7 @@ class TranslatorService {
   async _translateSegment(text, sourceLang, targetLang, cfg) {
     const provider = (cfg && cfg.provider) || "google";
     if (provider === "local") {
-      return this._translateLocalRaw(text, sourceLang, targetLang);
+      return this._translateLocalRaw(text, sourceLang, targetLang, cfg);
     }
     try {
       if (provider === "libre") {
@@ -580,15 +658,19 @@ class TranslatorService {
       const tgt = normalizeLocalLangCode(targetLang);
       let src = String(sourceLang || "").trim().toLowerCase();
       if (!src || src === "auto") {
-        src = normalizeLocalLangCode(cfg && cfg.modelLang ? cfg.modelLang : "en");
-        if (src === tgt) src = "en";
+        if (tgt === "en") {
+          src = normalizeLocalLangCode((cfg && cfg.userLang) || "tr");
+        } else {
+          src = normalizeLocalLangCode((cfg && cfg.modelLang) || "en");
+          if (src === tgt) src = "en";
+        }
       } else {
         src = normalizeLocalLangCode(src);
       }
       const pair = `${src}-${tgt}`;
-      if (LOCAL_MODELS[pair] && this.isPairInstalled(pair)) {
+      if (src !== tgt && LOCAL_MODELS[pair] && this.isPairInstalled(pair)) {
         this.log(`Cevrimici ceviri basarisiz (${onlineErr.message || onlineErr}), yerel modele geciliyor: ${pair}`);
-        return this._translateLocalRaw(text, src, tgt);
+        return this._translateLocalRaw(text, src, tgt, cfg);
       }
       throw onlineErr;
     }
@@ -600,6 +682,7 @@ class TranslatorService {
     if (!input.trim()) return "";
 
     const cfg = opts.config || {};
+    const protectedNames = Array.isArray(opts.protectedNames) ? opts.protectedNames : [];
     const sourceLang = String(opts.sourceLang || cfg.modelLang || "en").trim().toLowerCase();
     const targetLang = String(opts.targetLang || cfg.userLang || "tr").trim().toLowerCase();
 
@@ -629,7 +712,19 @@ class TranslatorService {
         const trailWs = (seg.text.match(/\s*$/) || [""])[0];
         const core = seg.text.trim();
 
-        let translated = await this._translateSegment(core, sourceLang, targetLang, cfg);
+        const { text: safeCore, replacements } = protectNamesForTranslation(core, protectedNames);
+        let withoutTokens = safeCore;
+        for (const r of replacements) {
+          withoutTokens = withoutTokens.split(r.token).join("");
+        }
+
+        let translated;
+        if (!hasTranslatableLetters(withoutTokens)) {
+          translated = restoreProtectedNames(safeCore, replacements);
+        } else {
+          translated = await this._translateSegment(safeCore, sourceLang, targetLang, cfg);
+          translated = restoreProtectedNames(translated, replacements);
+        }
         translated = String(translated || "").trim();
 
         // Ceviricinin sinirlara fazladan ekledigi ayni isaretleri temizle
@@ -637,8 +732,8 @@ class TranslatorService {
           translated = translated.replace(/^\*+|\*+$/g, "").trim();
         } else if (seg.wrapL === "**" && seg.wrapR === "**") {
           translated = translated.replace(/^\*+|\*+$/g, "").trim();
-        } else if ((seg.wrapL === '"' && seg.wrapR === '"') || (seg.wrapL === "“" && seg.wrapR === "”")) {
-          translated = translated.replace(/^["“”]+|["“”]+$/g, "").trim();
+        } else if ((seg.wrapL === '"' && seg.wrapR === '"') || (seg.wrapL === "“" && seg.wrapR === "”") || (seg.wrapL === "«" && seg.wrapR === "»")) {
+          translated = translated.replace(/^["“”«»]+|["“”«»]+$/g, "").trim();
         }
 
         rebuilt += seg.wrapL + leadWs + translated + trailWs + seg.wrapR;
@@ -658,4 +753,6 @@ module.exports = {
   LOCAL_MODELS,
   normalizeLocalLangCode,
   tokenizeLineSegments,
+  protectNamesForTranslation,
+  restoreProtectedNames,
 };

@@ -33,7 +33,7 @@ let pvPackId = "";
 let pvDraft = null;
 let charQuickTargetId = "";
 let charBgDraft = null;
-let charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
+let charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null, color: "" };
 let personaAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
 let appearanceDraft = null;
 let avatarGalleryCallback = null;
@@ -53,6 +53,34 @@ let inspectedBackup = null;
 
 let activeRequest = null; // { requestId, msgId, swipeIndex, mode, baseText }
 let isSendingMessage = false;
+let isPostReplyBusy = false;
+function isChatBusy() {
+  return Boolean(activeRequest || isSendingMessage || isPostReplyBusy);
+}
+function resetTransientChatUi() {
+  editingMsgId = null;
+  closeMsgSearch();
+}
+function hasOpenModal() {
+  const modalIds = [
+    "avatarCropModal",
+    "avatarGalleryModal",
+    "packVisualModal",
+    "charQuickModal",
+    "packPreviewModal",
+    "loreModal",
+    "personaModal",
+    "charModal",
+    "backupModal",
+    "modelsModal",
+    "groupChatModal",
+    "updateModal",
+  ];
+  return modalIds.some((id) => {
+    const el = $(id);
+    return Boolean(el && !el.classList.contains("hidden"));
+  });
+}
 let lastContextTrimmedCount = 0;
 let ctxMeterSeq = 0;
 let msgSearchMatches = [];
@@ -147,12 +175,105 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function formatRoleplayText(raw) {
-  let html = escapeHtml(raw);
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-  html = html.replace(/&quot;([^&]+?)&quot;/g, '<span class="quote">&quot;$1&quot;</span>');
+function repairUnpairedAsterisks(line) {
+  if (!line || !line.includes("*")) return line;
+  // Count lone '*' excluding '**'
+  const singlePositions = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "*") {
+      if (line[i + 1] === "*") {
+        i++; // skip bold '**'
+      } else {
+        singlePositions.push(i);
+      }
+    }
+  }
+  if (singlePositions.length % 2 === 0) return line;
+
+  // Case A: trailing lone '*' (e.g. '..."Hello." She waits for your answer.*')
+  const trimmedEnd = line.trimEnd();
+  if (trimmedEnd.endsWith("*") && !trimmedEnd.endsWith("**")) {
+    const endIdx = trimmedEnd.length - 1;
+    const before = trimmedEnd.slice(0, endIdx);
+    const lastQuoteClose = Math.max(
+      before.lastIndexOf('"'),
+      before.lastIndexOf("”"),
+      before.lastIndexOf("»")
+    );
+    const boundary = lastQuoteClose >= 0 ? lastQuoteClose + 1 : 0;
+    const seg = before.slice(boundary);
+    if (!seg.includes("*") && seg.trim().length > 0) {
+      const leadWs = (seg.match(/^\s*/) || [""])[0];
+      const tailText = seg.slice(leadWs.length);
+      return (
+        trimmedEnd.slice(0, boundary) +
+        leadWs +
+        "*" +
+        tailText +
+        "*" +
+        line.slice(trimmedEnd.length)
+      );
+    }
+    if (/[.!?…]$/.test(before)) {
+      return before + line.slice(trimmedEnd.length);
+    }
+  }
+
+  // Case B: leading lone '*' (e.g. '*She smiles. "Hello."')
+  const leadSpaces = (line.match(/^\s*/) || [""])[0];
+  const afterLead = line.slice(leadSpaces.length);
+  if (afterLead.startsWith("*") && !afterLead.startsWith("**")) {
+    const rest = afterLead.slice(1);
+    const qMatches = [rest.indexOf('"'), rest.indexOf("“"), rest.indexOf("«")].filter((n) => n >= 0);
+    const boundary = qMatches.length ? Math.min(...qMatches) : rest.length;
+    const seg = rest.slice(0, boundary);
+    if (!seg.includes("*") && seg.trim().length > 0) {
+      const trimmedSeg = seg.trimEnd();
+      const trailWs = seg.slice(trimmedSeg.length);
+      return leadSpaces + "*" + trimmedSeg + "*" + trailWs + rest.slice(boundary);
+    }
+  }
+
+  return line;
+}
+
+function formatRoleplayText(raw, isStreaming = false) {
+  let text = String(raw || "");
+  if (!isStreaming && text.includes("*")) {
+    text = text.split("\n").map(repairUnpairedAsterisks).join("\n");
+  }
+  let html = escapeHtml(text);
+
+  // 1) Inline kod bloklarini koru (icindeki * ve " isaretleri bicimlendirilmesin)
+  const codeSlots = [];
+  html = html.replace(/`([^`\n]+)`/g, (_m, inner) => {
+    const key = `\u0001C${codeSlots.length}\u0001`;
+    codeSlots.push(`<code>${inner}</code>`);
+    return key;
+  });
+
+  const applyInlineMd = (str) =>
+    str
+      .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*\n]+?)\*/g, "<em>$1</em>");
+
+  // 2) Konusma tirnaklarini ("...", “...”, «...») ayristir; &amp;/&lt;/&gt; ve ic italikleri destekle
+  const quoteRe = /(&quot;(?:(?!&quot;)[^\n])+?&quot;|“[^”\n]+?”|«[^»\n]+?»)/g;
+  const parts = html.split(quoteRe);
+  html = parts
+    .map((part, idx) => {
+      if (!part) return "";
+      if (idx % 2 === 1) {
+        return `<span class="quote">${applyInlineMd(part)}</span>`;
+      }
+      return applyInlineMd(part);
+    })
+    .join("");
+
+  // 3) Kod bloklarini geri koy
+  if (codeSlots.length > 0) {
+    html = html.replace(/\u0001C(\d+)\u0001/g, (_m, idx) => codeSlots[Number(idx)] || "");
+  }
   return html;
 }
 
@@ -280,6 +401,7 @@ function getDefaultBg(allowInherit = false) {
 
 function getCurrentAppearance() {
   const raw = (appState && appState.config && appState.config.appearance) || {};
+  const tc = (raw.textColors && typeof raw.textColors === "object") ? raw.textColors : {};
   return {
     theme: raw.theme || "midnight",
     chatLayout: raw.chatLayout || "stream",
@@ -292,7 +414,51 @@ function getCurrentAppearance() {
       ...(raw.background || {}),
       fileUrl: (appState && appState.globalBackgroundUrl) || (raw.background && raw.background.fileUrl) || "",
     },
+    textColors: {
+      quote: String(tc.quote || "").trim(),
+      italic: String(tc.italic || "").trim(),
+      narration: String(tc.narration || "").trim(),
+    },
   };
+}
+
+function getComputedThemeColorHex(varName) {
+  try {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toLowerCase();
+    const short = raw.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+    if (short) {
+      return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase();
+    }
+    const rgb = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    if (rgb) {
+      const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, "0");
+      return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
+    }
+  } catch {}
+  return "#e9eef8";
+}
+
+function syncTextColorsUI() {
+  if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+  const tc = appearanceDraft.textColors || {};
+  const map = [
+    { key: "quote", inputId: "cfgColorQuote", labelId: "valColorQuote", cssVar: "--text-quote" },
+    { key: "italic", inputId: "cfgColorItalic", labelId: "valColorItalic", cssVar: "--text-em" },
+    { key: "narration", inputId: "cfgColorNarration", labelId: "valColorNarration", cssVar: "--text-narration" },
+  ];
+  for (const item of map) {
+    const customHex = /^#[0-9a-f]{6}$/i.test(tc[item.key] || "") ? tc[item.key].toLowerCase() : "";
+    const effHex = customHex || getComputedThemeColorHex(item.cssVar);
+    const inp = $(item.inputId);
+    const lbl = $(item.labelId);
+    if (inp) inp.value = effHex;
+    if (lbl) lbl.textContent = customHex ? customHex.toUpperCase() : T("textColorsReset");
+  }
+  const preview = $("textColorPreview");
+  if (preview) {
+    preview.innerHTML = formatRoleplayText(T("textColorPreviewSample"));
+  }
 }
 
 function resolveBgPresetUrl(presetId) {
@@ -386,6 +552,22 @@ function renderChatStageBackground() {
 function applyAppearance(appearance) {
   const ap = appearance || getCurrentAppearance();
   document.documentElement.dataset.theme = ap.theme || "midnight";
+  const tc = (ap.textColors && typeof ap.textColors === "object") ? ap.textColors : {};
+  if (/^#[0-9a-f]{6}$/i.test(tc.quote || "")) {
+    document.documentElement.style.setProperty("--text-quote", tc.quote);
+  } else {
+    document.documentElement.style.removeProperty("--text-quote");
+  }
+  if (/^#[0-9a-f]{6}$/i.test(tc.italic || "")) {
+    document.documentElement.style.setProperty("--text-em", tc.italic);
+  } else {
+    document.documentElement.style.removeProperty("--text-em");
+  }
+  if (/^#[0-9a-f]{6}$/i.test(tc.narration || "")) {
+    document.documentElement.style.setProperty("--text-narration", tc.narration);
+  } else {
+    document.documentElement.style.removeProperty("--text-narration");
+  }
   const widthMap = { compact: "680px", normal: "840px", wide: "1060px" };
   document.documentElement.style.setProperty("--chat-font-size", `${ap.fontSize || 14}px`);
   document.documentElement.style.setProperty("--chat-line-height", String(ap.lineHeight || 1.65));
@@ -465,16 +647,22 @@ function rerenderAllLocalizedUi() {
   }
   populateLanguageSelects(cfg);
   renderThemeGrid();
+  syncTextColorsUI();
   if (appState) {
     renderAppState(appState);
     renderActiveModelProfile(appState);
   }
   renderPersonaPanel();
+  renderLoreList();
+  fillAppearanceForm();
+  renderTitlebarDownloadBadge();
+
   renderCharacterList();
   renderChatList();
   if (activeChat && activeCharacter) {
     renderChatHeader();
     renderMessages(false);
+    if (activeChat.isGroup) renderGroupSpeakerBar();
   }
   renderLocalTranslatorStatus(localTrStatus);
   if (showcaseOpen) {
@@ -487,14 +675,22 @@ function rerenderAllLocalizedUi() {
     renderPackPreview();
   }
   if ($("groupChatModal") && !$("groupChatModal").classList.contains("hidden")) {
+    renderGroupSelectedChips();
     renderGroupModalCharList();
   }
+  if ($("charModal") && !$("charModal").classList.contains("hidden")) {
+    refreshCharBgUI();
+  }
   if ($("modelsModal") && !$("modelsModal").classList.contains("hidden")) {
+    renderLocalModelsList();
     renderRecommendedModels();
-    renderDownloadQueue();
+    renderQueueBox();
   }
   if ($("backupModal") && !$("backupModal").classList.contains("hidden")) {
     refreshBackupStats();
+  }
+  if (currentUpdateState) {
+    renderUpdateState(currentUpdateState);
   }
   updateContextMeter();
 }
@@ -525,6 +721,7 @@ function renderThemeGrid() {
       appearanceDraft.theme = t.id;
       applyAppearance(appearanceDraft);
       renderThemeGrid();
+      syncTextColorsUI();
     };
     grid.appendChild(btn);
   }
@@ -650,6 +847,7 @@ function fillAppearanceForm() {
   $("cfgLineHeight").value = String(ap.lineHeight);
   $("valLineHeight").textContent = Number(ap.lineHeight).toFixed(2);
   $("cfgMsgWidth").value = ap.messageWidth;
+  syncTextColorsUI();
 
   renderToneGrid($("globalBgSolidGrid"), ap.background.solidTone, (toneId) => {
     ap.background.solidTone = toneId;
@@ -685,6 +883,11 @@ async function saveAppearance(showNotification = true) {
         zoom: bg.zoom,
         dim: bg.dim,
         blur: bg.blur,
+      },
+      textColors: {
+        quote: (appearanceDraft.textColors && appearanceDraft.textColors.quote) || "",
+        italic: (appearanceDraft.textColors && appearanceDraft.textColors.italic) || "",
+        narration: (appearanceDraft.textColors && appearanceDraft.textColors.narration) || "",
       },
     },
   };
@@ -780,7 +983,7 @@ function openAvatarGallery(onPick) {
 function updateCharAvatarPreviews() {
   const info = {
     name: $("ceName").value || "K",
-    color: (activeCharacter && activeCharacter.color) || "var(--accent)",
+    color: charAvatarDraft.color || "var(--accent)",
     avatarUrl: charAvatarDraft.avatarUrl,
     avatarThumbUrl: charAvatarDraft.avatarThumbUrl,
   };
@@ -1153,7 +1356,7 @@ async function computePackThumbDataUrl(pack) {
 }
 
 async function installPackAction(packId, lang, startChat, saveToLibrary = false) {
-  if (activeRequest && startChat) {
+  if (isChatBusy() && startChat) {
     showToast("warn", T("js_0012"));
     return;
   }
@@ -1421,7 +1624,7 @@ function renderShowcase() {
     btnChat.className = "btn sm primary full";
     btnChat.textContent = T("newChat");
     btnChat.onclick = async () => {
-      if (activeRequest) return;
+      if (isChatBusy()) return;
       const ch = await window.heyst.createChat(c.id);
       await touchRecentCharacter(c.id);
       await window.heyst.saveConfig({ lastCharacterId: c.id, lastChatId: ch.id });
@@ -2039,6 +2242,22 @@ async function refreshLocalTranslatorStatus(langOverride = "") {
 }
 
 let greetingTrInFlight = new Set();
+function getActiveProtectedNames(chatObj = activeChat) {
+  const names = [];
+  const uName =
+    (activePersona && activePersona.name) ||
+    (appState && appState.config && appState.config.general && appState.config.general.userName) ||
+    "User";
+  if (uName) names.push(uName);
+  if (activeCharacter && activeCharacter.name) names.push(activeCharacter.name);
+  if (chatObj && chatObj.isGroup && typeof getGroupParticipants === "function") {
+    for (const p of getGroupParticipants(chatObj)) {
+      if (p && p.name) names.push(p.name);
+    }
+  }
+  return names;
+}
+
 async function ensureGreetingTranslated(chat) {
   if (!chat || !Array.isArray(chat.messages) || !chat.messages.length) return;
   const tr = getTranslationConfig();
@@ -2062,6 +2281,7 @@ async function ensureGreetingTranslated(chat) {
       text: origText,
       sourceLang: tr.provider === "local" ? tr.modelLang : "auto",
       targetLang: tr.userLang,
+      protectedNames: getActiveProtectedNames(chat),
     });
     if (!activeChat || activeChat.id !== chat.id) return;
     if (res && res.ok && res.text && res.text.trim()) {
@@ -2337,6 +2557,7 @@ async function removeRecentCharacter(charId) {
   const next = cur.filter((id) => id !== charId);
   const st = await window.heyst.saveConfig({ recentCharacterIds: next });
   if (st) appState = st;
+
   renderCharacterList();
 }
 
@@ -2694,12 +2915,106 @@ function renderGroupSpeakerBar() {
   }
 }
 
+function applyModelEnUpdates(chatObj, updates) {
+  if (!chatObj || !updates || typeof updates !== "object" || !Array.isArray(chatObj.messages)) {
+    return;
+  }
+  for (const [msgId, enText] of Object.entries(updates)) {
+    if (!msgId || !enText) continue;
+    const msg = chatObj.messages.find((m) => m && m.id === msgId);
+    if (!msg || !Array.isArray(msg.swipes)) continue;
+    const swIdx = msg.activeSwipe || 0;
+    const cur = msg.swipes[swIdx];
+    if (cur && typeof cur === "object") {
+      cur.modelEn = enText;
+    } else if (typeof cur === "string") {
+      msg.swipes[swIdx] = {
+        original: cur,
+        translated: "",
+        showTranslated: false,
+        originalLang: "",
+        translatedLang: "",
+        modelEn: enText,
+      };
+    }
+  }
+}
+
+async function dispatchSendChat(payload) {
+  try {
+    const res = await window.heyst.sendChat(payload);
+    if (
+      res &&
+      res.ok &&
+      res.modelEnUpdates &&
+      activeChat &&
+      activeChat.id === payload.chatId
+    ) {
+      applyModelEnUpdates(activeChat, res.modelEnUpdates);
+    }
+    if (!res || !res.ok) {
+      const errMsg = (res && res.error) || T("js_0160");
+      if (activeRequest && activeRequest.requestId === payload.requestId) {
+        const req = activeRequest;
+        activeRequest = null;
+        pendingGroupQueue = [];
+        if (activeChat) {
+          const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
+          if (msgIdx >= 0) {
+            const msg = activeChat.messages[msgIdx];
+            if (
+              msg.role === "assistant" &&
+              Array.isArray(msg.swipes) &&
+              msg.swipes.length === 1 &&
+              !String((msg.swipes[0] && msg.swipes[0].original) || "").trim()
+            ) {
+              activeChat.messages.splice(msgIdx, 1);
+              await window.heyst.saveChat(activeChat);
+            } else {
+              cleanupEmptySwipe(msg, req.swipeIndex);
+            }
+          }
+        }
+        renderMessages(false);
+        showBanner("err", errMsg, T("logs"), () => window.heyst.openLogs());
+      }
+    }
+  } catch (err) {
+    const errMsg = String((err && err.message) || err || T("js_0160"));
+    if (activeRequest && activeRequest.requestId === payload.requestId) {
+      const req = activeRequest;
+      activeRequest = null;
+      pendingGroupQueue = [];
+      if (activeChat) {
+        const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
+        if (msgIdx >= 0) {
+          const msg = activeChat.messages[msgIdx];
+          if (
+            msg.role === "assistant" &&
+            Array.isArray(msg.swipes) &&
+            msg.swipes.length === 1 &&
+            !String((msg.swipes[0] && msg.swipes[0].original) || "").trim()
+          ) {
+            activeChat.messages.splice(msgIdx, 1);
+            await window.heyst.saveChat(activeChat);
+          } else {
+            cleanupEmptySwipe(msg, req.swipeIndex);
+          }
+        }
+      }
+      renderMessages(false);
+      showBanner("err", errMsg, T("logs"), () => window.heyst.openLogs());
+    }
+  }
+}
+
 async function triggerGroupSpeaker(characterId) {
-  if (activeRequest || isSendingMessage || !isActiveGroupChat()) return;
+  if (isChatBusy() || !isActiveGroupChat()) return;
   if (!appState || !appState.modelExists) {
     openModelsModal("hf");
     return;
   }
+  editingMsgId = null;
   const parts = getGroupParticipants(activeChat);
   const speaker = parts.find((p) => p.id === characterId) || parts[0];
   if (!speaker) return;
@@ -2737,7 +3052,7 @@ async function triggerGroupSpeaker(characterId) {
   activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
   renderMessages(true);
 
-  await window.heyst.sendChat({
+  await dispatchSendChat({
     requestId,
     chatId: activeChat.id,
     character: speaker,
@@ -2774,6 +3089,15 @@ function renderGroupSelectedChips() {
       renderGroupModalCharList();
     };
     wrap.appendChild(chip);
+  });
+}
+
+function findSelectedPackEntryIndex(packId) {
+  return groupModalSelectedIds.findIndex((key) => {
+    if (key.startsWith(`pack:${packId}:`)) return true;
+    if (key.startsWith(`packinst_${packId}_`)) return true;
+    const ch = characters.find((c) => c.id === key);
+    return Boolean(ch && ch.isPackInstance && ch.sourcePackId === packId);
   });
 }
 
@@ -2850,7 +3174,7 @@ function renderGroupModalCharList() {
   }
   for (const pack of roleplayPacks) {
     const selKey = `pack:${pack.id}:${groupModalPackLang}`;
-    const orderIdx = groupModalSelectedIds.indexOf(selKey);
+    const orderIdx = findSelectedPackEntryIndex(pack.id);
     const loc = (pack.locales && pack.locales[groupModalPackLang]) || (pack.locales && pack.locales.tr) || {};
 
     const btn = document.createElement("button");
@@ -2884,13 +3208,22 @@ function renderGroupModalCharList() {
       btn.appendChild(ord);
     }
 
-    btn.onclick = () => toggleGroupSelectionKey(selKey);
+    btn.onclick = () => {
+      const existingIdx = findSelectedPackEntryIndex(pack.id);
+      if (existingIdx >= 0) {
+        groupModalSelectedIds.splice(existingIdx, 1);
+        renderGroupModalCharList();
+      } else {
+        toggleGroupSelectionKey(selKey);
+      }
+    };
     box.appendChild(btn);
   }
 }
 
 async function openGroupChatModal(editChat = null) {
   editingGroupChatId = editChat && editChat.isGroup ? editChat.id : "";
+  groupModalPackLang = getEffectiveAppLang() === "tr" ? "tr" : "en";
   if (editingGroupChatId) {
     $("groupModalTitle").textContent = T("editGroupBtn");
     $("btnSaveGroupModal").textContent = T("js_0049");
@@ -2912,7 +3245,6 @@ async function openGroupChatModal(editChat = null) {
     $("gmScenario").value = "";
     groupModalSelectedIds = activeCharacter && !activeCharacter.isPackInstance ? [activeCharacter.id] : [];
     groupModalTab = userChars.length >= 2 ? "mine" : "packs";
-    groupModalPackLang = getEffectiveChatLang() !== "en" ? "en" : "tr";
   }
   renderGroupModalCharList();
   $("groupChatModal").classList.remove("hidden");
@@ -2938,6 +3270,7 @@ function syncChatEmptyState() {
 }
 
 async function refreshCharactersAndChats(selectCharId = null, selectChatId = null) {
+  const prevChatId = activeChat ? activeChat.id : "";
   characters = await window.heyst.listCharacters();
   chats = await window.heyst.listChats("");
 
@@ -2968,6 +3301,11 @@ async function refreshCharactersAndChats(selectCharId = null, selectChatId = nul
     } else {
       activeCharacter = null;
     }
+  }
+
+  const nextChatId = activeChat ? activeChat.id : "";
+  if (prevChatId !== nextChatId) {
+    resetTransientChatUi();
   }
 
   renderCharacterList();
@@ -3039,12 +3377,16 @@ function renderChatList() {
   const list = $("chatList");
   list.innerHTML = "";
   const byId = new Map(characters.map((c) => [c.id, c]));
-  const query = ($("chatSearchInput") ? $("chatSearchInput").value : "").trim().toLocaleLowerCase("tr-TR");
-  const filtered = query
+  const rawQuery = ($("chatSearchInput") ? $("chatSearchInput").value : "").trim();
+  const qLower = rawQuery.toLowerCase();
+  const qTr = rawQuery.toLocaleLowerCase("tr-TR");
+  const filtered = rawQuery
     ? chats.filter((ch) => {
-        const c = byId.get(ch.characterId);
-        const hay = `${ch.title || ""} ${(c && c.name) || ""}`.toLocaleLowerCase("tr-TR");
-        return hay.includes(query);
+        const names = ch.isGroup && Array.isArray(ch.characterIds)
+          ? ch.characterIds.map((id) => (byId.get(id) && byId.get(id).name) || "").join(" ")
+          : (byId.get(ch.characterId) && byId.get(ch.characterId).name) || "";
+        const hay = `${ch.title || ""} ${names}`;
+        return hay.toLowerCase().includes(qLower) || hay.toLocaleLowerCase("tr-TR").includes(qTr);
       })
     : chats;
 
@@ -3107,11 +3449,12 @@ function renderChatList() {
     del.title = T("chat_delete_title");
     del.onclick = async (e) => {
       e.stopPropagation();
-      if (activeRequest) return;
+      if (isChatBusy()) return;
       await window.heyst.deleteChat(ch.id);
       if (activeChat && activeChat.id === ch.id) {
         activeChat = null;
         activeCharacter = null;
+        resetTransientChatUi();
         await window.heyst.saveConfig({ lastChatId: "" });
       }
       await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
@@ -3121,10 +3464,11 @@ function renderChatList() {
     item.appendChild(main);
     item.appendChild(del);
     item.onclick = async () => {
-      if (activeRequest) return;
+      if (isChatBusy()) return;
       pendingGroupQueue = [];
       const loaded = await window.heyst.getChat(ch.id);
       if (loaded) {
+        resetTransientChatUi();
         lastContextTrimmedCount = 0;
         activeChat = loaded;
         activeCharacter = byId.get(loaded.characterId) || null;
@@ -3135,7 +3479,8 @@ function renderChatList() {
         });
         syncChatEmptyState();
         fillAuthorsNoteForm();
-        renderCharacterList();
+
+  renderCharacterList();
         renderChatList();
         renderChatHeader();
         renderChatStageBackground();
@@ -3257,6 +3602,7 @@ async function translateSingleMessage(msg) {
       text: sourceText,
       sourceLang,
       targetLang,
+      protectedNames: getActiveProtectedNames(activeChat),
     });
     if (!activeChat || activeChat.id !== targetChatId) return;
     if (!res || !res.ok) {
@@ -3417,7 +3763,7 @@ function renderMessages(scrollBottom = true) {
       btnBranch.innerHTML = Icons ? Icons.svg("branch", 12) : T("js_0061");
       btnBranch.title = T("js_0062");
       btnBranch.onclick = async () => {
-        if (activeRequest || isSendingMessage) {
+        if (isChatBusy()) {
           showToast("warn", T("js_0063"));
           return;
         }
@@ -3470,7 +3816,7 @@ function renderMessages(scrollBottom = true) {
       btnDel.innerHTML = Icons ? Icons.svg("trash", 12) : T("ui_0160");
       btnDel.title = T("ui_0160");
       btnDel.onclick = async () => {
-        if (activeRequest) return;
+        if (isChatBusy()) return;
         activeChat.messages.splice(idx, 1);
         await window.heyst.saveChat(activeChat);
         renderMessages(false);
@@ -3500,12 +3846,13 @@ function renderMessages(scrollBottom = true) {
       btnSave.className = "btn sm primary";
       btnSave.textContent = T("ui_0170");
       btnSave.onclick = async () => {
-        updateActiveSwipe(msg, (cur) => {
-          if (cur.showTranslated && cur.translated) {
-            return { ...cur, translated: ta.value };
-          }
-          return { ...cur, original: ta.value, translated: msg.role === "user" ? "" : cur.translated };
-        });
+        updateActiveSwipe(msg, (cur) => ({
+          ...cur,
+          original: ta.value,
+          translated: "",
+          showTranslated: false,
+          modelEn: "",
+        }));
         editingMsgId = null;
         await window.heyst.saveChat(activeChat);
         renderMessages(false);
@@ -3517,7 +3864,7 @@ function renderMessages(scrollBottom = true) {
       const body = document.createElement("div");
       body.className = "msg-body";
       body.innerHTML =
-        formatRoleplayText(getDisplayText(msg)) +
+        formatRoleplayText(getDisplayText(msg), isStreamingThis) +
         (isStreamingThis ? '<span class="cursor-blink"></span>' : "");
       card.appendChild(body);
     }
@@ -3617,7 +3964,7 @@ function cleanupEmptySwipe(msg, swipeIndex) {
 }
 
 async function sendUserMessage() {
-  if (activeRequest || isSendingMessage || !activeChat) return;
+  if (isChatBusy() || !activeChat) return;
   const input = $("msgInput");
   const text = input.value.trim();
   if (!text) return;
@@ -3628,6 +3975,7 @@ async function sendUserMessage() {
   }
 
   isSendingMessage = true;
+  editingMsgId = null;
   try {
     const targetChatId = activeChat.id;
     input.value = "";
@@ -3648,6 +3996,7 @@ async function sendUserMessage() {
         text,
         sourceLang: tr.provider === "local" ? tr.userLang : "auto",
         targetLang: tr.modelLang,
+        protectedNames: getActiveProtectedNames(activeChat),
       });
       if (!activeChat || activeChat.id !== targetChatId) return;
       if (trRes && trRes.ok && trRes.text) {
@@ -3728,7 +4077,7 @@ async function sendUserMessage() {
     activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
     renderMessages(true);
 
-    await window.heyst.sendChat({
+    await dispatchSendChat({
       requestId,
       chatId: activeChat.id,
       character: speakerChar,
@@ -3740,13 +4089,17 @@ async function sendUserMessage() {
     });
   } finally {
     isSendingMessage = false;
+    if (!activeRequest && $("speedMeter") && $("speedMeter").textContent === T("js_0069")) {
+      $("speedMeter").textContent = "";
+    }
   }
 }
 
 async function regenerateLast() {
-  if (activeRequest || isSendingMessage || !activeChat || activeChat.messages.length === 0) return;
+  if (isChatBusy() || !activeChat || activeChat.messages.length === 0) return;
   const last = activeChat.messages[activeChat.messages.length - 1];
   if (last.role !== "assistant") return;
+  editingMsgId = null;
 
   const tr = getTranslationConfig();
   if (!Array.isArray(last.swipes)) last.swipes = [getActiveSwipe(last)];
@@ -3770,7 +4123,7 @@ async function regenerateLast() {
   renderMessages(true);
 
   const speakerChar = isActiveGroupChat() ? getSpeakerCharForMessage(last) : activeCharacter;
-  await window.heyst.sendChat({
+  await dispatchSendChat({
     requestId,
     chatId: activeChat.id,
     character: speakerChar,
@@ -3783,15 +4136,17 @@ async function regenerateLast() {
 }
 
 async function continueLast() {
-  if (activeRequest || isSendingMessage || !activeChat || activeChat.messages.length === 0) return;
+  if (isChatBusy() || !activeChat || activeChat.messages.length === 0) return;
   if (!appState || !appState.modelExists) {
     openModelsModal("hf");
     return;
   }
+  editingMsgId = null;
 
   const tr = getTranslationConfig();
   let last = activeChat.messages[activeChat.messages.length - 1];
-  if (last.role !== "assistant") {
+  const wasNewAssistant = last.role !== "assistant";
+  if (wasNewAssistant) {
     const nextChar = isActiveGroupChat()
       ? (getGroupParticipants(activeChat).find((p) => p.id === getNextGroupSpeakerId(true)) || activeCharacter)
       : activeCharacter;
@@ -3817,26 +4172,27 @@ async function continueLast() {
   }
 
   const speakerChar = isActiveGroupChat() ? getSpeakerCharForMessage(last) : activeCharacter;
-  const baseText = getActiveSwipe(last).original;
+  const reqMode = wasNewAssistant ? "chat" : "continue";
+  const baseText = wasNewAssistant ? "" : getActiveSwipe(last).original;
   const requestId = `req_${Date.now()}`;
   activeRequest = {
     requestId,
     msgId: last.id,
     swipeIndex: last.activeSwipe || 0,
-    mode: "continue",
+    mode: reqMode,
     baseText,
   };
   renderMessages(true);
 
-  await window.heyst.sendChat({
+  await dispatchSendChat({
     requestId,
     chatId: activeChat.id,
     character: speakerChar,
     characterId: speakerChar ? speakerChar.id : "",
-    messages: buildHistoryPayload(false),
+    messages: buildHistoryPayload(wasNewAssistant),
     authorsNote: activeChat.authorsNote,
     memorySummary: activeChat.memorySummary,
-    mode: "continue",
+    mode: reqMode,
   });
 }
 
@@ -4654,6 +5010,7 @@ function openCharModal(charObj = null) {
     avatarThumb: charObj ? charObj.avatarThumb || "" : "",
     avatarThumbUrl: charObj ? charObj.avatarThumbUrl || "" : "",
     avatarCrop: charObj ? charObj.avatarCrop || null : null,
+    color: (charObj && charObj.color) || "",
   };
   charBgDraft = {
     ...getDefaultBg(true),
@@ -4737,7 +5094,7 @@ function bindEvents() {
     if (c) openCharModal(c);
   };
   $("btnCqContinue").onclick = async () => {
-    if (activeRequest || !charQuickTargetId) return;
+    if (isChatBusy() || !charQuickTargetId) return;
     const latest = chats.find((ch) => ch.characterId === charQuickTargetId);
     $("charQuickModal").classList.add("hidden");
     if (latest) {
@@ -4748,7 +5105,7 @@ function bindEvents() {
     }
   };
   $("btnCqNewChat").onclick = async () => {
-    if (activeRequest || !charQuickTargetId) return;
+    if (isChatBusy() || !charQuickTargetId) return;
     const ch = await window.heyst.createChat(charQuickTargetId);
     $("charQuickModal").classList.add("hidden");
     await touchRecentCharacter(charQuickTargetId);
@@ -5057,12 +5414,14 @@ function bindEvents() {
   document.addEventListener("keydown", (e) => {
     const keyLower = String(e.key || "").toLowerCase();
     if ((e.ctrlKey || e.metaKey) && keyLower === "k") {
+      if (hasOpenModal()) return;
       e.preventDefault();
       const s = $("chatSearchInput");
       if (s) { s.focus(); s.select(); }
       return;
     }
     if ((e.ctrlKey || e.metaKey) && keyLower === "f") {
+      if (hasOpenModal() || showcaseOpen) return;
       if (activeChat) {
         e.preventDefault();
         openMsgSearch();
@@ -5070,6 +5429,7 @@ function bindEvents() {
       return;
     }
     if ((e.ctrlKey || e.metaKey) && keyLower === "n") {
+      if (hasOpenModal()) return;
       e.preventDefault();
       const btn = $("btnNewChat");
       if (btn) btn.click();
@@ -5092,12 +5452,21 @@ function bindEvents() {
       "charModal",
       "backupModal",
       "modelsModal",
+      "groupChatModal",
+      "updateModal",
     ];
     for (const id of modalIds) {
       const el = $(id);
       if (el && !el.classList.contains("hidden")) {
         if (id === "avatarCropModal") $("btnCropCancel").click();
-        else el.classList.add("hidden");
+        else if (id === "groupChatModal") {
+          el.classList.add("hidden");
+          editingGroupChatId = "";
+          returnToGroupModalOnCharSave = false;
+        } else if (id === "charModal") {
+          el.classList.add("hidden");
+          returnToGroupModalOnCharSave = false;
+        } else el.classList.add("hidden");
         return;
       }
     }
@@ -5132,6 +5501,33 @@ function bindEvents() {
     appearanceDraft.messageWidth = $("cfgMsgWidth").value;
     applyAppearance(appearanceDraft);
   };
+  for (const [id, key] of [
+    ["cfgColorQuote", "quote"],
+    ["cfgColorItalic", "italic"],
+    ["cfgColorNarration", "narration"],
+  ]) {
+    const el = $(id);
+    if (!el) continue;
+    const onColorChange = () => {
+      if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+      if (!appearanceDraft.textColors) {
+        appearanceDraft.textColors = { quote: "", italic: "", narration: "" };
+      }
+      appearanceDraft.textColors[key] = String(el.value || "").trim().toLowerCase();
+      applyAppearance(appearanceDraft);
+      syncTextColorsUI();
+    };
+    el.oninput = onColorChange;
+    el.onchange = onColorChange;
+  }
+  if ($("btnResetTextColors")) {
+    $("btnResetTextColors").onclick = () => {
+      if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
+      appearanceDraft.textColors = { quote: "", italic: "", narration: "" };
+      applyAppearance(appearanceDraft);
+      syncTextColorsUI();
+    };
+  }
   $("globalBgMode").onchange = () => {
     if (!appearanceDraft) appearanceDraft = getCurrentAppearance();
     appearanceDraft.background.mode = $("globalBgMode").value;
@@ -5408,7 +5804,7 @@ function bindEvents() {
 
   // Sohbet & Karakter
   $("btnNewChat").onclick = async () => {
-    if (activeRequest) return;
+    if (isChatBusy()) return;
     if (!activeCharacter) {
       toggleShowcase(true);
       return showToast("ok", T("js_0126"));
@@ -5422,19 +5818,19 @@ function bindEvents() {
 
   if ($("btnNewGroupChat")) {
     $("btnNewGroupChat").onclick = () => {
-      if (activeRequest) return;
+      if (isChatBusy()) return;
       openGroupChatModal(null);
     };
   }
   if ($("btnEditGroup")) {
     $("btnEditGroup").onclick = () => {
-      if (activeRequest || !isActiveGroupChat()) return;
+      if (isChatBusy() || !isActiveGroupChat()) return;
       openGroupChatModal(activeChat);
     };
   }
   if ($("btnGroupNextTurn")) {
     $("btnGroupNextTurn").onclick = async () => {
-      if (activeRequest || !isActiveGroupChat()) return;
+      if (isChatBusy() || !isActiveGroupChat()) return;
       const nextId = getNextGroupSpeakerId(true);
       if (nextId) await triggerGroupSpeaker(nextId);
     };
@@ -5564,7 +5960,23 @@ function bindEvents() {
   if ($("btnMsgSearchClose")) $("btnMsgSearchClose").onclick = () => closeMsgSearch();
 
   $("btnResetChat").onclick = async () => {
-    if (activeRequest || !activeCharacter) return;
+    if (isChatBusy() || !activeCharacter) return;
+    if (isActiveGroupChat()) {
+      const gs = activeChat.groupSettings || {};
+      const res = await window.heyst.createGroupChat({
+        title: activeChat.title,
+        characterIds: activeChat.characterIds,
+        turnOrder: gs.turnOrder || "natural",
+        repliesPerTurn: gs.repliesPerTurn || "smart",
+        scenario: gs.scenario || "",
+      });
+      if (!res || !res.ok || !res.chat) {
+        return showToast("err", (res && res.error) || T("js_0133"), 3500);
+      }
+      await window.heyst.saveConfig({ lastCharacterId: res.chat.characterId, lastChatId: res.chat.id });
+      await refreshCharactersAndChats(res.chat.characterId, res.chat.id);
+      return;
+    }
     const ch = await window.heyst.createChat(activeCharacter.id);
     await touchRecentCharacter(activeCharacter.id);
     await window.heyst.saveConfig({ lastCharacterId: activeCharacter.id, lastChatId: ch.id });
@@ -5618,7 +6030,10 @@ function bindEvents() {
 
   $("btnNewChar").onclick = () => openCharModal(null);
   $("btnEditChar").onclick = () => openCharModal(activeCharacter);
-  $("btnCloseChar").onclick = () => $("charModal").classList.add("hidden");
+  $("btnCloseChar").onclick = () => {
+    $("charModal").classList.add("hidden");
+    returnToGroupModalOnCharSave = false;
+  };
   $("btnCancelChar").onclick = () => {
     $("charModal").classList.add("hidden");
     if (returnToGroupModalOnCharSave) {
@@ -6071,7 +6486,7 @@ function bindEvents() {
 
     const bodyEl = document.querySelector(`.msg[data-msg-id="${msg.id}"] .msg-body`);
     if (bodyEl) {
-      bodyEl.innerHTML = formatRoleplayText(combined) + '<span class="cursor-blink"></span>';
+      bodyEl.innerHTML = formatRoleplayText(combined, true) + '<span class="cursor-blink"></span>';
       const list = $("messageList");
       list.scrollTop = list.scrollHeight;
     }
@@ -6081,8 +6496,13 @@ function bindEvents() {
     if (!activeRequest || d.requestId !== activeRequest.requestId || !activeChat) return;
     const req = activeRequest;
     const targetChatId = activeChat.id;
-    const msg = activeChat.messages.find((m) => m.id === req.msgId);
+    const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
+    let msg = msgIdx >= 0 ? activeChat.messages[msgIdx] : null;
     let finalOriginal = d.fullText || "";
+
+    if (d.aborted) {
+      pendingGroupQueue = [];
+    }
 
     if (msg) {
       finalOriginal =
@@ -6099,63 +6519,74 @@ function bindEvents() {
       };
       msg.meta = { tokPerSec: d.tokPerSec, tokens: d.completionTokens };
       if (!finalOriginal.trim()) {
-        cleanupEmptySwipe(msg, req.swipeIndex);
+        if (msg.role === "assistant" && Array.isArray(msg.swipes) && msg.swipes.length === 1) {
+          activeChat.messages.splice(msgIdx, 1);
+          msg = null;
+        } else {
+          cleanupEmptySwipe(msg, req.swipeIndex);
+        }
       }
     }
 
+    isPostReplyBusy = true;
     activeRequest = null;
     lastContextTrimmedCount = Number(d.contextTrimmedCount) || 0;
     $("speedMeter").textContent = d.tokPerSec ? T("speed_last_reply", { tps: d.tokPerSec }) : "";
-    await window.heyst.saveChat(activeChat);
-    renderMessages(true);
-    updateContextMeter();
+    try {
+      await window.heyst.saveChat(activeChat);
+      renderMessages(true);
+      updateContextMeter();
 
-    // Otomatik gelen yanit cevirisi (both veya incoming)
-    const tr = getTranslationConfig();
-    if (
-      msg &&
-      finalOriginal.trim() &&
-      (tr.mode === "both" || tr.mode === "incoming") &&
-      tr.userLang !== tr.modelLang
-    ) {
-      translatingMsgIds.add(msg.id);
-      $("speedMeter").textContent = T("js_0157");
-      renderMessages(false);
-      try {
-        const res = await window.heyst.translateText({
-          text: finalOriginal,
-          sourceLang: tr.provider === "local" ? tr.modelLang : "auto",
-          targetLang: tr.userLang,
-        });
-        if (!activeChat || activeChat.id !== targetChatId) return;
-        if (res && res.ok && res.text) {
-          if (Array.isArray(msg.swipes) && msg.swipes[req.swipeIndex]) {
-            const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
-            if (cur.original === finalOriginal) {
-              msg.swipes[req.swipeIndex] = {
-                ...cur,
-                originalLang: tr.modelLang,
-                translatedLang: tr.userLang,
-                translated: res.text,
-                showTranslated: true,
-              };
-              await window.heyst.saveChat(activeChat);
+      // Otomatik gelen yanit cevirisi (both veya incoming)
+      const tr = getTranslationConfig();
+      if (
+        msg &&
+        finalOriginal.trim() &&
+        (tr.mode === "both" || tr.mode === "incoming") &&
+        tr.userLang !== tr.modelLang
+      ) {
+        translatingMsgIds.add(msg.id);
+        $("speedMeter").textContent = T("js_0157");
+        renderMessages(false);
+        try {
+          const res = await window.heyst.translateText({
+            text: finalOriginal,
+            sourceLang: tr.provider === "local" ? tr.modelLang : "auto",
+            targetLang: tr.userLang,
+            protectedNames: getActiveProtectedNames(activeChat),
+          });
+          if (!activeChat || activeChat.id !== targetChatId) return;
+          if (res && res.ok && res.text) {
+            if (Array.isArray(msg.swipes) && msg.swipes[req.swipeIndex]) {
+              const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
+              if (cur.original === finalOriginal) {
+                msg.swipes[req.swipeIndex] = {
+                  ...cur,
+                  originalLang: tr.modelLang,
+                  translatedLang: tr.userLang,
+                  translated: res.text,
+                  showTranslated: true,
+                };
+                await window.heyst.saveChat(activeChat);
+              }
             }
+          } else {
+            showToast("warn", T("js_0158", { v0: (res && res.error) || "" }), 3800);
           }
-        } else {
-          showToast("warn", T("js_0158", { v0: (res && res.error) || "" }), 3800);
-        }
-      } catch (err) {
-        if (activeChat && activeChat.id === targetChatId) {
-          showToast("warn", T("js_0159", { v0: err.message || err }), 3800);
-        }
-      } finally {
-        translatingMsgIds.delete(msg.id);
-        if (!activeRequest && activeChat && activeChat.id === targetChatId) {
-          $("speedMeter").textContent = d.tokPerSec ? T("speed_last_reply", { tps: d.tokPerSec }) : "";
-          renderMessages(false);
+        } catch (err) {
+          if (activeChat && activeChat.id === targetChatId) {
+            showToast("warn", T("js_0159", { v0: err.message || err }), 3800);
+          }
+        } finally {
+          translatingMsgIds.delete(msg.id);
+          if (!activeRequest && activeChat && activeChat.id === targetChatId) {
+            $("speedMeter").textContent = d.tokPerSec ? T("speed_last_reply", { tps: d.tokPerSec }) : "";
+            renderMessages(false);
+          }
         }
       }
+    } finally {
+      isPostReplyBusy = false;
     }
 
     // Grup sohbetinde sirada bekleyen baska konusmacilar varsa otomatik zincirle
@@ -6165,11 +6596,11 @@ function bindEvents() {
       activeChat.id === targetChatId &&
       isActiveGroupChat() &&
       pendingGroupQueue.length > 0 &&
-      !activeRequest
+      !isChatBusy()
     ) {
       const nextSpeakerId = pendingGroupQueue.shift();
       setTimeout(() => {
-        if (!activeRequest && activeChat && activeChat.id === targetChatId && nextSpeakerId) {
+        if (!isChatBusy() && activeChat && activeChat.id === targetChatId && nextSpeakerId) {
           triggerGroupSpeaker(nextSpeakerId);
         }
       }, 250);
