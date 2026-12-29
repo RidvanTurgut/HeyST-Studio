@@ -83,6 +83,7 @@
     {
       id: "svg_male",
       name: "Erkek Karakter",
+      nameKey: "avatar_male",
       gender: "male",
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="832" height="1216" viewBox="0 0 832 1216">
   <defs>
@@ -143,6 +144,7 @@
     {
       id: "svg_female",
       name: "Kadın Karakter",
+      nameKey: "avatar_female",
       gender: "female",
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="832" height="1216" viewBox="0 0 832 1216">
   <defs>
@@ -210,6 +212,7 @@
     {
       id: "svg_starfield",
       name: "Gece Nebula",
+      nameKey: "bg_starfield",
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -260,6 +263,7 @@
     {
       id: "svg_night_city",
       name: "Loş Şehir",
+      nameKey: "bg_night_city",
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
     <linearGradient id="cSky" x1="0" y1="0" x2="0" y2="1">

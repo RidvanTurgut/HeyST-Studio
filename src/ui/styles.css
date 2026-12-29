@@ -909,7 +909,11 @@ body.zen-mode .zen-exit-btn { display: inline-flex !important; }
 
 .bg-preset-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
-  max-height: 240px; overflow-y: auto; padding-right: 3px;
+  max-height: 360px; overflow-y: auto; padding-right: 3px;
+}
+.modal .bg-preset-grid {
+  grid-template-columns: repeat(3, 1fr);
+  max-height: 440px;
 }
 .bg-preset-card {
   display: block; line-height: 0;

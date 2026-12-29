@@ -416,6 +416,45 @@ function getPackCategoryLabel(catId, fallback = "") {
 
 let appliedUiLang = "";
 
+function getUiLocaleTag() {
+  return I18n ? I18n.getLocaleTag(getEffectiveAppLang()) : undefined;
+}
+
+function getVramFitLabel(fit) {
+  if (!fit) return T("vram_fit_unknown");
+  const lvl = String(fit.level || "unknown").toLowerCase();
+  if (lvl === "good") return T("vram_fit_good");
+  if (lvl === "tight") return T("vram_fit_tight");
+  if (lvl === "over") return T("vram_fit_over");
+  if (lvl === "mmproj") return T("vram_fit_mmproj");
+  return T("vram_fit_unknown");
+}
+
+const REC_TAG_KEY_MAP = {
+  "Yaratıcı RP": "rec_tag_creative_rp",
+  "Hızlı": "rec_tag_fast",
+  "Çok Dilli / TR": "rec_tag_multilingual",
+  "Dengeli": "rec_tag_balanced",
+  "Yüksek Hız": "rec_tag_high_speed",
+  "Ultra Hızlı": "rec_tag_ultra_fast",
+  "Düşük VRAM": "rec_tag_low_vram",
+  "RP Favorisi": "rec_tag_rp_fav",
+  "Yaratıcı": "rec_tag_creative",
+  "Karakter Sadakati": "rec_tag_char_faithful",
+  "Modern": "rec_tag_modern",
+  "Uzun Bağlam": "rec_tag_long_ctx",
+  "Yüksek Kalite": "rec_tag_high_quality",
+  "Akıllı": "rec_tag_smart",
+  "Üst Düzey": "rec_tag_top_tier",
+  "Derin RP": "rec_tag_deep_rp",
+  "24 GB Önerilen": "rec_tag_24gb_rec",
+};
+
+function localizeRecTag(tag) {
+  const key = REC_TAG_KEY_MAP[tag];
+  return key ? T(key, tag) : tag;
+}
+
 function rerenderAllLocalizedUi() {
   const cfg = appState ? appState.config : null;
   const lang = getEffectiveAppLang(cfg);
@@ -427,7 +466,7 @@ function rerenderAllLocalizedUi() {
   populateLanguageSelects(cfg);
   renderThemeGrid();
   if (appState) {
-    applyState(appState);
+    renderAppState(appState);
     renderActiveModelProfile(appState);
   }
   renderPersonaPanel();
@@ -449,6 +488,13 @@ function rerenderAllLocalizedUi() {
   }
   if ($("groupChatModal") && !$("groupChatModal").classList.contains("hidden")) {
     renderGroupModalCharList();
+  }
+  if ($("modelsModal") && !$("modelsModal").classList.contains("hidden")) {
+    renderRecommendedModels();
+    renderDownloadQueue();
+  }
+  if ($("backupModal") && !$("backupModal").classList.contains("hidden")) {
+    refreshBackupStats();
   }
   updateContextMeter();
 }
@@ -760,7 +806,7 @@ async function applyCroppedAvatar(kind, sourceDataUrl, existingAvatarFile = "", 
   const cropped = await Cropper.openAvatarCropper({
     dataUrl: sourceDataUrl,
     initialCrop,
-    title: kind === "persona" ? "Persona Avatar Kadrajı (1:1 Daire)" : T("js_0003"),
+    title: kind === "persona" ? T("crop_persona_title") : T("js_0003"),
   });
   if (!cropped) return;
 
@@ -771,7 +817,7 @@ async function applyCroppedAvatar(kind, sourceDataUrl, existingAvatarFile = "", 
     thumbDataUrl: cropped.thumbDataUrl,
   });
   if (!saved || !saved.ok) {
-    showToast("err", (saved && saved.error) || "Avatar kaydedilemedi.");
+    showToast("err", (saved && saved.error) || T("err_avatar_save"));
     return;
   }
 
@@ -1067,7 +1113,7 @@ function renderPackPreview() {
   const activeGreetRaw = greetings[previewGreetingIdx] || "";
   const userName = (activePersona && activePersona.name) || T("ui_0074");
   const resolvedGreet = activeGreetRaw
-    .replace(/\{\{char\}\}/gi, loc.name || "Karakter")
+    .replace(/\{\{char\}\}/gi, loc.name || T("char_default_label"))
     .replace(/\{\{user\}\}/gi, userName);
   $("ppGreetBody").innerHTML = formatRoleplayText(resolvedGreet);
 
@@ -1373,7 +1419,7 @@ function renderShowcase() {
     actions.className = "char-card-actions";
     const btnChat = document.createElement("button");
     btnChat.className = "btn sm primary full";
-    btnChat.textContent = "Yeni Sohbet";
+    btnChat.textContent = T("newChat");
     btnChat.onclick = async () => {
       if (activeRequest) return;
       const ch = await window.heyst.createChat(c.id);
@@ -1389,8 +1435,8 @@ function renderShowcase() {
     btnEdit.onclick = () => openCharModal(c);
     const btnDel = document.createElement("button");
     btnDel.className = "btn sm danger";
-    btnDel.title = "Karakteri sil";
-    btnDel.innerHTML = Icons ? Icons.svg("trash", 13) : "Sil";
+    btnDel.title = T("char_delete_title");
+    btnDel.innerHTML = Icons ? Icons.svg("trash", 13) : T("ui_0160");
     btnDel.onclick = async () => {
       await window.heyst.deleteCharacter(c.id);
       await removeRecentCharacter(c.id);
@@ -1401,7 +1447,7 @@ function renderShowcase() {
       }
       await refreshRoleplayPacks();
       await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
-      showToast("ok", `${c.name} silindi.`);
+      showToast("ok", T("toast_item_deleted", { name: c.name }));
     };
     actions.append(btnChat, btnEdit, btnDel);
 
@@ -1605,7 +1651,7 @@ function renderAppState(st) {
     } else if (st.errorCode === "corrupt_gguf") {
       showBanner("err", st.errorDetail, T("js_0027"), () => openModelsModal("local"));
     } else {
-      showBanner("err", st.errorDetail, "Loglar", () => window.heyst.openLogs());
+      showBanner("err", st.errorDetail, T("logs"), () => window.heyst.openLogs());
     }
   } else if (!st.modelExists && st.phase !== "loading") {
     showBanner(
@@ -1655,7 +1701,7 @@ function renderActiveModelProfile(st) {
     badgeEl.className = "tag tag-ok";
     badgeEl.textContent = T("js_0031");
     const dt = st.activeModelProfileUpdatedAt
-      ? new Date(st.activeModelProfileUpdatedAt).toLocaleDateString("tr-TR")
+      ? new Date(st.activeModelProfileUpdatedAt).toLocaleDateString(getUiLocaleTag())
       : "";
     noteEl.textContent = dt
       ? T("js_0032", { v0: dt })
@@ -1811,7 +1857,7 @@ function fillSettingsForm(cfg) {
     appliedUiLang = nextAppLang;
     I18n.applyTranslations(nextAppLang);
   }
-  $("cfgUserName").value = (activePersona && activePersona.name) || cfg.general.userName || "Kullanici";
+  $("cfgUserName").value = (activePersona && activePersona.name) || cfg.general.userName || "User";
   $("cfgAutoStart").checked = Boolean(cfg.general.autoStart);
   $("modelsDirInput").value = cfg.general.modelsDir || "models";
 
@@ -1860,7 +1906,7 @@ function fillSettingsForm(cfg) {
 function readSettingsForm() {
   return {
     general: {
-      userName: $("cfgUserName").value.trim() || "Kullanici",
+      userName: $("cfgUserName").value.trim() || "User",
       autoStart: $("cfgAutoStart").checked,
       modelsDir: $("modelsDirInput").value.trim() || "models",
     },
@@ -2166,7 +2212,7 @@ async function saveAuthorsNote(showNotification = true) {
   };
   await window.heyst.saveChat(activeChat);
   if (showNotification) {
-    showToast("ok", "Author's Note kaydedildi.");
+    showToast("ok", T("toast_an_saved"));
   }
 }
 
@@ -2198,7 +2244,7 @@ function renderLoreList() {
     const chk = document.createElement("input");
     chk.type = "checkbox";
     chk.checked = entry.enabled !== false;
-    chk.title = "Aktif / Pasif";
+    chk.title = T("lore_toggle_title");
     chk.onchange = async () => {
       await window.heyst.saveLoreEntry({ ...entry, enabled: chk.checked });
       await refreshLorebook();
@@ -2225,13 +2271,13 @@ function renderLoreList() {
     if (entry.constant) {
       const chip = document.createElement("span");
       chip.className = "lore-key-chip const";
-      chip.textContent = "Sabit";
+      chip.textContent = T("lore_constant_badge");
       keysRow.appendChild(chip);
     }
     if (entry.characterId) {
       const chip = document.createElement("span");
       chip.className = "lore-key-chip";
-      chip.textContent = "Karakter";
+      chip.textContent = T("char_default_label");
       keysRow.appendChild(chip);
     }
     for (const k of (entry.keys || []).slice(0, 6)) {
@@ -2260,7 +2306,7 @@ function renderLoreList() {
 }
 
 function openLoreModal(entry = null) {
-  $("loreModalTitle").textContent = entry ? "Lorebook Kaydını Düzenle" : T("ui_0245");
+  $("loreModalTitle").textContent = entry ? T("lore_modal_edit") : T("ui_0245");
   $("leId").value = entry ? entry.id : "";
   $("leTitle").value = entry ? entry.title || "" : "";
   $("leOrder").value = entry ? entry.order ?? 100 : 100;
@@ -2357,7 +2403,7 @@ function getGroupSelectionDisplay(selKey) {
   }
   const c = characters.find((x) => x.id === selKey);
   return {
-    name: (c && c.name) || "Karakter",
+    name: (c && c.name) || T("char_default_label"),
     color: (c && c.color) || "#5b8cff",
     isPack: false,
   };
@@ -2558,7 +2604,7 @@ function getSpeakerCharForMessage(msg) {
     const parts = getGroupParticipants(activeChat);
     if (parts.length > 0) return parts[0];
   }
-  return activeCharacter || { name: "Karakter", color: "#5b8cff" };
+  return activeCharacter || { name: T("char_default_label"), color: "#5b8cff" };
 }
 
 function getNextGroupSpeakerId(advance = false) {
@@ -2633,13 +2679,13 @@ function renderGroupSpeakerBar() {
     btn.appendChild(av);
 
     const nm = document.createElement("span");
-    nm.textContent = p.name || "Karakter";
+    nm.textContent = p.name || T("char_default_label");
     btn.appendChild(nm);
 
     if (p.id === nextSeqId && mode !== "random") {
       const tag = document.createElement("span");
       tag.className = "chip-tag";
-      tag.textContent = mode === "manual" ? "Seçili" : mode === "natural" ? "Akıllı" : T("js_0044");
+      tag.textContent = mode === "manual" ? T("group_tag_selected") : mode === "natural" ? T("group_tag_smart") : T("js_0044");
       btn.appendChild(tag);
     }
 
@@ -2737,7 +2783,7 @@ function toggleGroupSelectionKey(selKey) {
     groupModalSelectedIds.splice(pos, 1);
   } else {
     if (groupModalSelectedIds.length >= 4) {
-      return showToast("warn", "Grup sohbetine en fazla 4 karakter ekleyebilirsiniz.");
+      return showToast("warn", T("group_max_4"));
     }
     groupModalSelectedIds.push(selKey);
   }
@@ -2778,7 +2824,7 @@ function renderGroupModalCharList() {
 
       const info = document.createElement("div");
       info.className = "opt-info";
-      info.innerHTML = `<div class="opt-name">${escapeHtml(c.name || "Karakter")}</div><div class="opt-tag">${escapeHtml(c.tagline || "Karakter")}</div>`;
+      info.innerHTML = `<div class="opt-name">${escapeHtml(c.name || T("char_default_label"))}</div><div class="opt-tag">${escapeHtml(c.tagline || T("char_default_label"))}</div>`;
 
       btn.append(av, info);
       if (orderIdx >= 0) {
@@ -2858,7 +2904,7 @@ async function openGroupChatModal(editChat = null) {
     groupModalTab = "mine";
   } else {
     const userChars = characters.filter((c) => !c.isPackInstance);
-    $("groupModalTitle").textContent = "Yeni Grup Sohbeti";
+    $("groupModalTitle").textContent = T("group_modal_new");
     $("btnSaveGroupModal").textContent = T("startGroupBtn");
     $("gmTitle").value = "";
     $("gmTurnOrder").value = "natural";
@@ -3022,7 +3068,7 @@ function renderChatList() {
       lastGroup = groupLabel;
     }
 
-    const c = byId.get(ch.characterId) || { name: "Karakter", color: "#5b8cff" };
+    const c = byId.get(ch.characterId) || { name: T("char_default_label"), color: "#5b8cff" };
     const isGrp = Boolean(ch.isGroup && Array.isArray(ch.characterIds) && ch.characterIds.length >= 2);
     const grpNames = isGrp
       ? ch.characterIds.map((id) => (byId.get(id) && byId.get(id).name) || "").filter(Boolean).join(", ")
@@ -3043,13 +3089,13 @@ function renderChatList() {
     textWrap.className = "chat-nav-text";
     const lbl = document.createElement("span");
     lbl.className = "nav-label";
-    lbl.textContent = ch.title || "Sohbet";
+    lbl.textContent = ch.title || T("chat_default_label");
     const sub = document.createElement("span");
     sub.className = "chat-nav-char";
     if (isGrp) {
-      sub.innerHTML = `${escapeHtml(grpNames || "Grup")} <span class="group-badge">Grup · ${ch.characterIds.length}</span>`;
+      sub.innerHTML = `${escapeHtml(grpNames || T("group_label"))} <span class="group-badge">${escapeHtml(T("group_badge_count", { count: ch.characterIds.length }))}</span>`;
     } else {
-      sub.textContent = c.name || "Karakter";
+      sub.textContent = c.name || T("char_default_label");
     }
     textWrap.append(lbl, sub);
 
@@ -3058,7 +3104,7 @@ function renderChatList() {
     const del = document.createElement("button");
     del.className = "nav-del";
     del.innerHTML = Icons ? Icons.svg("close", 12) : "✕";
-    del.title = "Sohbeti sil";
+    del.title = T("chat_delete_title");
     del.onclick = async (e) => {
       e.stopPropagation();
       if (activeRequest) return;
@@ -3069,7 +3115,7 @@ function renderChatList() {
         await window.heyst.saveConfig({ lastChatId: "" });
       }
       await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
-      showToast("ok", "Sohbet silindi.");
+      showToast("ok", T("toast_chat_deleted"));
     };
 
     item.appendChild(main);
@@ -3161,9 +3207,9 @@ function renderChatHeader() {
       renderAvatarElement(s, p);
       avWrap.appendChild(s);
     }
-    const modeLabelMap = { natural: T("js_0055"), sequential: T("js_0056"), manual: "Manuel", random: "Rastgele" };
+    const modeLabelMap = { natural: T("js_0055"), sequential: T("js_0056"), manual: T("group_mode_manual"), random: T("group_mode_random") };
     const modeLabel = modeLabelMap[(activeChat.groupSettings && activeChat.groupSettings.turnOrder) || "natural"] || T("js_0055");
-    $("chatCharName").innerHTML = `${escapeHtml(activeChat.title || "Grup Sohbeti")} <span class="exp-badge compact" style="margin-left:6px">Deneysel</span>`;
+    $("chatCharName").innerHTML = `${escapeHtml(activeChat.title || T("groupChat"))} <span class="exp-badge compact" style="margin-left:6px">${escapeHtml(T("experimental"))}</span>`;
     $("chatCharTag").textContent = `${parts.map((p) => p.name).join(" · ")} (${modeLabel})`;
   } else {
     const avWrap = $("chatAvatar");
@@ -3248,8 +3294,8 @@ function renderMessages(scrollBottom = true) {
   const userName =
     (activePersona && activePersona.name) ||
     (appState && appState.config && appState.config.general.userName) ||
-    "Kullanici";
-  const charName = (activeCharacter && activeCharacter.name) || "Karakter";
+    "User";
+  const charName = (activeCharacter && activeCharacter.name) || T("char_default_label");
 
   activeChat.messages.forEach((msg, idx) => {
     const isLast = idx === activeChat.messages.length - 1;
@@ -3393,7 +3439,7 @@ function renderMessages(scrollBottom = true) {
       if (msg.role === "assistant" && isLast && idx > 0) {
         const btnRegen = document.createElement("button");
         btnRegen.className = "msg-tool";
-        btnRegen.innerHTML = `${Icons ? Icons.svg("refresh", 12) : ""}<span>Yenile</span>`;
+        btnRegen.innerHTML = `${Icons ? Icons.svg("refresh", 12) : ""}<span>${escapeHtml(T("resetBtn"))}</span>`;
         btnRegen.title = T("js_0066");
         btnRegen.onclick = () => regenerateLast();
         tools.appendChild(btnRegen);
@@ -3411,8 +3457,8 @@ function renderMessages(scrollBottom = true) {
 
       const btnCopy = document.createElement("button");
       btnCopy.className = "msg-tool";
-      btnCopy.innerHTML = Icons ? Icons.svg("copy", 12) : "Kopyala";
-      btnCopy.title = "Kopyala";
+      btnCopy.innerHTML = Icons ? Icons.svg("copy", 12) : T("msg_copy");
+      btnCopy.title = T("msg_copy");
       btnCopy.onclick = () => {
         navigator.clipboard.writeText(getDisplayText(msg));
         showToast("ok", T("js_0067"));
@@ -3421,8 +3467,8 @@ function renderMessages(scrollBottom = true) {
 
       const btnDel = document.createElement("button");
       btnDel.className = "msg-tool danger";
-      btnDel.innerHTML = Icons ? Icons.svg("trash", 12) : "Sil";
-      btnDel.title = "Sil";
+      btnDel.innerHTML = Icons ? Icons.svg("trash", 12) : T("ui_0160");
+      btnDel.title = T("ui_0160");
       btnDel.onclick = async () => {
         if (activeRequest) return;
         activeChat.messages.splice(idx, 1);
@@ -3452,7 +3498,7 @@ function renderMessages(scrollBottom = true) {
       };
       const btnSave = document.createElement("button");
       btnSave.className = "btn sm primary";
-      btnSave.textContent = "Kaydet";
+      btnSave.textContent = T("ui_0170");
       btnSave.onclick = async () => {
         updateActiveSwipe(msg, (cur) => {
           if (cur.showTranslated && cur.translated) {
@@ -3536,7 +3582,7 @@ function buildHistoryPayload(excludeLastAssistant = false) {
   const userName =
     (activePersona && activePersona.name) ||
     (appState && appState.config && appState.config.general.userName) ||
-    "Kullanici";
+    "User";
   return slice.map((m) => {
     const item = {
       msgId: m.id,
@@ -3903,7 +3949,7 @@ async function startRecommendedDownload(item) {
     }
     if (res.enqueueResult && res.enqueueResult.alreadyExists) {
       await refreshLocalModels();
-      showModalNotice("ok", `Model zaten mevcut: ${res.enqueueResult.fileName}`);
+      showModalNotice("ok", T("model_already_exists", { name: res.enqueueResult.fileName }));
     } else if (res.file) {
       showToast("ok", T("js_0079", { v0: res.file.fileName }));
     }
@@ -3972,13 +4018,13 @@ function renderRecommendedModels() {
     for (const tg of item.tags || []) {
       const span = document.createElement("span");
       span.className = "rec-tag";
-      span.textContent = tg;
+      span.textContent = localizeRecTag(tg);
       tags.appendChild(span);
     }
 
     const desc = document.createElement("div");
     desc.className = "rec-card-desc";
-    desc.textContent = item.desc;
+    desc.textContent = item.descKey ? T(item.descKey, item.desc) : item.desc;
 
     const meta = document.createElement("div");
     meta.className = "rec-meta-row";
@@ -3988,7 +4034,7 @@ function renderRecommendedModels() {
     const fitLevel = (item.fit && item.fit.level) || "unknown";
     fitSpan.className =
       fitLevel === "good" ? "fit-good" : fitLevel === "tight" ? "fit-tight" : fitLevel === "over" ? "fit-over" : "";
-    fitSpan.textContent = (item.fit && item.fit.label) || "Bilinmiyor";
+    fitSpan.textContent = getVramFitLabel(item.fit);
     meta.append(sizeSpan, fitSpan);
 
     const actions = document.createElement("div");
@@ -4081,7 +4127,7 @@ function appendQueueControls(container, q) {
   if (q.status === "downloading") {
     const bP = document.createElement("button");
     bP.className = "btn sm";
-    bP.textContent = "Duraklat";
+    bP.textContent = T("dl_pause");
     bP.onclick = () => window.heyst.pauseDownload(q.id);
     const bC = document.createElement("button");
     bC.className = "btn sm danger";
@@ -4109,7 +4155,7 @@ function appendQueueControls(container, q) {
   } else if (q.status === "paused") {
     const bR = document.createElement("button");
     bR.className = "btn sm primary";
-    bR.textContent = "Devam Et";
+    bR.textContent = T("continueBtn");
     bR.onclick = () => window.heyst.resumeDownload(q.id);
     const bC = document.createElement("button");
     bC.className = "btn sm danger";
@@ -4119,7 +4165,7 @@ function appendQueueControls(container, q) {
   } else {
     const bR = document.createElement("button");
     bR.className = "btn sm primary";
-    bR.textContent = "Tekrar Dene";
+    bR.textContent = T("dl_retry");
     bR.onclick = () => window.heyst.resumeDownload(q.id);
     const bC = document.createElement("button");
     bC.className = "btn sm danger";
@@ -4178,7 +4224,7 @@ function renderQueueBox() {
     } else if (q.status === "paused") {
       meta.textContent = T("js_0095", { v0: fmtSize(q.downloaded), v1: fmtSize(q.total) });
     } else {
-      meta.textContent = `Hata: ${q.error}`;
+      meta.textContent = T("dl_error_prefix", { error: q.error });
       meta.style.color = "var(--err)";
     }
     text.append(nm, meta);
@@ -4236,7 +4282,7 @@ function renderLocalModelsList() {
       const pTag = document.createElement("span");
       pTag.className = "tag tag-profile";
       pTag.title = T("js_0097");
-      pTag.textContent = "Profil";
+      pTag.textContent = T("profile_badge");
       right.appendChild(pTag);
     }
 
@@ -4249,7 +4295,7 @@ function renderLocalModelsList() {
     } else {
       const btn = document.createElement("button");
       btn.className = "btn sm primary";
-      btn.textContent = activePath.toLowerCase() === m.path.toLowerCase() ? "Başlat" : T("js_0099");
+      btn.textContent = activePath.toLowerCase() === m.path.toLowerCase() ? T("btn_start") : T("js_0099");
       btn.onclick = async () => {
         $("modelsModal").classList.add("hidden");
         await window.heyst.startModel(m.path);
@@ -4285,7 +4331,7 @@ function renderHfRepos() {
     }
     const text = document.createElement("div");
     text.className = "list-text";
-    text.innerHTML = `<div class="list-name">${escapeHtml(item.id)}</div><div class="list-meta">İndirme: ${item.downloads.toLocaleString("tr-TR")} · Beğeni: ${item.likes}</div>`;
+    text.innerHTML = `<div class="list-name">${escapeHtml(item.id)}</div><div class="list-meta">${escapeHtml(T("hf_meta_stats", { downloads: item.downloads.toLocaleString(getUiLocaleTag()), likes: item.likes.toLocaleString(getUiLocaleTag()) }))}</div>`;
     left.appendChild(text);
 
     const right = document.createElement("div");
@@ -4362,7 +4408,7 @@ function renderFileList(container, files) {
       meta.textContent = T("js_0095", { v0: fmtSize(q.downloaded), v1: fmtSize(q.total || f.size) });
     } else {
       const fitCls = f.fit.level === "good" ? "fit-good" : f.fit.level === "tight" ? "fit-tight" : f.fit.level === "over" ? "fit-over" : "";
-      meta.innerHTML = `${fmtSize(f.size)} · <span class="${fitCls}">${escapeHtml(f.fit.label)}</span>`;
+      meta.innerHTML = `${fmtSize(f.size)} · <span class="${fitCls}">${escapeHtml(getVramFitLabel(f.fit))}</span>`;
     }
     text.append(title, meta);
     left.appendChild(text);
@@ -4386,7 +4432,7 @@ function renderFileList(container, files) {
     } else {
       const btn = document.createElement("button");
       btn.className = "btn sm primary";
-      btn.textContent = downloadQueue.length > 0 ? "Sıraya Ekle" : T("js_0086");
+      btn.textContent = downloadQueue.length > 0 ? T("js_0085") : T("js_0086");
       btn.onclick = () => enqueueModel(f);
       right.appendChild(btn);
     }
@@ -4473,7 +4519,7 @@ async function enqueueModel(f) {
   if (!res.ok) return showModalNotice("err", res.error || T("js_0078"));
   if (res.alreadyExists) {
     await refreshLocalModels();
-    showModalNotice("ok", `Model zaten mevcut: ${res.fileName}`);
+    showModalNotice("ok", T("model_already_exists", { name: res.fileName }));
   }
 }
 
@@ -4502,7 +4548,7 @@ async function refreshBackupStats() {
   try {
     const stats = await window.heyst.getBackupStats();
     $("bakStatProfiles").textContent = T("js_0101", { v0: stats.modelProfiles || 0 });
-    $("bakStatChars").textContent = `${stats.characters || 0} karakter · ${stats.chats || 0} sohbet · ${stats.avatars || 0} avatar · ${stats.backgrounds || 0} arka plan`;
+    $("bakStatChars").textContent = T("backup_stat_chars_full", { chars: stats.characters || 0, chats: stats.chats || 0, avatars: stats.avatars || 0, bgs: stats.backgrounds || 0 });
     $("bakStatPersonas").textContent = T("js_0102", { v0: stats.personas || 0, v1: stats.loreEntries || 0 });
   } catch {}
 }
@@ -4522,7 +4568,7 @@ function renderRestorePreview(info) {
   inspectedBackup = info;
   $("restoreFileLabel").textContent = info.fileName;
   $("restoreMetaName").textContent = info.fileName;
-  const dateTxt = info.createdAt ? new Date(info.createdAt).toLocaleString("tr-TR") : "-";
+  const dateTxt = info.createdAt ? new Date(info.createdAt).toLocaleString(getUiLocaleTag()) : "-";
   $("restoreMetaInfo").textContent = `${dateTxt} · ${fmtSize(info.fileSize)} · HeyST v${info.appVersion || "1.0.0"}`;
 
   const counts = info.counts || {};
@@ -4541,7 +4587,7 @@ function renderRestorePreview(info) {
     "resWrapChars",
     "resModChars",
     "resStatChars",
-    `${counts.characters || 0} karakter · ${counts.chats || 0} sohbet`
+    T("backup_stat_chars_short", { chars: counts.characters || 0, chats: counts.chats || 0 })
   );
   setModRow(
     "personasAndLore",
@@ -4618,10 +4664,10 @@ function openCharModal(charObj = null) {
   $("ceExportRow").classList.toggle("hidden", !charObj);
   $("btnResetCharToPackDefault").classList.toggle("hidden", !(charObj && charObj.sourcePackId));
   $("btnDeleteChar").classList.toggle("hidden", !charObj);
-  $("btnSaveChar").textContent = charObj && charObj.isPackInstance ? "Yeni Karakter Olarak Kaydet" : "Kaydet";
+  $("btnSaveChar").textContent = charObj && charObj.isPackInstance ? T("char_save_as_new") : T("ui_0170");
   $("charModalTitle").textContent = charObj
-    ? (charObj.isPackInstance ? "Hazır Karakteri Özelleştir" : T("js_0105"))
-    : "Yeni Karakter";
+    ? (charObj.isPackInstance ? T("char_modal_customize_pack") : T("js_0105"))
+    : T("char_modal_new");
   $("charModal").classList.remove("hidden");
 }
 
@@ -4750,7 +4796,7 @@ function bindEvents() {
           originalDataUrl: dataUrl,
           thumbDataUrl: cropped.thumbDataUrl,
         });
-        if (!savedPair || !savedPair.ok) return showToast("err", "Avatar kaydedilemedi.");
+        if (!savedPair || !savedPair.ok) return showToast("err", T("err_avatar_save"));
         pvDraft.avatarAsset = "";
         pvDraft.avatarAssetUrl = "";
         pvDraft.avatarFile = savedPair.avatar;
@@ -4778,7 +4824,7 @@ function bindEvents() {
       originalDataUrl: res.dataUrl,
       thumbDataUrl: cropped.thumbDataUrl,
     });
-    if (!savedPair || !savedPair.ok) return showToast("err", "Avatar kaydedilemedi.");
+    if (!savedPair || !savedPair.ok) return showToast("err", T("err_avatar_save"));
     pvDraft.avatarAsset = "";
     pvDraft.avatarAssetUrl = "";
     pvDraft.avatarFile = savedPair.avatar;
@@ -5673,7 +5719,7 @@ function bindEvents() {
       renderGroupModalCharList();
       $("groupChatModal").classList.remove("hidden");
     }
-    showToast("ok", forkFromPackInstance ? T("js_0142", { v0: saved.name }) : `Karakter kaydedildi: ${saved.name}`);
+    showToast("ok", forkFromPackInstance ? T("js_0142", { v0: saved.name }) : T("toast_char_saved", { name: saved.name }));
   };
 
   $("btnDeleteChar").onclick = async () => {
@@ -5688,7 +5734,7 @@ function bindEvents() {
       await window.heyst.saveConfig({ lastChatId: "" });
     }
     await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);
-    showToast("ok", "Karakter silindi.");
+    showToast("ok", T("toast_char_deleted"));
   };
 
   // Persona Olaylari
@@ -5698,7 +5744,7 @@ function bindEvents() {
     await window.heyst.setActivePersona(id);
     await refreshPersonas();
     renderMessages(false);
-    showToast("ok", `Aktif persona: ${activePersona ? activePersona.name : ""}`);
+    showToast("ok", T("toast_active_persona", { name: activePersona ? activePersona.name : "" }));
   };
   $("btnNewPersona").onclick = () => openPersonaModal(null);
   $("btnEditPersona").onclick = () => openPersonaModal(activePersona);
@@ -5739,19 +5785,19 @@ function bindEvents() {
     $("personaModal").classList.add("hidden");
     await refreshPersonas();
     renderMessages(false);
-    showToast("ok", `Persona kaydedildi: ${saved.name}`);
+    showToast("ok", T("toast_persona_saved", { name: saved.name }));
   };
 
   $("btnDeletePersona").onclick = async () => {
     if (!activePersona) return;
     const res = await window.heyst.deletePersona(activePersona.id);
     if (!res || !res.ok) {
-      showToast("warn", (res && res.error) || "Persona silinemedi.");
+      showToast("warn", (res && res.error) || T("err_persona_delete"));
       return;
     }
     await refreshPersonas();
     renderMessages(false);
-    showToast("ok", "Persona silindi.");
+    showToast("ok", T("toast_persona_deleted"));
   };
 
   // Author's Note
@@ -5975,7 +6021,7 @@ function bindEvents() {
     const nextState = await window.heyst.saveConfig({ ...form, _saveProfile: true });
     renderAppState(nextState);
     await refreshLocalModels();
-    showToast("ok", "Ayarlar ve model profili kaydedildi, motor yenileniyor...", 2800);
+    showToast("ok", T("toast_settings_profile_reloading"), 2800);
     await window.heyst.startModel();
   };
 
@@ -5992,7 +6038,7 @@ function bindEvents() {
 
   window.heyst.onDownloadComplete(async (info) => {
     await refreshLocalModels();
-    showModalNotice("ok", `Model indirildi: ${info.fileName}`);
+    showModalNotice("ok", T("toast_model_downloaded", { name: info.fileName }));
     if (info && info.autoSelected && appState && !appState.llmRunning) {
       await window.heyst.startModel(info.storedPath);
     }
@@ -6153,7 +6199,7 @@ function bindEvents() {
       }
     }
     renderMessages(false);
-    showBanner("err", e.error || T("js_0160"), "Loglar", () => window.heyst.openLogs());
+    showBanner("err", e.error || T("js_0160"), T("logs"), () => window.heyst.openLogs());
   });
 }
 
@@ -6175,7 +6221,7 @@ function renderUpdateState(u) {
     pill.classList.toggle("hidden", !showPill);
     if (pillText) {
       if (u.state === "downloading") pillText.textContent = T("js_0162", { v0: u.percent || 0 });
-      else if (u.state === "installing") pillText.textContent = "Kuruluyor...";
+      else if (u.state === "installing") pillText.textContent = T("upd_installing");
       else pillText.textContent = u.latestVersion ? T("js_0163", { v0: u.latestVersion }) : T("ui_0069");
     }
   }
@@ -6213,7 +6259,7 @@ function renderUpdateState(u) {
   if (btnStart) {
     const busy = u.state === "downloading" || u.state === "installing";
     btnStart.disabled = busy || !u.assetUrl;
-    btnStart.textContent = u.state === "installing" ? "Başlatılıyor..." : busy ? T("js_0162", { v0: u.percent || 0 }) : T("ui_0297");
+    btnStart.textContent = u.state === "installing" ? T("upd_starting") : busy ? T("js_0162", { v0: u.percent || 0 }) : T("ui_0297");
   }
 }
 
@@ -6247,7 +6293,7 @@ function bindUpdaterUi() {
     $("btnCheckUpdates").addEventListener("click", async () => {
       const btn = $("btnCheckUpdates");
       btn.disabled = true;
-      btn.textContent = "Denetleniyor...";
+      btn.textContent = T("upd_checking");
       try {
         const u = await window.heyst.checkUpdates();
         renderUpdateState(u);
@@ -6280,6 +6326,10 @@ function bindUpdaterUi() {
     window.heyst.getMaximized(),
     window.heyst.getLocalTranslatorStatus(),
   ]);
+
+  appState = st;
+  appliedUiLang = getEffectiveAppLang(st && st.config);
+  if (I18n) I18n.applyTranslations(appliedUiLang);
 
   await refreshBuiltinAssets();
   if (Icons) $("winMax").innerHTML = Icons.svg(isMax ? "restore" : "maximize", 12);

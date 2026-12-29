@@ -115,10 +115,10 @@
 
       <!-- Hizli Aktif Persona Karti -->
       <div id="sidebarPersonaCard" class="sidebar-persona-card" title="Aktif personayı değiştir veya düzenle" data-i18n-title="ui_0016">
-        <div id="sidebarPersonaAvatar" class="mini-avatar lg circle">K</div>
+        <div id="sidebarPersonaAvatar" class="mini-avatar lg circle">U</div>
         <div class="sidebar-persona-info">
           <div class="sidebar-persona-top">
-            <span id="sidebarPersonaName" class="sidebar-persona-name">Kullanıcı</span>
+            <span id="sidebarPersonaName" class="sidebar-persona-name">User</span>
             <span class="sidebar-persona-badge" data-i18n="ui_0075">Persona</span>
           </div>
           <div id="sidebarPersonaDesc" class="sidebar-persona-desc muted">Roleplay kimliğini yönet</div>
@@ -396,7 +396,7 @@
               <input type="range" id="globalBgZoom" min="1" max="2.5" step="0.05" />
             </div>
             <div class="slider-row">
-              <label>Karartma <span id="valGlobalBgDim">55%</span></label>
+              <label data-i18n-html="ui_dim_global">Karartma <span id="valGlobalBgDim">55%</span></label>
               <input type="range" id="globalBgDim" min="0" max="90" step="1" />
             </div>
             <div class="slider-row">
@@ -534,12 +534,12 @@
           <label data-i18n="ui_0136">Sohbet Şablonu (Chat Template)</label>
           <select id="cfgChatTemplate">
             <option value="" data-i18n="ui_0137">Otomatik (Önerilen)</option>
-            <optgroup label="Roleplay Community Templates (Jinja)">
+            <optgroup label="Roleplay Community Templates (Jinja)" data-i18n-label="optgroup_rp_community">
               <option value="rp-chatml" data-i18n="ui_0138">ChatML — Roleplay Optimize (NemoMix, Magnum, Cydonia, Qwen)</option>
               <option value="rp-metharme" data-i18n="ui_0139">Metharme — Pygmalion RP (&lt;|user|&gt; / &lt;|model|&gt;)</option>
               <option value="rp-alpaca" data-i18n="ui_0140">Alpaca — Hikaye / RP (### Instruction / ### Response)</option>
             </optgroup>
-            <optgroup label="Model Family Templates (Built-in)">
+            <optgroup label="Model Family Templates (Built-in)" data-i18n-label="optgroup_model_family">
               <option value="chatml" data-i18n="ui_0141">ChatML (Standart)</option>
               <option value="mistral-v3-tekken" data-i18n="ui_0142">Mistral V3 / Tekken (Mistral Nemo / Small)</option>
               <option value="mistral-v7-tekken" data-i18n="ui_0143">Mistral V7 / Tekken (Mistral Small 3 / 3.1)</option>
@@ -552,7 +552,7 @@
               <option value="phi4" data-i18n="ui_0150">Phi-4</option>
               <option value="phi3" data-i18n="ui_0151">Phi-3</option>
             </optgroup>
-            <optgroup label="Advanced">
+            <optgroup label="Advanced" data-i18n-label="optgroup_advanced">
               <option value="custom" data-i18n="ui_0152">Özel (Custom Jinja)</option>
             </optgroup>
           </select>
@@ -579,7 +579,7 @@
             <button id="btnNewPersona" class="link-btn" data-i18n="ui_0158">+ Yeni</button>
           </div>
           <div class="persona-active-card">
-            <div id="activePersonaAvatar" class="mini-avatar lg circle">K</div>
+            <div id="activePersonaAvatar" class="mini-avatar lg circle">U</div>
             <div class="persona-active-info">
               <select id="personaSelect"></select>
               <div id="activePersonaDesc" class="persona-desc-preview muted">Açıklama yok</div>
@@ -990,7 +990,7 @@
                 <input type="range" id="charBgZoom" min="1" max="2.5" step="0.05" />
               </div>
               <div class="slider-row">
-                <label>Karartma <span id="valCharBgDim">55%</span></label>
+                <label data-i18n-html="ui_dim_char">Karartma <span id="valCharBgDim">55%</span></label>
                 <input type="range" id="charBgDim" min="0" max="90" step="1" />
               </div>
               <div class="slider-row">
@@ -1357,7 +1357,7 @@
                 <input type="range" id="pvBgZoom" min="1" max="2.5" step="0.05" />
               </div>
               <div class="slider-row">
-                <label>Karartma <span id="valPvBgDim">55%</span></label>
+                <label data-i18n-html="ui_dim_pv">Karartma <span id="valPvBgDim">55%</span></label>
                 <input type="range" id="pvBgDim" min="0" max="90" step="1" />
               </div>
               <div class="slider-row">

@@ -108,8 +108,8 @@ function diagnoseLlmError(rawError, logTail = "", lang = "en") {
 
 function applyPlaceholders(text, charName, userName) {
   return String(text || "")
-    .replace(/\{\{char\}\}/gi, charName || "Karakter")
-    .replace(/\{\{user\}\}/gi, userName || "Kullanici");
+    .replace(/\{\{char\}\}/gi, charName || "Character")
+    .replace(/\{\{user\}\}/gi, userName || "User");
 }
 
 function detectSmartChatTemplate(modelName) {
@@ -443,8 +443,8 @@ function buildNormalizedMessages({
   maxTokens = 512,
   returnMeta = false,
 }) {
-  const charName = (character && character.name) || "Karakter";
-  const uName = (persona && persona.name && persona.name.trim()) || userName || "Kullanici";
+  const charName = (character && character.name) || "Character";
+  const uName = (persona && persona.name && persona.name.trim()) || userName || "User";
   const isGroup = Boolean(
     groupContext &&
       groupContext.isGroup &&
@@ -873,9 +873,9 @@ class LlmHost extends EventEmitter {
     }
 
     if (!this.paths.bundledEngineExe || !isFile(this.paths.bundledEngineExe)) {
-      const err = "Gomulu RTX CUDA llama-server.exe bulunamadi. Uygulama paketini kontrol et.";
+      const err = tMain(this._getUiLang(), "llm_engine_missing");
       this.state.phase = "error";
-      this.state.statusText = "Motor eksik";
+      this.state.statusText = tMain(this._getUiLang(), "llm_status_engine_missing");
       this.state.errorDetail = err;
       this._emitChange();
       return { ok: false, error: err };
@@ -886,9 +886,9 @@ class LlmHost extends EventEmitter {
       : "";
 
     if (!isFile(modelResolved)) {
-      const err = "Secili .gguf model dosyasi bulunamadi. Lutfen bir model sec veya indir.";
+      const err = tMain(this._getUiLang(), "llm_model_file_missing");
       this.state.phase = "idle";
-      this.state.statusText = "Model secilmedi";
+      this.state.statusText = tMain(this._getUiLang(), "llm_status_no_model");
       this.state.errorDetail = err;
       this._emitChange();
       return { ok: false, error: err };
@@ -912,7 +912,7 @@ class LlmHost extends EventEmitter {
     const modelName = path.basename(modelResolved);
 
     this.state.phase = "loading";
-    this.state.statusText = `Yukleniyor: ${modelName}`;
+    this.state.statusText = tMain(this._getUiLang(), "llm_status_loading", { name: modelName });
     this.state.errorDetail = "";
     this.state.errorCode = "";
     this._emitChange();
@@ -978,7 +978,7 @@ class LlmHost extends EventEmitter {
 
         if (await waitHealth(port)) {
           this.state.phase = "ready";
-          this.state.statusText = `Hazir: ${modelName}`;
+          this.state.statusText = tMain(this._getUiLang(), "llm_status_ready", { name: modelName });
           this.state.loadedModelPath = this.config.lastModelPath;
           this.state.loadedModelName = modelName;
           this.state.errorDetail = "";
@@ -989,7 +989,7 @@ class LlmHost extends EventEmitter {
         }
       }
 
-      throw new Error("Model 180 saniye icinde yuklenemedi. Loglari kontrol et.");
+      throw new Error(tMain(this._getUiLang(), "llm_load_timeout"));
     } catch (err) {
       if (token !== this.startupToken || this.isQuitting) {
         return { ok: false, canceled: true };
@@ -1072,7 +1072,7 @@ class LlmHost extends EventEmitter {
     const userName =
       (persona && persona.name && persona.name.trim()) ||
       this.config.general.userName ||
-      "Kullanici";
+      "User";
     const trCfg = (this.config && this.config.translation) || {};
     const forceEnglishReply =
       (trCfg.mode === "both" || trCfg.mode === "incoming") &&
@@ -1193,7 +1193,7 @@ class LlmHost extends EventEmitter {
 
       if (!res.ok || !res.body) {
         const errText = await res.text().catch(() => "");
-        throw new Error(`Motor hatasi (HTTP ${res.status}): ${errText.slice(0, 300)}`);
+        throw new Error(tMain(this._getUiLang(), "llm_http_error", { status: res.status, detail: errText.slice(0, 300) }));
       }
 
       const reader = res.body.getReader();
@@ -1341,12 +1341,12 @@ class LlmHost extends EventEmitter {
       }
     }
 
-    const charName = (character && character.name) || "Karakter";
+    const charName = (character && character.name) || "Character";
     const uName =
       (persona && persona.name && persona.name.trim()) ||
       userName ||
       this.config.general.userName ||
-      "Kullanici";
+      "User";
 
     const recent = (Array.isArray(messages) ? messages : []).slice(-24);
     let transcript = recent

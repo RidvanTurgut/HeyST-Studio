@@ -94,6 +94,10 @@
       const k = el.getAttribute("data-i18n-aria");
       if (k) el.setAttribute("aria-label", t(safeLang, k, el.getAttribute("aria-label") || ""));
     }
+    for (const el of document.querySelectorAll("[data-i18n-label]")) {
+      const k = el.getAttribute("data-i18n-label");
+      if (k) el.setAttribute("label", t(safeLang, k, el.getAttribute("label") || ""));
+    }
   }
 
   window.HeystI18n = {

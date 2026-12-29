@@ -7,6 +7,7 @@ const path = require("path");
 const { Readable } = require("stream");
 
 const { isFile, isDir } = require("./paths");
+const { tMain } = require("./i18n-main");
 
 const USER_AGENT = "HeySTStudio/1.0";
 
@@ -45,13 +46,13 @@ function getGpuInfo() {
   });
 }
 
-function computeVramFit(fileBytes, totalVramMb) {
-  if (!totalVramMb || !fileBytes) return { level: "unknown", label: "Bilinmiyor" };
+function computeVramFit(fileBytes, totalVramMb, lang = "en") {
+  if (!totalVramMb || !fileBytes) return { level: "unknown", label: tMain(lang, "vram_fit_unknown") };
   const fileMb = fileBytes / (1024 * 1024);
   const ratio = fileMb / totalVramMb;
-  if (ratio <= 0.72) return { level: "good", label: "Rahat sığar" };
-  if (ratio <= 0.88) return { level: "tight", label: "Sınırda (KV q8)" };
-  return { level: "over", label: "VRAM aşar" };
+  if (ratio <= 0.72) return { level: "good", label: tMain(lang, "vram_fit_good") };
+  if (ratio <= 0.88) return { level: "tight", label: tMain(lang, "vram_fit_tight") };
+  return { level: "over", label: tMain(lang, "vram_fit_over") };
 }
 
 function listLocalModels(modelsDir, appRoot) {
@@ -88,7 +89,7 @@ async function searchHuggingFace(query) {
     headers: { "User-Agent": USER_AGENT },
     redirect: "follow",
   });
-  if (!res.ok) throw new Error(`Hugging Face arama hatasi (HTTP ${res.status})`);
+  if (!res.ok) throw new Error(tMain("en", "dl_hf_search_err", { status: res.status }));
 
   const items = await res.json();
   if (!Array.isArray(items)) return [];
@@ -105,7 +106,7 @@ async function searchHuggingFace(query) {
 async function listRepoGgufFiles(repoId, totalVramMb = 0) {
   const cleanId = String(repoId || "").trim().replace(/^https?:\/\/huggingface\.co\//i, "").replace(/\/+$/, "");
   if (!cleanId.includes("/")) {
-    throw new Error("Gecerli bir Hugging Face repo adi gir (orn: kullanici/model-GGUF).");
+    throw new Error(tMain("en", "dl_invalid_repo"));
   }
 
   const res = await fetch(`https://huggingface.co/api/models/${cleanId}/tree/main?recursive=true`, {
@@ -113,7 +114,7 @@ async function listRepoGgufFiles(repoId, totalVramMb = 0) {
     redirect: "follow",
   });
   if (!res.ok) {
-    throw new Error(`Repo dosyalari alinamadi (HTTP ${res.status}).`);
+    throw new Error(tMain("en", "dl_repo_files_err", { status: res.status }));
   }
 
   const tree = await res.json();
@@ -139,7 +140,7 @@ async function listRepoGgufFiles(repoId, totalVramMb = 0) {
       size,
       sha256,
       isMmproj,
-      fit: isMmproj ? { level: "unknown", label: "Görsel ek dosya" } : computeVramFit(size, totalVramMb),
+      fit: isMmproj ? { level: "mmproj", label: tMain("en", "vram_fit_mmproj") } : computeVramFit(size, totalVramMb),
       url: `https://huggingface.co/${cleanId}/resolve/main/${encodedPath}?download=true`,
     });
   }

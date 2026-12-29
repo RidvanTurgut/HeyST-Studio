@@ -172,7 +172,7 @@ function openLogsWindow() {
   }
 
   logsWindow = new BrowserWindow({
-    title: "HeyST Studio — Loglar ve Durum",
+    title: tMain(getUiLang(), "logs_win_title"),
     width: 840,
     height: 560,
     minWidth: 640,
@@ -399,7 +399,7 @@ function getActivePersona() {
 
 function getActiveUserName() {
   const p = getActivePersona();
-  return (p && p.name) || (llm && llm.config.general.userName) || "Kullanici";
+  return (p && p.name) || (llm && llm.config.general.userName) || "User";
 }
 
 function safeFileStem(name, fallback = "karakter") {
@@ -1556,7 +1556,8 @@ function cleanupOldOverrideMedia(oldOv) {
       const resolved = await resolveRecommendedDownload(
         itemId,
         gpuInfoCache.totalMb,
-        listRepoGgufFiles
+        listRepoGgufFiles,
+        getUiLang()
       );
       if (!resolved.ok) return resolved;
 
@@ -1635,6 +1636,7 @@ function cleanupOldOverrideMedia(oldOv) {
       fileName: modelResolved ? path.basename(modelResolved) : "",
       totalVramMb: gpuInfoCache.totalMb,
       baseConfig: llm.config,
+      lang: getUiLang(),
     });
     return { ok: true, ...rec };
   }));
@@ -1703,16 +1705,16 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("models:pick-file", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "LLM Modeli (.gguf) Sec",
+      title: tMain(getUiLang(), "dlg_pick_model"),
       properties: ["openFile"],
-      filters: [{ name: "GGUF Modelleri", extensions: ["gguf"] }, { name: "Tum Dosyalar", extensions: ["*"] }],
+      filters: [{ name: tMain(getUiLang(), "dlg_filter_gguf"), extensions: ["gguf"] }, { name: tMain(getUiLang(), "main_0019"), extensions: ["*"] }],
     });
     return res.canceled || !res.filePaths[0] ? "" : toStorablePath(res.filePaths[0], paths.appRoot);
   }));
 
   ipcMain.handle("models:pick-dir", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Model Indirme Klasorunu Sec",
+      title: tMain(getUiLang(), "dlg_pick_models_dir"),
       properties: ["openDirectory"],
     });
     return res.canceled || !res.filePaths[0] ? "" : toStorablePath(res.filePaths[0], paths.appRoot);
@@ -1884,13 +1886,23 @@ app.whenReady().then(() => {
   store.cleanupLegacyPackCopies();
   profileStore = new ModelProfileStore(paths.modelProfilesPath);
   llm = new LlmHost(paths, initialConfig, profileStore);
-  translator = new TranslatorService(paths, (m) => llm.log(m));
+  translator = new TranslatorService(paths, (m) => llm.log(m), () => getUiLang());
 
   // Ilk acilista aktif persona yoksa varsayilan personayi sec
   const defaultPersona = store.getPersona(initialConfig.activePersonaId);
   if (defaultPersona && !initialConfig.activePersonaId) {
-    if (initialConfig.general.userName && defaultPersona.id === "persona_default" && defaultPersona.name === tMain(getUiLang(), "ui_0074") && initialConfig.general.userName !== "Kullanici") {
-      store.savePersona({ ...defaultPersona, name: initialConfig.general.userName });
+    const isDefaultPlaceholder =
+      defaultPersona.name === "User" ||
+      defaultPersona.name === "Kullanıcı" ||
+      defaultPersona.name === "Kullanici" ||
+      defaultPersona.name === tMain(getUiLang(), "ui_0074");
+    const cfgUser = String(initialConfig.general.userName || "").trim();
+    if (defaultPersona.id === "persona_default" && isDefaultPlaceholder) {
+      const targetName =
+        cfgUser && cfgUser !== "Kullanici" && cfgUser !== "Kullanıcı" ? cfgUser : "User";
+      if (defaultPersona.name !== targetName) {
+        store.savePersona({ ...defaultPersona, name: targetName });
+      }
     }
     llm.updateConfig(mergeConfig({ activePersonaId: defaultPersona.id }));
   }

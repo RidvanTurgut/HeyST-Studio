@@ -4,7 +4,7 @@
 - **Platform:** Windows odaklı, kurulumsuz, Electron + gömülü RTX CUDA `llama-server` kullanan modern yerel roleplay uygulaması.
 - **Sıfır Sistem Kirliliği:** Tüm çalışma verisi uygulama kökündeki `data/`, `models/`, `backups/` altında tutulur. `%APPDATA%` veya Windows Kayıt Defteri kesinlikle kullanılmaz.
 - **Süreç Güvenliği:** `src/supervisor.js` + `src/native/st-job-guard.cs` (Win32 Job Object) sızıntısız kapanış sağlar; bu mekanizmayı bozma.
-- **Tasarım Dili:** Seçilebilir koyu tema paletleri, sade Türkçe arayüz, özel ince üst başlık çubuğu (`frame: false`), taşınabilir `data/avatars/` ve `data/backgrounds/` görselleri ve etkileşimli kadrajlama.
+- **Tasarım Dili:** Seçilebilir koyu tema paletleri, 11 dilli sade arayüz, özel ince üst başlık çubuğu (`frame: false`), taşınabilir `data/avatars/` ve `data/backgrounds/` görselleri ve etkileşimli kadrajlama.
 
 ## Dosya Yapısı
 - `AGENTS.md` — Proje haritası ve ajan çalışma kuralları.
@@ -14,7 +14,7 @@
 - `src/main.js` — Electron ana süreci, pencere/tray yönetimi, IPC köprüsü.
 - `src/preload.js` — Güvenli `window.heyst` köprüsü (`contextIsolation: true`).
 - `src/paths.js` — Taşınabilir klasör yolları (`data/`, `models/`, `backups/`) ve NTFS `NOT_CONTENT_INDEXED`.
-- `src/config.js` — Atomik `data/config.json` okuma/yazma.
+- `src/config.js` — Atomik `data/config.json` okuma/yazma (UTF-8 BOM temizliği ve varsayılan `User` adı).
 - `src/store.js` — Karakterler (`enCache` EN önbellekli), tekli ve grup sohbetleri (2–4 karakter), personalar, Lorebook, Author's Note, Sahne Özeti (hafıza) ve sohbet dallandırma deposu.
 - `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
 - `src/translator.js` — Online çeviri (18 dil), 7 çift yönlü yerel 0 VRAM CPU çeviri modeli (`en↔tr/de/es/fr/it/ru/zh`) ve otomatik çevrimiçi → yerel yedekleme.
@@ -30,7 +30,7 @@
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
-- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, UAC sonrası dil taşıyan, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
+- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, UAC sonrası dil taşıyan (`--lang-changed`), BOM'suz UTF-8 `config.json` üreten, gömülü ZIP'li çevrimdışı kurulum ve 11 dilli sessiz güncelleme sihirbazı.
 - `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, 11 dilli (`data/config.json` `appLang` + sistem dili algılamalı), verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
 - `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
 - `scripts/check-i18n.js` — 11 dil anahtar/`{placeholder}` eşitliği ve HTML/JS yerelleştirme doğrulama betiği.

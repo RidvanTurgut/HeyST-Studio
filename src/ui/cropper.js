@@ -5,11 +5,18 @@
     return Math.min(max, Math.max(min, val));
   }
 
+  function cropText(key, fallback) {
+    const i18n = typeof window !== "undefined" && window.HeystI18n;
+    const lang = (typeof document !== "undefined" && document.documentElement.getAttribute("lang")) || "en";
+    if (i18n && typeof i18n.t === "function") return i18n.t(lang, key, fallback);
+    return fallback;
+  }
+
   function loadImage(dataUrl) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Görsel yüklenemedi."));
+      img.onerror = () => reject(new Error(cropText("err_img_load", "Failed to load image.")));
       img.src = dataUrl;
     });
   }
@@ -36,7 +43,8 @@
     return { dx, dy, drawW, drawH, maxOffsetX, maxOffsetY };
   }
 
-  function openAvatarCropper({ dataUrl, initialCrop = null, title = "Sohbet Avatarı Kadrajı (1:1 Daire)" }) {
+  function openAvatarCropper({ dataUrl, initialCrop = null, title = "" }) {
+    const effectiveTitle = title || cropText("ui_0241", "Chat Avatar Crop (1:1 Circle)");
     return new Promise(async (resolve) => {
       const modal = document.getElementById("avatarCropModal");
       const titleEl = document.getElementById("cropModalTitle");
@@ -76,7 +84,7 @@
         zoom: initialCrop && Number.isFinite(Number(initialCrop.zoom)) ? clamp(Number(initialCrop.zoom), 1, 4) : defCrop.zoom,
       };
 
-      titleEl.textContent = title;
+      titleEl.textContent = effectiveTitle;
       zoomRange.value = String(state.zoom);
       zoomVal.textContent = `${state.zoom.toFixed(2)}×`;
 

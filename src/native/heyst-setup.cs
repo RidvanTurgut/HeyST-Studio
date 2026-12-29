@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -42,6 +43,7 @@ namespace HeySTSetup
             bool autoLaunch = true;
             string autoAppLang = null;
             string autoChatLang = null;
+            bool autoLangChanged = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -78,15 +80,19 @@ namespace HeySTSetup
                 {
                     autoChatLang = args[++i];
                 }
+                else if (args[i] == "--lang-changed" && i + 1 < args.Length)
+                {
+                    autoLangChanged = args[++i] == "1";
+                }
             }
 
             if (!string.IsNullOrEmpty(updateDir))
             {
-                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false, autoAppLang, autoChatLang));
+                Application.Run(new SetupForm(updateDir, waitPid, relaunch, null, false, false, autoAppLang, autoChatLang, autoLangChanged));
             }
             else
             {
-                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch, autoAppLang, autoChatLang));
+                Application.Run(new SetupForm(null, 0, false, autoInstallDir, autoDesktop, autoLaunch, autoAppLang, autoChatLang, autoLangChanged));
             }
         }
     }
@@ -187,6 +193,7 @@ namespace HeySTSetup
         private readonly string _systemLang;
         private string _currentAppLang;
         private string _selectedChatLang;
+        private bool _langUserChanged;
 
         private sealed class LangOption
         {
@@ -198,21 +205,22 @@ namespace HeySTSetup
         private sealed class SetupLangMeta
         {
             public string Code, Name, Rec, Other, Native, Title, Sub, GpuTitle, DirLabel, Browse, AppLang, ChatLang, Desktop, Launch, Ready, Close, Install, Done, LaunchClose;
+            public string GpuNotFound, GpuNonRtx, GpuRtxRec, InvalidDir, AdminNeeded, ExtractingFmt, ErrorPrefix, UpdWinTitle, UpdTitle, UpdSub, UpdWait, UpdExtract, UpdDone, UpdErr, UpdErrTitle, PkgCorrupt;
         }
 
         private static readonly SetupLangMeta[] AppLangs = new[]
         {
-            new SetupLangMeta { Code="en", Name="English", Rec="Recommended", Other="Other", Native="Native", Title="HeyST Studio — Setup Wizard", Sub="Offline Setup • Zero Registry • Embedded RTX CUDA Engine", GpuTitle="Graphics Card Check", DirLabel="Install Folder (Zero Registry, all data stays in this folder):", Browse="Browse...", AppLang="App Language:", ChatLang="Chat Language:", Desktop="Create desktop shortcut (HeyST Studio)", Launch="Launch HeyST Studio after setup", Ready="Ready to install.", Close="Close", Install="Install", Done="Setup completed successfully!", LaunchClose="Launch && Close" },
-            new SetupLangMeta { Code="tr", Name="Türkçe", Rec="Önerilen", Other="Diğer", Native="Doğal", Title="HeyST Studio — Kurulum Sihirbazı", Sub="Çevrimdışı Kurulum • Sıfır Kayıt Defteri • Gömülü RTX CUDA Motoru", GpuTitle="Ekran Kartı Kontrolü", DirLabel="Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):", Browse="Seç...", AppLang="Uygulama Dili:", ChatLang="Sohbet Dili:", Desktop="Masaüstü kısayolu oluştur (HeyST Studio)", Launch="Kurulum bitince HeyST Studio'yu başlat", Ready="Kuruluma hazır.", Close="Kapat", Install="Kur", Done="Kurulum başarıyla tamamlandı!", LaunchClose="Başlat ve Kapat" },
-            new SetupLangMeta { Code="de", Name="Deutsch", Rec="Empfohlen", Other="Andere", Native="Nativ", Title="HeyST Studio — Installationsassistent", Sub="Offline-Setup • Keine Registry • RTX CUDA Engine", GpuTitle="Grafikkarten-Prüfung", DirLabel="Installationsordner (alle Daten bleiben hier):", Browse="Wählen...", AppLang="App-Sprache:", ChatLang="Chat-Sprache:", Desktop="Desktop-Verknüpfung erstellen (HeyST Studio)", Launch="HeyST Studio nach Installation starten", Ready="Bereit zur Installation.", Close="Schließen", Install="Installieren", Done="Installation erfolgreich abgeschlossen!", LaunchClose="Starten && Schließen" },
-            new SetupLangMeta { Code="es", Name="Español", Rec="Recomendado", Other="Otro", Native="Nativo", Title="HeyST Studio — Asistente de instalación", Sub="Instalación offline • Sin registro • Motor RTX CUDA", GpuTitle="Comprobación de GPU", DirLabel="Carpeta de instalación (todos los datos se guardan aquí):", Browse="Elegir...", AppLang="Idioma de la app:", ChatLang="Idioma del chat:", Desktop="Crear acceso directo en el escritorio", Launch="Iniciar HeyST Studio al finalizar", Ready="Listo para instalar.", Close="Cerrar", Install="Instalar", Done="¡Instalación completada!", LaunchClose="Iniciar y Cerrar" },
-            new SetupLangMeta { Code="fr", Name="Français", Rec="Recommandé", Other="Autre", Native="Natif", Title="HeyST Studio — Assistant d'installation", Sub="Installation hors ligne • Sans registre • Moteur RTX CUDA", GpuTitle="Vérification GPU", DirLabel="Dossier d'installation (toutes les données restent ici) :", Browse="Parcourir...", AppLang="Langue de l'app :", ChatLang="Langue du chat :", Desktop="Créer un raccourci sur le bureau", Launch="Lancer HeyST Studio après l'installation", Ready="Prêt à installer.", Close="Fermer", Install="Installer", Done="Installation terminée !", LaunchClose="Lancer et Fermer" },
-            new SetupLangMeta { Code="it", Name="Italiano", Rec="Consigliato", Other="Altro", Native="Nativo", Title="HeyST Studio — Installazione guidata", Sub="Setup offline • Zero registro • Motore RTX CUDA", GpuTitle="Controllo GPU", DirLabel="Cartella di installazione (tutti i dati restano qui):", Browse="Sfoglia...", AppLang="Lingua app:", ChatLang="Lingua chat:", Desktop="Crea collegamento sul desktop", Launch="Avvia HeyST Studio al termine", Ready="Pronto per l'installazione.", Close="Chiudi", Install="Installa", Done="Installazione completata!", LaunchClose="Avvia e Chiudi" },
-            new SetupLangMeta { Code="pt", Name="Português", Rec="Recomendado", Other="Outro", Native="Nativo", Title="HeyST Studio — Assistente de Instalação", Sub="Instalação offline • Sem registro • Motor RTX CUDA", GpuTitle="Verificação de GPU", DirLabel="Pasta de instalação (todos os dados ficam aqui):", Browse="Procurar...", AppLang="Idioma do app:", ChatLang="Idioma do chat:", Desktop="Criar atalho na área de trabalho", Launch="Iniciar HeyST Studio ao concluir", Ready="Pronto para instalar.", Close="Fechar", Install="Instalar", Done="Instalação concluída!", LaunchClose="Iniciar e Fechar" },
-            new SetupLangMeta { Code="ru", Name="Русский", Rec="Рекомендуется", Other="Другой", Native="Родной", Title="HeyST Studio — Мастер установки", Sub="Офлайн-установка • Без реестра • RTX CUDA", GpuTitle="Проверка видеокарты", DirLabel="Папка установки (все данные хранятся здесь):", Browse="Обзор...", AppLang="Язык приложения:", ChatLang="Язык чата:", Desktop="Создать ярлык на рабочем столе", Launch="Запустить HeyST Studio после установки", Ready="Готово к установке.", Close="Закрыть", Install="Установить", Done="Установка успешно завершена!", LaunchClose="Запустить и закрыть" },
-            new SetupLangMeta { Code="zh-CN", Name="中文 (简体)", Rec="推荐", Other="其他", Native="原生", Title="HeyST Studio — 安装向导", Sub="离线安装 • 零注册表 • 内置 RTX CUDA 引擎", GpuTitle="显卡检测", DirLabel="安装目录（所有数据保存在此文件夹）：", Browse="浏览...", AppLang="应用语言：", ChatLang="对话语言：", Desktop="创建桌面快捷方式 (HeyST Studio)", Launch="安装完成后启动 HeyST Studio", Ready="准备就绪。", Close="关闭", Install="安装", Done="安装成功完成！", LaunchClose="启动并关闭" },
-            new SetupLangMeta { Code="ja", Name="日本語", Rec="推奨", Other="その他", Native="ネイティブ", Title="HeyST Studio — セットアップ", Sub="オフライン設置 • レジストリ不使用 • RTX CUDA", GpuTitle="GPU チェック", DirLabel="インストール先フォルダ：", Browse="参照...", AppLang="アプリ言語：", ChatLang="チャット言語：", Desktop="デスクトップにショートカットを作成", Launch="完了後に HeyST Studio を起動", Ready="インストールの準備ができました。", Close="閉じる", Install="インストール", Done="インストールが完了しました！", LaunchClose="起動して閉じる" },
-            new SetupLangMeta { Code="ko", Name="한국어", Rec="권장", Other="기타", Native="원어", Title="HeyST Studio — 설치 마법사", Sub="오프라인 설치 • 레지스트리 미사용 • RTX CUDA", GpuTitle="그래픽카드 확인", DirLabel="설치 폴더 (모든 데이터는 여기에 저장):", Browse="찾아보기...", AppLang="앱 언어:", ChatLang="대화 언어:", Desktop="바탕 화면 바로가기 만들기", Launch="설치 후 HeyST Studio 실행", Ready="설치 준비 완료.", Close="닫기", Install="설치", Done="설치가 완료되었습니다!", LaunchClose="실행 및 닫기" },
+            new SetupLangMeta { Code="en", Name="English", Rec="Recommended", Other="Other", Native="Native", Title="HeyST Studio — Setup Wizard", Sub="Offline Setup • Zero Registry • Embedded RTX CUDA Engine", GpuTitle="Graphics Card Check", DirLabel="Install Folder (Zero Registry, all data stays in this folder):", Browse="Browse...", AppLang="App Language:", ChatLang="Chat Language:", Desktop="Create desktop shortcut (HeyST Studio)", Launch="Launch HeyST Studio after setup", Ready="Ready to install.", Close="Close", Install="Install", Done="Setup completed successfully!", LaunchClose="Launch && Close", GpuNotFound="NVIDIA RTX GPU not detected (setup can still continue).", GpuNonRtx=" — non-RTX NVIDIA GPU detected.", GpuRtxRec=" (CUDA RTX recommended)", InvalidDir="Please select a valid install folder.", AdminNeeded="Administrator permission is required to write to the selected folder.\nYou can also choose another folder (e.g. D:\\HeyST-Studio).", ExtractingFmt="Extracting ({0}%): {1}", ErrorPrefix="Error: ", UpdWinTitle="HeyST Studio — Updating", UpdTitle="Updating HeyST Studio...", UpdSub="Your data (data, models, backups) is safely preserved.", UpdWait="Waiting for the app to close...", UpdExtract="Extracting new version files...", UpdDone="Update completed!", UpdErr="An error occurred during the update:\n", UpdErrTitle="HeyST Studio Updater", PkgCorrupt="Setup file is corrupted or incomplete." },
+            new SetupLangMeta { Code="tr", Name="Türkçe", Rec="Önerilen", Other="Diğer", Native="Doğal", Title="HeyST Studio — Kurulum Sihirbazı", Sub="Çevrimdışı Kurulum • Sıfır Kayıt Defteri • Gömülü RTX CUDA Motoru", GpuTitle="Ekran Kartı Kontrolü", DirLabel="Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):", Browse="Seç...", AppLang="Uygulama Dili:", ChatLang="Sohbet Dili:", Desktop="Masaüstü kısayolu oluştur (HeyST Studio)", Launch="Kurulum bitince HeyST Studio'yu başlat", Ready="Kuruluma hazır.", Close="Kapat", Install="Kur", Done="Kurulum başarıyla tamamlandı!", LaunchClose="Başlat ve Kapat", GpuNotFound="NVIDIA RTX GPU algılanamadı (kurulum yine de devam edebilir).", GpuNonRtx=" — RTX dışı NVIDIA GPU algılandı.", GpuRtxRec=" (CUDA RTX önerilir)", InvalidDir="Lütfen geçerli bir kurulum klasörü seçin.", AdminNeeded="Seçilen klasöre yazmak için yönetici izni gerekiyor.\nİsterseniz başka bir klasör (ör. D:\\HeyST-Studio) seçebilirsiniz.", ExtractingFmt="Çıkarılıyor ({0}%): {1}", ErrorPrefix="Hata: ", UpdWinTitle="HeyST Studio — Güncelleniyor", UpdTitle="HeyST Studio Güncelleniyor...", UpdSub="Verileriniz (data, models, backups) güvenle korunur.", UpdWait="Uygulamanın kapanması bekleniyor...", UpdExtract="Yeni sürüm dosyaları çıkarılıyor...", UpdDone="Güncelleme tamamlandı!", UpdErr="Güncelleme sırasında hata oluştu:\n", UpdErrTitle="HeyST Studio Güncelleyici", PkgCorrupt="Kurulum dosyası bozuk veya eksik." },
+            new SetupLangMeta { Code="de", Name="Deutsch", Rec="Empfohlen", Other="Andere", Native="Nativ", Title="HeyST Studio — Installationsassistent", Sub="Offline-Setup • Keine Registry • RTX CUDA Engine", GpuTitle="Grafikkarten-Prüfung", DirLabel="Installationsordner (alle Daten bleiben hier):", Browse="Wählen...", AppLang="App-Sprache:", ChatLang="Chat-Sprache:", Desktop="Desktop-Verknüpfung erstellen (HeyST Studio)", Launch="HeyST Studio nach Installation starten", Ready="Bereit zur Installation.", Close="Schließen", Install="Installieren", Done="Installation erfolgreich abgeschlossen!", LaunchClose="Starten && Schließen", GpuNotFound="Keine NVIDIA RTX-GPU erkannt (Setup kann trotzdem fortgesetzt werden).", GpuNonRtx=" — NVIDIA-GPU ohne RTX erkannt.", GpuRtxRec=" (CUDA RTX empfohlen)", InvalidDir="Bitte wählen Sie einen gültigen Installationsordner.", AdminNeeded="Für diesen Ordner sind Administratorrechte erforderlich.\nSie können auch einen anderen Ordner wählen (z. B. D:\\HeyST-Studio).", ExtractingFmt="Entpacken ({0}%): {1}", ErrorPrefix="Fehler: ", UpdWinTitle="HeyST Studio — Aktualisierung", UpdTitle="HeyST Studio wird aktualisiert...", UpdSub="Ihre Daten (data, models, backups) bleiben sicher erhalten.", UpdWait="Warten, bis die App geschlossen wird...", UpdExtract="Neue Versionsdateien werden entpackt...", UpdDone="Aktualisierung abgeschlossen!", UpdErr="Bei der Aktualisierung ist ein Fehler aufgetreten:\n", UpdErrTitle="HeyST Studio Updater", PkgCorrupt="Installationsdatei ist beschädigt oder unvollständig." },
+            new SetupLangMeta { Code="es", Name="Español", Rec="Recomendado", Other="Otro", Native="Nativo", Title="HeyST Studio — Asistente de instalación", Sub="Instalación offline • Sin registro • Motor RTX CUDA", GpuTitle="Comprobación de GPU", DirLabel="Carpeta de instalación (todos los datos se guardan aquí):", Browse="Elegir...", AppLang="Idioma de la app:", ChatLang="Idioma del chat:", Desktop="Crear acceso directo en el escritorio", Launch="Iniciar HeyST Studio al finalizar", Ready="Listo para instalar.", Close="Cerrar", Install="Instalar", Done="¡Instalación completada!", LaunchClose="Iniciar y Cerrar", GpuNotFound="No se detectó GPU NVIDIA RTX (la instalación puede continuar).", GpuNonRtx=" — se detectó GPU NVIDIA sin RTX.", GpuRtxRec=" (se recomienda CUDA RTX)", InvalidDir="Por favor, selecciona una carpeta de instalación válida.", AdminNeeded="Se requieren permisos de administrador para escribir en esta carpeta.\nTambién puedes elegir otra carpeta (p. ej. D:\\HeyST-Studio).", ExtractingFmt="Extrayendo ({0}%): {1}", ErrorPrefix="Error: ", UpdWinTitle="HeyST Studio — Actualizando", UpdTitle="Actualizando HeyST Studio...", UpdSub="Tus datos (data, models, backups) se conservan de forma segura.", UpdWait="Esperando a que se cierre la aplicación...", UpdExtract="Extrayendo archivos de la nueva versión...", UpdDone="¡Actualización completada!", UpdErr="Ocurrió un error durante la actualización:\n", UpdErrTitle="Actualizador de HeyST Studio", PkgCorrupt="El archivo de instalación está dañado o incompleto." },
+            new SetupLangMeta { Code="fr", Name="Français", Rec="Recommandé", Other="Autre", Native="Natif", Title="HeyST Studio — Assistant d'installation", Sub="Installation hors ligne • Sans registre • Moteur RTX CUDA", GpuTitle="Vérification GPU", DirLabel="Dossier d'installation (toutes les données restent ici) :", Browse="Parcourir...", AppLang="Langue de l'app :", ChatLang="Langue du chat :", Desktop="Créer un raccourci sur le bureau", Launch="Lancer HeyST Studio après l'installation", Ready="Prêt à installer.", Close="Fermer", Install="Installer", Done="Installation terminée !", LaunchClose="Lancer et Fermer", GpuNotFound="GPU NVIDIA RTX non détecté (l'installation peut continuer).", GpuNonRtx=" — GPU NVIDIA sans RTX détecté.", GpuRtxRec=" (CUDA RTX recommandé)", InvalidDir="Veuillez sélectionner un dossier d'installation valide.", AdminNeeded="Des droits d'administrateur sont requis pour écrire dans ce dossier.\nVous pouvez aussi choisir un autre dossier (ex. D:\\HeyST-Studio).", ExtractingFmt="Extraction ({0}%) : {1}", ErrorPrefix="Erreur : ", UpdWinTitle="HeyST Studio — Mise à jour", UpdTitle="Mise à jour de HeyST Studio...", UpdSub="Vos données (data, models, backups) sont conservées en sécurité.", UpdWait="En attente de la fermeture de l'application...", UpdExtract="Extraction des fichiers de la nouvelle version...", UpdDone="Mise à jour terminée !", UpdErr="Une erreur est survenue lors de la mise à jour :\n", UpdErrTitle="Mise à jour HeyST Studio", PkgCorrupt="Le fichier d'installation est corrompu ou incomplet." },
+            new SetupLangMeta { Code="it", Name="Italiano", Rec="Consigliato", Other="Altro", Native="Nativo", Title="HeyST Studio — Installazione guidata", Sub="Setup offline • Zero registro • Motore RTX CUDA", GpuTitle="Controllo GPU", DirLabel="Cartella di installazione (tutti i dati restano qui):", Browse="Sfoglia...", AppLang="Lingua app:", ChatLang="Lingua chat:", Desktop="Crea collegamento sul desktop", Launch="Avvia HeyST Studio al termine", Ready="Pronto per l'installazione.", Close="Chiudi", Install="Installa", Done="Installazione completata!", LaunchClose="Avvia e Chiudi", GpuNotFound="GPU NVIDIA RTX non rilevata (l'installazione può comunque proseguire).", GpuNonRtx=" — rilevata GPU NVIDIA non RTX.", GpuRtxRec=" (CUDA RTX consigliato)", InvalidDir="Seleziona una cartella di installazione valida.", AdminNeeded="Sono necessari i permessi di amministratore per scrivere in questa cartella.\nPuoi anche scegliere un'altra cartella (es. D:\\HeyST-Studio).", ExtractingFmt="Estrazione ({0}%): {1}", ErrorPrefix="Errore: ", UpdWinTitle="HeyST Studio — Aggiornamento", UpdTitle="Aggiornamento di HeyST Studio...", UpdSub="I tuoi dati (data, models, backups) sono conservati al sicuro.", UpdWait="In attesa della chiusura dell'app...", UpdExtract="Estrazione dei file della nuova versione...", UpdDone="Aggiornamento completato!", UpdErr="Errore durante l'aggiornamento:\n", UpdErrTitle="Aggiornamento HeyST Studio", PkgCorrupt="Il file di installazione è danneggiato o incompleto." },
+            new SetupLangMeta { Code="pt", Name="Português", Rec="Recomendado", Other="Outro", Native="Nativo", Title="HeyST Studio — Assistente de Instalação", Sub="Instalação offline • Sem registro • Motor RTX CUDA", GpuTitle="Verificação de GPU", DirLabel="Pasta de instalação (todos os dados ficam aqui):", Browse="Procurar...", AppLang="Idioma do app:", ChatLang="Idioma do chat:", Desktop="Criar atalho na área de trabalho", Launch="Iniciar HeyST Studio ao concluir", Ready="Pronto para instalar.", Close="Fechar", Install="Instalar", Done="Instalação concluída!", LaunchClose="Iniciar e Fechar", GpuNotFound="GPU NVIDIA RTX não detectada (a instalação pode continuar).", GpuNonRtx=" — GPU NVIDIA sem RTX detectada.", GpuRtxRec=" (CUDA RTX recomendado)", InvalidDir="Selecione uma pasta de instalação válida.", AdminNeeded="Permissão de administrador necessária para gravar nesta pasta.\nVocê também pode escolher outra pasta (ex. D:\\HeyST-Studio).", ExtractingFmt="Extraindo ({0}%): {1}", ErrorPrefix="Erro: ", UpdWinTitle="HeyST Studio — Atualizando", UpdTitle="Atualizando o HeyST Studio...", UpdSub="Seus dados (data, models, backups) estão preservados com segurança.", UpdWait="Aguardando o fechamento do app...", UpdExtract="Extraindo arquivos da nova versão...", UpdDone="Atualização concluída!", UpdErr="Ocorreu um erro durante a atualização:\n", UpdErrTitle="Atualizador do HeyST Studio", PkgCorrupt="O arquivo de instalação está corrompido ou incompleto." },
+            new SetupLangMeta { Code="ru", Name="Русский", Rec="Рекомендуется", Other="Другой", Native="Родной", Title="HeyST Studio — Мастер установки", Sub="Офлайн-установка • Без реестра • RTX CUDA", GpuTitle="Проверка видеокарты", DirLabel="Папка установки (все данные хранятся здесь):", Browse="Обзор...", AppLang="Язык приложения:", ChatLang="Язык чата:", Desktop="Создать ярлык на рабочем столе", Launch="Запустить HeyST Studio после установки", Ready="Готово к установке.", Close="Закрыть", Install="Установить", Done="Установка успешно завершена!", LaunchClose="Запустить и закрыть", GpuNotFound="Видеокарта NVIDIA RTX не обнаружена (установка может продолжиться).", GpuNonRtx=" — обнаружена NVIDIA без RTX.", GpuRtxRec=" (рекомендуется CUDA RTX)", InvalidDir="Пожалуйста, выберите корректную папку установки.", AdminNeeded="Для записи в эту папку требуются права администратора.\nВы также можете выбрать другую папку (напр. D:\\HeyST-Studio).", ExtractingFmt="Распаковка ({0}%): {1}", ErrorPrefix="Ошибка: ", UpdWinTitle="HeyST Studio — Обновление", UpdTitle="Обновление HeyST Studio...", UpdSub="Ваши данные (data, models, backups) надёжно сохраняются.", UpdWait="Ожидание закрытия приложения...", UpdExtract="Распаковка файлов новой версии...", UpdDone="Обновление завершено!", UpdErr="Ошибка при обновлении:\n", UpdErrTitle="Обновление HeyST Studio", PkgCorrupt="Файл установки повреждён или неполон." },
+            new SetupLangMeta { Code="zh-CN", Name="中文 (简体)", Rec="推荐", Other="其他", Native="原生", Title="HeyST Studio — 安装向导", Sub="离线安装 • 零注册表 • 内置 RTX CUDA 引擎", GpuTitle="显卡检测", DirLabel="安装目录（所有数据保存在此文件夹）：", Browse="浏览...", AppLang="应用语言：", ChatLang="对话语言：", Desktop="创建桌面快捷方式 (HeyST Studio)", Launch="安装完成后启动 HeyST Studio", Ready="准备就绪。", Close="关闭", Install="安装", Done="安装成功完成！", LaunchClose="启动并关闭", GpuNotFound="未检测到 NVIDIA RTX 显卡（仍可继续安装）。", GpuNonRtx=" — 检测到非 RTX NVIDIA 显卡。", GpuRtxRec="（推荐使用 CUDA RTX）", InvalidDir="请选择有效的安装文件夹。", AdminNeeded="写入所选文件夹需要管理员权限。\n您也可以选择其他文件夹（例如 D:\\HeyST-Studio）。", ExtractingFmt="正在解压 ({0}%)：{1}", ErrorPrefix="错误：", UpdWinTitle="HeyST Studio — 正在更新", UpdTitle="正在更新 HeyST Studio...", UpdSub="您的数据（data、models、backups）将安全保留。", UpdWait="正在等待应用关闭...", UpdExtract="正在解压新版本文件...", UpdDone="更新完成！", UpdErr="更新过程中发生错误：\n", UpdErrTitle="HeyST Studio 更新程序", PkgCorrupt="安装文件已损坏或不完整。" },
+            new SetupLangMeta { Code="ja", Name="日本語", Rec="推奨", Other="その他", Native="ネイティブ", Title="HeyST Studio — セットアップ", Sub="オフライン設置 • レジストリ不使用 • RTX CUDA", GpuTitle="GPU チェック", DirLabel="インストール先フォルダ：", Browse="参照...", AppLang="アプリ言語：", ChatLang="チャット言語：", Desktop="デスクトップにショートカットを作成", Launch="完了後に HeyST Studio を起動", Ready="インストールの準備ができました。", Close="閉じる", Install="インストール", Done="インストールが完了しました！", LaunchClose="起動して閉じる", GpuNotFound="NVIDIA RTX GPU が検出されませんでした（続行は可能です）。", GpuNonRtx=" — RTX 以外の NVIDIA GPU を検出。", GpuRtxRec="（CUDA RTX 推奨）", InvalidDir="有効なインストールフォルダを選択してください。", AdminNeeded="選択したフォルダに書き込むには管理者権限が必要です。\n別のフォルダ（例: D:\\HeyST-Studio）も選択できます。", ExtractingFmt="展開中 ({0}%): {1}", ErrorPrefix="エラー: ", UpdWinTitle="HeyST Studio — 更新中", UpdTitle="HeyST Studio を更新しています...", UpdSub="データ（data、models、backups）は安全に保持されます。", UpdWait="アプリの終了を待っています...", UpdExtract="新バージョンのファイルを展開しています...", UpdDone="更新が完了しました！", UpdErr="更新中にエラーが発生しました:\n", UpdErrTitle="HeyST Studio アップデーター", PkgCorrupt="セットアップファイルが破損または不完全です。" },
+            new SetupLangMeta { Code="ko", Name="한국어", Rec="권장", Other="기타", Native="원어", Title="HeyST Studio — 설치 마법사", Sub="오프라인 설치 • 레지스트리 미사용 • RTX CUDA", GpuTitle="그래픽카드 확인", DirLabel="설치 폴더 (모든 데이터는 여기에 저장):", Browse="찾아보기...", AppLang="앱 언어:", ChatLang="대화 언어:", Desktop="바탕 화면 바로가기 만들기", Launch="설치 후 HeyST Studio 실행", Ready="설치 준비 완료.", Close="닫기", Install="설치", Done="설치가 완료되었습니다!", LaunchClose="실행 및 닫기", GpuNotFound="NVIDIA RTX GPU를 감지하지 못했습니다 (설치는 계속할 수 있습니다).", GpuNonRtx=" — 비 RTX NVIDIA GPU 감지됨.", GpuRtxRec=" (CUDA RTX 권장)", InvalidDir="올바른 설치 폴더를 선택하세요.", AdminNeeded="선택한 폴더에 쓰려면 관리자 권한이 필요합니다.\n다른 폴더(예: D:\\HeyST-Studio)를 선택할 수도 있습니다.", ExtractingFmt="압축 해제 중 ({0}%): {1}", ErrorPrefix="오류: ", UpdWinTitle="HeyST Studio — 업데이트 중", UpdTitle="HeyST Studio 업데이트 중...", UpdSub="데이터(data, models, backups)는 안전하게 유지됩니다.", UpdWait="앱 종료 대기 중...", UpdExtract="새 버전 파일 압축 해제 중...", UpdDone="업데이트 완료!", UpdErr="업데이트 중 오류가 발생했습니다:\n", UpdErrTitle="HeyST Studio 업데이터", PkgCorrupt="설치 파일이 손상되었거나 불완전합니다." },
         };
 
         private static readonly string[,] ChatOOMeta = new[,]
@@ -267,6 +275,23 @@ namespace HeySTSetup
             return AppLangs[0];
         }
 
+        private static string DetectConfigLang(string appDir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(appDir)) return "";
+                string cfgPath = Path.Combine(appDir, "data", "config.json");
+                if (File.Exists(cfgPath))
+                {
+                    string raw = File.ReadAllText(cfgPath, Encoding.UTF8);
+                    Match m = Regex.Match(raw, "\"appLang\"\\s*:\\s*\"([^\"]+)\"");
+                    if (m.Success) return m.Groups[1].Value.Trim();
+                }
+            }
+            catch { }
+            return "";
+        }
+
         private bool _working;
         private bool _completed;
         private bool _createdInitialConfig;
@@ -274,7 +299,7 @@ namespace HeySTSetup
         [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
-        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch, string autoAppLang, string autoChatLang)
+        public SetupForm(string updateDir, int waitPid, bool relaunch, string autoInstallDir, bool autoDesktop, bool autoLaunch, string autoAppLang, string autoChatLang, bool autoLangChanged)
         {
             _isUpdateMode = !string.IsNullOrEmpty(updateDir);
             _updateDir = updateDir;
@@ -283,12 +308,16 @@ namespace HeySTSetup
             _autoInstallDir = autoInstallDir;
             _autoDesktop = autoDesktop;
             _autoLaunch = autoLaunch;
+            _langUserChanged = autoLangChanged;
             _systemLang = DetectSystemLang();
-            _currentAppLang = !string.IsNullOrEmpty(autoAppLang) ? GetLangMeta(autoAppLang).Code : _systemLang;
+            string cfgLang = _isUpdateMode ? DetectConfigLang(_updateDir) : "";
+            _currentAppLang = !string.IsNullOrEmpty(autoAppLang)
+                ? GetLangMeta(autoAppLang).Code
+                : (!string.IsNullOrEmpty(cfgLang) ? GetLangMeta(cfgLang).Code : _systemLang);
             _selectedChatLang = !string.IsNullOrEmpty(autoChatLang) ? autoChatLang : _systemLang;
 
             SetupLangMeta lm = GetLangMeta(_currentAppLang);
-            Text = _isUpdateMode ? "HeyST Studio — Updating" : lm.Title;
+            Text = _isUpdateMode ? lm.UpdWinTitle : lm.Title;
             ClientSize = _isUpdateMode ? new Size(460, 175) : new Size(540, 468);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -320,8 +349,9 @@ namespace HeySTSetup
         {
             if (_isUpdateMode)
             {
+                SetupLangMeta lm = GetLangMeta(_currentAppLang);
                 Label title = new Label();
-                title.Text = "HeyST Studio Güncelleniyor...";
+                title.Text = lm.UpdTitle;
                 title.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
                 title.ForeColor = TextColor;
                 title.Location = new Point(22, 20);
@@ -329,7 +359,7 @@ namespace HeySTSetup
                 Controls.Add(title);
 
                 Label sub = new Label();
-                sub.Text = "Verileriniz (data, models, backups) güvenle korunur.";
+                sub.Text = lm.UpdSub;
                 sub.ForeColor = MutedColor;
                 sub.Location = new Point(24, 50);
                 sub.AutoSize = true;
@@ -343,7 +373,7 @@ namespace HeySTSetup
                 Controls.Add(_progress);
 
                 _lblStatus = new Label();
-                _lblStatus.Text = "Uygulamanın kapanması bekleniyor...";
+                _lblStatus.Text = lm.UpdWait;
                 _lblStatus.ForeColor = MutedColor;
                 _lblStatus.Location = new Point(24, 120);
                 _lblStatus.Size = new Size(412, 24);
@@ -435,18 +465,22 @@ namespace HeySTSetup
             PopulateSetupLanguageCombos();
             _cmbAppLang.SelectedIndexChanged += delegate
             {
+                if (_populatingCombos) return;
                 LangOption opt = _cmbAppLang.SelectedItem as LangOption;
                 if (opt != null)
                 {
                     _currentAppLang = opt.Code;
+                    _langUserChanged = true;
                     ApplySetupLanguage();
                     PopulateSetupLanguageCombos();
                 }
             };
             _cmbChatLang.SelectedIndexChanged += delegate
             {
+                if (_populatingCombos) return;
                 LangOption opt = _cmbChatLang.SelectedItem as LangOption;
                 if (opt == null) return;
+                _langUserChanged = true;
                 if (opt.Code == "other")
                 {
                     _cmbChatOtherLang.Visible = true;
@@ -461,10 +495,12 @@ namespace HeySTSetup
             };
             _cmbChatOtherLang.SelectedIndexChanged += delegate
             {
+                if (_populatingCombos) return;
                 LangOption o2 = _cmbChatOtherLang.SelectedItem as LangOption;
                 if (o2 != null && _cmbChatOtherLang.Visible)
                 {
                     _selectedChatLang = o2.Code;
+                    _langUserChanged = true;
                     PopulateSetupLanguageCombos();
                 }
             };
@@ -697,40 +733,86 @@ namespace HeySTSetup
                 string dataDir = Path.Combine(targetDir, "data");
                 Directory.CreateDirectory(dataDir);
                 string cfgPath = Path.Combine(dataDir, "config.json");
-                if (File.Exists(cfgPath) && !forceOverwrite) return false;
-
+                UTF8Encoding utf8NoBom = new UTF8Encoding(false);
                 string trMode = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "off" : "both";
                 string userLang = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : chatLang;
-                string json =
-                    "{\r\n" +
-                    "  \"schemaVersion\": 4,\r\n" +
-                    "  \"general\": {\r\n" +
-                    "    \"autoStart\": true,\r\n" +
-                    "    \"llmPort\": 8080,\r\n" +
-                    "    \"modelsDir\": \"models\",\r\n" +
-                    "    \"userName\": \"User\",\r\n" +
-                    "    \"appLang\": \"" + appLang + "\",\r\n" +
-                    "    \"chatLang\": \"" + chatLang + "\"\r\n" +
-                    "  },\r\n" +
-                    "  \"translation\": {\r\n" +
-                    "    \"mode\": \"" + trMode + "\",\r\n" +
-                    "    \"provider\": \"google\",\r\n" +
-                    "    \"userLang\": \"" + userLang + "\",\r\n" +
-                    "    \"modelLang\": \"en\"\r\n" +
-                    "  }\r\n" +
-                    "}\r\n";
-                File.WriteAllText(cfgPath, json, Encoding.UTF8);
-                return true;
+
+                if (!File.Exists(cfgPath) || forceOverwrite)
+                {
+                    string json =
+                        "{\r\n" +
+                        "  \"schemaVersion\": 4,\r\n" +
+                        "  \"general\": {\r\n" +
+                        "    \"autoStart\": true,\r\n" +
+                        "    \"llmPort\": 8080,\r\n" +
+                        "    \"modelsDir\": \"models\",\r\n" +
+                        "    \"userName\": \"User\",\r\n" +
+                        "    \"appLang\": \"" + appLang + "\",\r\n" +
+                        "    \"chatLang\": \"" + chatLang + "\"\r\n" +
+                        "  },\r\n" +
+                        "  \"translation\": {\r\n" +
+                        "    \"mode\": \"" + trMode + "\",\r\n" +
+                        "    \"provider\": \"google\",\r\n" +
+                        "    \"userLang\": \"" + userLang + "\",\r\n" +
+                        "    \"modelLang\": \"en\"\r\n" +
+                        "  }\r\n" +
+                        "}\r\n";
+                    File.WriteAllText(cfgPath, json, utf8NoBom);
+                    return true;
+                }
+
+                string existing = File.ReadAllText(cfgPath, Encoding.UTF8).TrimStart('\uFEFF');
+                bool hasEmptyAppLang = Regex.IsMatch(existing, "\"appLang\"\\s*:\\s*\"\"");
+                bool hasAppLang = Regex.IsMatch(existing, "\"appLang\"\\s*:");
+                if (!_langUserChanged && hasAppLang && !hasEmptyAppLang)
+                {
+                    return false;
+                }
+
+                string updated = existing;
+                if (hasAppLang)
+                {
+                    updated = Regex.Replace(updated, "(\"appLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + appLang + "\"");
+                }
+                else
+                {
+                    updated = Regex.Replace(updated, "(\"general\"\\s*:\\s*\\{)", "$1\r\n    \"appLang\": \"" + appLang + "\",");
+                }
+
+                if (Regex.IsMatch(updated, "\"chatLang\"\\s*:"))
+                {
+                    updated = Regex.Replace(updated, "(\"chatLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + chatLang + "\"");
+                }
+                else
+                {
+                    updated = Regex.Replace(updated, "(\"general\"\\s*:\\s*\\{)", "$1\r\n    \"chatLang\": \"" + chatLang + "\",");
+                }
+
+                if (_langUserChanged)
+                {
+                    if (Regex.IsMatch(updated, "\"translation\"\\s*:\\s*\\{[^{}]*\"mode\"\\s*:"))
+                    {
+                        updated = Regex.Replace(updated, "(\"translation\"\\s*:\\s*\\{[^{}]*\"mode\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + trMode + "\"");
+                    }
+                    if (Regex.IsMatch(updated, "\"translation\"\\s*:\\s*\\{[^{}]*\"userLang\"\\s*:"))
+                    {
+                        updated = Regex.Replace(updated, "(\"translation\"\\s*:\\s*\\{[^{}]*\"userLang\"\\s*:\\s*)\"[^\"]*\"", "$1\"" + userLang + "\"");
+                    }
+                }
+
+                File.WriteAllText(cfgPath, updated, utf8NoBom);
+                return false;
             }
             catch { return false; }
         }
 
         private void DetectGpuAsync()
         {
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool hasRtx = false;
-                string summary = "NVIDIA RTX GPU algılanamadı (kurulum yine de devam edebilir).";
+                string summary = lm.GpuNotFound;
                 try
                 {
                     string smi = RunProcessCapture("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader,nounits");
@@ -746,7 +828,7 @@ namespace HeySTSetup
                         hasRtx = name.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
                         if (!hasRtx && name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            summary += " — RTX dışı NVIDIA GPU algılandı.";
+                            summary += lm.GpuNonRtx;
                         }
                     }
                     else
@@ -761,7 +843,7 @@ namespace HeySTSetup
                             }
                             if (names.Count > 0)
                             {
-                                summary = string.Join(" / ", names.ToArray()) + " (CUDA RTX önerilir)";
+                                summary = string.Join(" / ", names.ToArray()) + lm.GpuRtxRec;
                                 foreach (string n in names)
                                 {
                                     if (n.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -786,6 +868,7 @@ namespace HeySTSetup
 
         private void OnInstallClick(object sender, EventArgs e)
         {
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
             if (_completed)
             {
                 if (_createdInitialConfig)
@@ -801,7 +884,7 @@ namespace HeySTSetup
             string targetDir = _txtPath.Text.Trim();
             if (string.IsNullOrEmpty(targetDir))
             {
-                MessageBox.Show(this, "Lütfen geçerli bir kurulum klasörü seçin.", "HeyST Studio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, lm.InvalidDir, "HeyST Studio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -814,7 +897,7 @@ namespace HeySTSetup
                 {
                     string selfExe = Assembly.GetExecutingAssembly().Location;
                     ProcessStartInfo psi = new ProcessStartInfo(selfExe);
-                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2} --app-lang \"{3}\" --chat-lang \"{4}\"", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0", _currentAppLang, _selectedChatLang);
+                    psi.Arguments = string.Format("--install-dir \"{0}\" --desktop {1} --launch {2} --app-lang \"{3}\" --chat-lang \"{4}\" --lang-changed {5}", targetDir.TrimEnd('\\'), createDesktop ? "1" : "0", launchAfter ? "1" : "0", _currentAppLang, _selectedChatLang, _langUserChanged ? "1" : "0");
                     psi.Verb = "runas";
                     psi.UseShellExecute = true;
                     Process.Start(psi);
@@ -822,7 +905,7 @@ namespace HeySTSetup
                 }
                 catch
                 {
-                    MessageBox.Show(this, "Seçilen klasöre yazmak için yönetici izni gerekiyor.\nİsterseniz başka bir klasör (ör. D:\\HeyST-Studio) seçebilirsiniz.", "HeyST Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, lm.AdminNeeded, "HeyST Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return;
             }
@@ -882,8 +965,9 @@ namespace HeySTSetup
                 {
                     SafeInvoke(delegate
                     {
+                        SetupLangMeta errMeta = GetLangMeta(_currentAppLang);
                         _working = false;
-                        _lblStatus.Text = "Hata: " + ex.Message;
+                        _lblStatus.Text = errMeta.ErrorPrefix + ex.Message;
                         _lblStatus.ForeColor = AmberColor;
                         _btnInstall.Enabled = true;
                         _btnClose.Enabled = true;
@@ -898,19 +982,20 @@ namespace HeySTSetup
         private void StartUpdateWorker()
         {
             _working = true;
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     if (_waitPid > 0)
                     {
-                        SetStatus("Uygulamanın kapanması bekleniyor...");
+                        SetStatus(lm.UpdWait);
                         WaitForPidExit(_waitPid, 30000);
                     }
                     Thread.Sleep(500);
                     KillProcessesInsideDir(_updateDir);
 
-                    SetStatus("Yeni sürüm dosyaları çıkarılıyor...");
+                    SetStatus(lm.UpdExtract);
                     ExtractEmbeddedArchive(_updateDir, true);
 
                     string dataDir = Path.Combine(_updateDir, "data");
@@ -921,7 +1006,7 @@ namespace HeySTSetup
                     ApplyNotIndexed(backupsDir);
                     RefreshShellIconCache();
 
-                    SetStatus("Güncelleme tamamlandı!");
+                    SetStatus(lm.UpdDone);
                     SafeInvoke(delegate { _progress.Value = 100; });
 
                     if (_relaunch)
@@ -937,7 +1022,7 @@ namespace HeySTSetup
                     SafeInvoke(delegate
                     {
                         _working = false;
-                        MessageBox.Show(this, "Güncelleme sırasında hata oluştu:\n" + ex.Message, "HeyST Studio Güncelleyici", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(this, lm.UpdErr + ex.Message, lm.UpdErrTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
                         Close();
                     });
                 }
@@ -946,27 +1031,28 @@ namespace HeySTSetup
 
         private void ExtractEmbeddedArchive(string targetDir, bool preserveUserData)
         {
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
             string selfExe = Assembly.GetExecutingAssembly().Location;
             using (FileStream fs = new FileStream(selfExe, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (fs.Length < Program.FooterSize)
-                    throw new InvalidOperationException("Kurulum dosyası bozuk veya eksik (paket sonu bulunamadı).");
+                    throw new InvalidOperationException(lm.PkgCorrupt);
 
                 fs.Seek(-Program.FooterSize, SeekOrigin.End);
                 byte[] footer = new byte[Program.FooterSize];
                 if (fs.Read(footer, 0, Program.FooterSize) != Program.FooterSize)
-                    throw new InvalidOperationException("Kurulum dosyası başlığı okunamadı.");
+                    throw new InvalidOperationException(lm.PkgCorrupt);
 
                 for (int i = 0; i < 8; i++)
                 {
                     if (footer[i] != Program.Magic[i])
-                        throw new InvalidOperationException("Bu kurulum dosyası gömülü uygulama paketini içermiyor.");
+                        throw new InvalidOperationException(lm.PkgCorrupt);
                 }
 
                 long zipOffset = (long)BitConverter.ToUInt64(footer, 8);
                 long zipLength = (long)BitConverter.ToUInt64(footer, 16);
                 if (zipOffset <= 0 || zipLength <= 0 || zipOffset + zipLength > fs.Length)
-                    throw new InvalidOperationException("Gömülü arşiv boyutları geçersiz.");
+                    throw new InvalidOperationException(lm.PkgCorrupt);
 
                 using (SubStream sub = new SubStream(fs, zipOffset, zipLength))
                 using (ZipArchive archive = new ZipArchive(sub, ZipArchiveMode.Read))
@@ -1012,7 +1098,7 @@ namespace HeySTSetup
                             SafeInvoke(delegate
                             {
                                 _progress.Value = pct;
-                                _lblStatus.Text = string.Format("Çıkarılıyor ({0}%): {1}", pct, label);
+                                _lblStatus.Text = string.Format(lm.ExtractingFmt, pct, label);
                             });
                         }
                     }

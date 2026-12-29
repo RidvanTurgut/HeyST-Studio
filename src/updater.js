@@ -4,6 +4,7 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
+const { tMain } = require("./i18n-main");
 
 const REPO = "RidvanTurgut/HeyST-Studio";
 const SETUP_ASSET_NAME = "HeyST-Studio-Setup.exe";
@@ -66,7 +67,7 @@ function httpsGetJson(url, timeoutMs = 10000) {
       }
     );
     req.on("timeout", () => {
-      req.destroy(new Error("Zaman aşımı"));
+      req.destroy(new Error(tMain("en", "upd_timeout")));
     });
     req.on("error", reject);
   });
@@ -82,7 +83,7 @@ async function checkForUpdates(currentVersion) {
         hasUpdate: false,
         currentVersion,
         latestVersion: currentVersion,
-        message: "Yayınlanmış yeni sürüm bulunamadı.",
+        message: tMain("en", "upd_no_release"),
       };
     }
 
@@ -131,7 +132,7 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5)
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           if (redirectsLeft <= 0) {
-            reject(new Error("Çok fazla yönlendirme"));
+            reject(new Error(tMain("en", "upd_too_many_redirects")));
             return;
           }
           resolve(downloadFileWithRedirects(res.headers.location, destPath, onProgress, redirectsLeft - 1));
@@ -139,7 +140,7 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5)
         }
         if (res.statusCode < 200 || res.statusCode >= 300) {
           res.resume();
-          reject(new Error(`İndirme hatası: HTTP ${res.statusCode}`));
+          reject(new Error(tMain("en", "upd_dl_http_err", { status: res.statusCode })));
           return;
         }
 
@@ -173,7 +174,7 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 5)
         res.pipe(out);
       }
     );
-    req.on("timeout", () => req.destroy(new Error("İndirme zaman aşımına uğradı")));
+    req.on("timeout", () => req.destroy(new Error(tMain("en", "upd_dl_timeout"))));
     req.on("error", reject);
   });
 }

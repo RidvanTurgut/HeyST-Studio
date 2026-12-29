@@ -99,7 +99,16 @@ for (const rel of ["src/ui/index.html", "src/ui/logs.html"]) {
       if (/<\/(p|div|label|span)>/.test(line)) inI18nHtmlBlock = false;
       return;
     }
-    if (/^\s*<!--/.test(line) || !TR_CHAR.test(line)) return;
+    if (/^\s*<!--/.test(line)) return;
+    if (/<optgroup\b/.test(line) && !/data-i18n-label=/.test(line)) {
+      hits.push(`${idx + 1} [optgroup]: ${line.trim()}`);
+      return;
+    }
+    if (/<label>\s*(Karartma|Kaydet|Sil|Kopyala|Yenile|Duraklat)\b/.test(line)) {
+      hits.push(`${idx + 1} [label]: ${line.trim()}`);
+      return;
+    }
+    if (!TR_CHAR.test(line)) return;
     if (/<option value="(tr|fr)">(Türkçe|Français) \((tr|fr)\)<\/option>/.test(line)) return;
     if (/data-i18n|data-i18n-html|data-i18n-title|data-i18n-placeholder|data-i18n-aria/.test(line)) {
       // Check if an un-tagged placeholder/title still has Turkish

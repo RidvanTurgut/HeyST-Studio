@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { isDir, isFile } = require("./paths");
+const { tMain } = require("./i18n-main");
 
 const USER_AGENT = "HeySTStudio/1.0";
 
@@ -154,9 +155,10 @@ function mapDeepLLang(code, isTarget = false) {
 }
 
 class TranslatorService {
-  constructor(paths, logFn = () => {}) {
+  constructor(paths, logFn = () => {}, getLangFn = () => "en") {
     this.paths = paths;
     this.log = logFn;
+    this.getLang = typeof getLangFn === "function" ? getLangFn : () => "en";
     this._transformersMod = null;
     this._pipelines = new Map(); // pair -> pipeline instance
     this._downloading = false;
@@ -226,18 +228,18 @@ class TranslatorService {
     if (!LOCAL_MODELS[pairA] || !LOCAL_MODELS[pairB]) {
       return {
         ok: false,
-        error: `Bu dil (${lang}) için yerel çeviri modeli tanımlı değil. Çevrimiçi çeviri kullanabilirsiniz.`,
+        error: tMain(this.getLang(), "tr_no_local_model", { lang }),
       };
     }
     if (this._downloading) {
-      return { ok: false, error: "Yerel çeviri modeli zaten indiriliyor." };
+      return { ok: false, error: tMain(this.getLang(), "tr_already_downloading") };
     }
 
     this._downloading = true;
     this._downloadProgress = {
       active: true,
       percent: 1,
-      stage: "Hazırlanıyor...",
+      stage: tMain(this.getLang(), "tr_stage_preparing"),
       file: "",
       error: "",
     };
@@ -316,7 +318,7 @@ class TranslatorService {
       this._downloadProgress = {
         active: false,
         percent: 100,
-        stage: "Kurulum tamamlandı (Çevrimdışı hazır)",
+        stage: tMain(this.getLang(), "tr_stage_ready"),
         file: "",
         error: "",
       };
@@ -331,7 +333,7 @@ class TranslatorService {
       this._downloadProgress = {
         active: false,
         percent: 0,
-        stage: "İndirme başarısız",
+        stage: tMain(this.getLang(), "tr_stage_failed"),
         file: "",
         error: msg,
       };
@@ -342,7 +344,7 @@ class TranslatorService {
 
   async deleteLocalModels(lang = "tr") {
     if (this._downloading) {
-      return { ok: false, error: "İndirme devam ederken silinemez." };
+      return { ok: false, error: tMain(this.getLang(), "tr_cannot_delete_downloading") };
     }
     this._pipelines.clear();
     try {
@@ -360,12 +362,12 @@ class TranslatorService {
   async _getLocalPipeline(pair) {
     if (!LOCAL_MODELS[pair]) {
       throw new Error(
-        `Bu dil çifti (${pair}) için yerel CPU çeviri modeli desteklenmiyor.`
+        tMain(this.getLang(), "tr_pair_unsupported", { pair })
       );
     }
     if (!this.isPairInstalled(pair)) {
       throw new Error(
-        "Yerel çeviri modeli henüz indirilmedi. Sağ çekmecedeki Çeviri sekmesinden 'Yerel Çeviri Modelini İndir' butonuna tıklayın."
+        tMain(this.getLang(), "tr_not_downloaded")
       );
     }
     if (this._pipelines.has(pair)) {
@@ -425,16 +427,16 @@ class TranslatorService {
         signal: ctrl.signal,
       });
       if (!res.ok) {
-        throw new Error(`Google Translate hatası (HTTP ${res.status})`);
+        throw new Error(tMain(this.getLang(), "tr_google_err", { status: res.status }));
       }
       const data = await res.json();
       if (!Array.isArray(data) || !Array.isArray(data[0])) {
-        throw new Error("Google Translate beklenmeyen yanıt döndürdü.");
+        throw new Error(tMain(this.getLang(), "tr_google_bad_resp"));
       }
       return data[0].map((part) => (Array.isArray(part) && part[0] ? part[0] : "")).join("");
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+        throw new Error(tMain(this.getLang(), "tr_timeout"));
       }
       throw err;
     } finally {
@@ -445,7 +447,7 @@ class TranslatorService {
   async _translateLibreOrLingvaRaw(text, sourceLang, targetLang, cfg) {
     const rawUrl = String((cfg && cfg.libreUrl) || "").trim().replace(/\/+$/, "");
     if (!rawUrl) {
-      throw new Error("LibreTranslate veya Lingva sunucu URL'si girilmedi.");
+      throw new Error(tMain(this.getLang(), "tr_libre_url_missing"));
     }
     const apiKey = String((cfg && cfg.libreApiKey) || "").trim();
     const sl = sourceLang || "auto";
@@ -501,7 +503,7 @@ class TranslatorService {
       return data.translatedText;
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+        throw new Error(tMain(this.getLang(), "tr_timeout"));
       }
       throw err;
     } finally {
@@ -512,7 +514,7 @@ class TranslatorService {
   async _translateDeepLRaw(text, sourceLang, targetLang, cfg) {
     const apiKey = String((cfg && cfg.deeplApiKey) || "").trim();
     if (!apiKey) {
-      throw new Error("DeepL API anahtarı girilmedi. Çeviri ayarlarından API anahtarını ekleyin.");
+      throw new Error(tMain(this.getLang(), "tr_deepl_key_missing"));
     }
     const isFree = apiKey.endsWith(":fx");
     const endpoint = isFree
@@ -552,7 +554,7 @@ class TranslatorService {
       return first.text;
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("Çeviri isteği zaman aşımına uğradı.");
+        throw new Error(tMain(this.getLang(), "tr_timeout"));
       }
       throw err;
     } finally {

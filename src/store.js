@@ -6,6 +6,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { isFile, isDir } = require("./paths");
 const { sanitizeBackgroundSettings } = require("./config");
+const { tMain } = require("./i18n-main");
 
 function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
@@ -628,14 +629,14 @@ class Store {
     writeJsonAtomic(this.paths.personasPath, list);
   }
 
-  _ensurePersonaSeed(defaultName = "Kullanıcı") {
+  _ensurePersonaSeed(defaultName = "User") {
     const existing = this._readPersonasRaw();
     if (existing.length > 0) return;
     const now = Date.now();
     this._writePersonasRaw([
       {
         id: "persona_default",
-        name: String(defaultName || "Kullanıcı").trim() || "Kullanıcı",
+        name: String(defaultName || "User").trim() || "User",
         description: "",
         avatar: "",
         color: "#3b82f6",
@@ -663,7 +664,7 @@ class Store {
     this._ensurePersonaSeed();
     const list = this._readPersonasRaw();
     const now = Date.now();
-    const cleanName = String((input && input.name) || "").trim() || "Kullanıcı";
+    const cleanName = String((input && input.name) || "").trim() || "User";
     const idx = input && input.id ? list.findIndex((p) => p.id === input.id) : -1;
     const oldAvatar = idx >= 0 ? list[idx].avatar || "" : "";
     const oldThumb = idx >= 0 ? list[idx].avatarThumb || "" : "";
@@ -725,7 +726,7 @@ class Store {
   deletePersona(id) {
     const raw = this._readPersonasRaw();
     if (raw.length <= 1) {
-      return { ok: false, error: "En az bir persona bulunmalıdır." };
+      return { ok: false, error: tMain("en", "store_min_persona") };
     }
     const target = raw.find((p) => p.id === id);
     const list = raw.filter((p) => p.id !== id);
@@ -913,7 +914,7 @@ class Store {
     }
   }
 
-  _buildGreetingMessage(char, userName = "Kullanici", opts = {}, includeCharacterId = false) {
+  _buildGreetingMessage(char, userName = "User", opts = {}, includeCharacterId = false) {
     if (!char || !char.firstMessage) return null;
     const now = Date.now();
     const replaceVars = (txt) =>
@@ -967,7 +968,7 @@ class Store {
     return msg;
   }
 
-  createChat(characterId, userName = "Kullanici", opts = {}) {
+  createChat(characterId, userName = "User", opts = {}) {
     const char = this.getCharacter(characterId) || this.listCharacters()[0];
     const now = Date.now();
     const messages = [];
@@ -1006,16 +1007,16 @@ class Store {
     return chat;
   }
 
-  createGroupChat(input = {}, userName = "Kullanici", opts = {}) {
+  createGroupChat(input = {}, userName = "User", opts = {}) {
     const rawIds = Array.isArray(input.characterIds)
       ? [...new Set(input.characterIds.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 4)
       : [];
     const chars = rawIds.map((id) => this.getCharacter(id)).filter(Boolean);
     if (chars.length < 2) {
-      throw new Error("Grup sohbeti için en az 2 geçerli karakter seçmelisiniz.");
+      throw new Error(tMain("en", "store_group_min"));
     }
     if (chars.length > 4) {
-      throw new Error("Grup sohbeti için en fazla 4 karakter seçebilirsiniz.");
+      throw new Error(tMain("en", "store_group_max"));
     }
 
     const firstChar = chars[0];
@@ -1057,7 +1058,7 @@ class Store {
   updateGroupChat(chatId, patch = {}) {
     const src = this.getChat(chatId);
     if (!src || !src.isGroup) {
-      throw new Error("Düzenlenecek grup sohbeti bulunamadı.");
+      throw new Error(tMain("en", "store_group_not_found"));
     }
 
     let nextIds = src.characterIds;
@@ -1067,7 +1068,7 @@ class Store {
         : [];
       const validChars = rawIds.map((id) => this.getCharacter(id)).filter(Boolean);
       if (validChars.length < 2) {
-        throw new Error("Grup sohbetinde en az 2 geçerli karakter bulunmalıdır.");
+        throw new Error(tMain("en", "store_group_min"));
       }
       nextIds = validChars.map((c) => c.id);
     }
@@ -1098,7 +1099,7 @@ class Store {
 
   branchChat(chatId, upToIndex) {
     const src = this.getChat(chatId);
-    if (!src) throw new Error("Dallandırılacak sohbet bulunamadı.");
+    if (!src) throw new Error(tMain("en", "store_branch_not_found"));
     const maxIdx = Math.max(0, Math.min(src.messages.length - 1, Number(upToIndex)));
     const clonedMessages = src.messages.slice(0, maxIdx + 1).map((m) => ({
       ...JSON.parse(JSON.stringify(m)),
@@ -1127,7 +1128,7 @@ class Store {
   }
 
   saveChat(chat) {
-    if (!chat || !chat.id) throw new Error("Gecersiz sohbet verisi.");
+    if (!chat || !chat.id) throw new Error(tMain("en", "store_invalid_chat"));
     const normalized = this._normalizeChat(chat);
     const payload = {
       ...normalized,

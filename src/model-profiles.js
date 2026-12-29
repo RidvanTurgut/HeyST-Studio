@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { isFile } = require("./paths");
 const { buildDefaultConfig, sanitizeConfig } = require("./config");
+const { tMain } = require("./i18n-main");
 
 const SAMPLE_CHUNK_BYTES = 65536; // 64 KB bas + 64 KB son
 
@@ -79,7 +80,7 @@ function detectModelFamily(fileName) {
   return "default";
 }
 
-function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb, baseConfig }) {
+function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb, baseConfig, lang = "en" }) {
   const def = baseConfig ? sanitizeConfig(baseConfig) : buildDefaultConfig();
   let actualSize = Number(fileSize || 0);
   let resolvedName = String(fileName || "");
@@ -112,29 +113,29 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
     runtime.ctxSize = 4096;
     runtime.kvCacheQuant = "q8_0";
     runtime.flashAttn = false;
-    note = "NVIDIA GPU algılanamadı — CPU uyumlu güvenli ayarlar uygulandı.";
+    note = tMain(lang, "prof_no_gpu");
   } else if (fileMb > 0) {
     const availForKvMb = vramMb - fileMb - 600;
     if (availForKvMb >= 4800) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 16384;
       runtime.kvCacheQuant = "q8_0";
-      note = "VRAM geniş — 16K bağlam, tam GPU ve q8_0 KV cache önerildi.";
+      note = tMain(lang, "prof_wide_vram");
     } else if (availForKvMb >= 2200) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;
       runtime.kvCacheQuant = "q8_0";
-      note = "Dengeli RTX ayarı — 8K bağlam, tam GPU ve q8_0 KV cache.";
+      note = tMain(lang, "prof_balanced");
     } else if (availForKvMb >= 900) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;
       runtime.kvCacheQuant = "q4_0";
-      note = "Sıkı VRAM — tam GPU + q4_0 KV cache ile 8K bağlam.";
+      note = tMain(lang, "prof_tight_vram");
     } else if (availForKvMb >= 200) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 4096;
       runtime.kvCacheQuant = "q4_0";
-      note = "Sınırda VRAM — kararlılık için 4K bağlam ve q4_0 KV cache.";
+      note = tMain(lang, "prof_border_vram");
     } else {
       const estLayers = Math.max(
         8,
@@ -143,10 +144,10 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
       runtime.gpuLayers = estLayers;
       runtime.ctxSize = 4096;
       runtime.kvCacheQuant = "q4_0";
-      note = `Model VRAM'ı aşıyor — kısmi GPU katmanı (-ngl ${estLayers}) ve 4K bağlam önerildi.`;
+      note = tMain(lang, "prof_over_vram", { layers: estLayers });
     }
   } else {
-    note = "Model boyutu belirlenemedi — dengeli varsayılan RTX ayarları önerildi.";
+    note = tMain(lang, "prof_unknown_size");
   }
 
   const family = detectModelFamily(resolvedName);

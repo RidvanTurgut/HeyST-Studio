@@ -53,7 +53,7 @@ function buildDefaultConfig() {
       autoStart: true,
       llmPort: 8080,
       modelsDir: "models",
-      userName: "Kullanici",
+      userName: "User",
       appLang: "",
       chatLang: "",
     },
@@ -254,7 +254,8 @@ function sanitizeConfig(raw) {
 function loadConfig(configPath) {
   try {
     if (isFile(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+      const rawText = fs.readFileSync(configPath, "utf-8").replace(/^\uFEFF/, "");
+      const parsed = JSON.parse(rawText);
       return sanitizeConfig(parsed);
     }
   } catch {
