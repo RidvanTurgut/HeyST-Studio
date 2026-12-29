@@ -16,6 +16,7 @@ const { pathToFileURL } = require("url");
 
 const { createPaths, ensureRuntimeDirs, applyNotContentIndexed, isFile } = require("./paths");
 const { loadConfig, toStorablePath, resolveStoredPath, sanitizeBackgroundSettings } = require("./config");
+const { tMain } = require("./i18n-main");
 const { Store } = require("./store");
 const { LlmHost } = require("./llm-host");
 const { readGgufChatMeta } = require("./gguf-meta");
@@ -127,6 +128,18 @@ function sendMain(channel, payload) {
   }
 }
 
+const SUPPORTED_APP_LANGS = ["en", "tr", "de", "es", "fr", "it", "pt", "ru", "zh-CN", "ja", "ko"];
+
+function detectSystemLang() {
+  try {
+    const raw = String((app && app.getLocale && app.getLocale()) || "").trim().toLowerCase();
+    if (raw.startsWith("zh")) return "zh-CN";
+    const two = raw.slice(0, 2);
+    if (SUPPORTED_APP_LANGS.includes(two)) return two;
+  } catch {}
+  return "en";
+}
+
 function enrichSnapshot(snapshot) {
   const snap = snapshot || (llm ? llm.getSnapshot() : null);
   if (!snap) return snap;
@@ -137,6 +150,7 @@ function enrichSnapshot(snapshot) {
     snap.config.appearance.background.fileName;
   return {
     ...snap,
+    systemLang: detectSystemLang(),
     globalBackgroundUrl: store && globalBgFile ? store.getBackgroundUrl(globalBgFile) : "",
   };
 }
@@ -179,20 +193,27 @@ function openLogsWindow() {
   logsWindow.loadFile(paths.logsHtmlPath);
 }
 
+function getUiLang() {
+  const cfgLang = llm && llm.config && llm.config.general && llm.config.general.appLang;
+  if (cfgLang && SUPPORTED_APP_LANGS.includes(cfgLang)) return cfgLang;
+  return detectSystemLang();
+}
+
 function refreshTrayMenu(snap) {
   if (!tray || isQuitting) return;
   const st = snap || llm.getSnapshot();
+  const lang = getUiLang();
   const label = st.llmRunning
-    ? `Aktif: ${st.loadedModelName || "Model"}`
+    ? `${tMain(lang, "tray_active")}: ${st.loadedModelName || "Model"}`
     : st.phase === "loading"
-    ? "Model yukleniyor..."
-    : "LLM kapali";
+    ? tMain(lang, "model_loading")
+    : tMain(lang, "tray_off");
 
   const menu = Menu.buildFromTemplate([
     { label: `HeyST Studio — ${label}`, enabled: false },
     { type: "separator" },
     {
-      label: "Pencereyi Goster",
+      label: tMain(lang, "tray_show"),
       click: () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           if (mainWindow.isMinimized()) mainWindow.restore();
@@ -202,17 +223,17 @@ function refreshTrayMenu(snap) {
       },
     },
     {
-      label: "LLM Durdur (VRAM Bosalt)",
+      label: tMain(lang, "tray_stop_vram"),
       enabled: st.llmRunning,
       click: () => llm.stopModel(),
     },
     {
-      label: "Loglar ve Durum",
+      label: tMain(lang, "tray_logs"),
       click: () => openLogsWindow(),
     },
     { type: "separator" },
     {
-      label: "Cikis",
+      label: tMain(lang, "tray_exit"),
       click: () => gracefulQuit(),
     },
   ]);
@@ -480,30 +501,46 @@ function registerIpc() {
   ipcMain.handle("store:list-chats", guard((charId) => store.listChats(charId)));
   ipcMain.handle("store:get-chat", guard((chatId) => store.getChat(chatId)));
   ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, getActiveUserName(), { translation: llm.config.translation })));
+  ipcMain.handle("store:create-group-chat", guard((opts) => {
+    try {
+      const chat = store.createGroupChat(opts, getActiveUserName(), { translation: llm.config.translation });
+      return { ok: true, chat };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+  ipcMain.handle("store:update-group-chat", guard((chatId, patch) => {
+    try {
+      const chat = store.updateGroupChat(chatId, patch);
+      return { ok: true, chat };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
   ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
   ipcMain.handle("store:export-chat", guard(async (chatId) => {
     const chat = store.getChat(chatId);
-    if (!chat) return { ok: false, error: "Sohbet bulunamadı." };
+    if (!chat) return { ok: false, error: tMain(getUiLang(), "main_0001") };
     const char = store.getCharacter(chat.characterId);
     const persona = getActivePersona();
     const charName = (char && char.name) || "Karakter";
     const userName =
       (persona && persona.name && persona.name.trim()) ||
       llm.config.general.userName ||
-      "Kullanıcı";
+      tMain(getUiLang(), "ui_0074");
     const safeBase = String(chat.title || charName || "sohbet")
       .replace(/[<>:"/\\|?*]+/g, "_")
       .trim()
       .slice(0, 48) || "sohbet";
 
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: "Sohbeti Dışa Aktar",
+      title: tMain(getUiLang(), "main_0002"),
       defaultPath: `${safeBase}.md`,
       filters: [
         { name: "Markdown (.md)", extensions: ["md"] },
-        { name: "Düz Metin (.txt)", extensions: ["txt"] },
+        { name: tMain(getUiLang(), "main_0003"), extensions: ["txt"] },
         { name: "JSON (.json)", extensions: ["json"] },
       ],
     });
@@ -521,17 +558,29 @@ function registerIpc() {
         if (typeof sw === "string") return sw;
         return sw.showTranslated && sw.translated ? sw.translated : sw.original || "";
       };
+      const charNameById = new Map();
+      if (chat.isGroup && Array.isArray(chat.characterIds)) {
+        for (const cid of chat.characterIds) {
+          const cObj = store.getCharacter(cid);
+          if (cObj) charNameById.set(cObj.id, cObj.name || "Karakter");
+        }
+      }
+      const getSpeakerName = (m) => {
+        if (m.role === "user") return userName;
+        if (m.characterId && charNameById.has(m.characterId)) {
+          return charNameById.get(m.characterId);
+        }
+        return charName;
+      };
       if (ext === ".txt") {
         out = `${chat.title || charName}\n${"=".repeat(32)}\n\n`;
         for (const m of chat.messages || []) {
-          const speaker = m.role === "user" ? userName : charName;
-          out += `[${speaker}]\n${getText(m)}\n\n`;
+          out += `[${getSpeakerName(m)}]\n${getText(m)}\n\n`;
         }
       } else {
         out = `# ${chat.title || charName}\n\n`;
         for (const m of chat.messages || []) {
-          const speaker = m.role === "user" ? userName : charName;
-          out += `**${speaker}:**\n\n${getText(m)}\n\n---\n\n`;
+          out += `**${getSpeakerName(m)}:**\n\n${getText(m)}\n\n---\n\n`;
         }
       }
     }
@@ -683,13 +732,13 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("packs:install", guard((opts) => {
     try {
       const packId = String((opts && opts.packId) || "").trim();
-      const lang = String((opts && opts.lang) || "tr").toLowerCase() === "en" ? "en" : "tr";
+      const lang = String((opts && opts.lang) || "en").toLowerCase() === "tr" ? "tr" : "en";
       const startChat = Boolean(opts && opts.startChat);
       const saveToLibrary = Boolean(opts && opts.saveToLibrary);
       const thumbDataUrl = String((opts && opts.thumbDataUrl) || "");
       const pack = getRoleplayPack(packId);
       if (!pack) {
-        return { ok: false, error: "Roleplay paketi bulunamadı." };
+        return { ok: false, error: tMain(getUiLang(), "main_0004") };
       }
 
       const defaultMap = loadDefaultVisualsMap(paths.packVisualsDefaultPath);
@@ -697,7 +746,7 @@ function cleanupOldOverrideMedia(oldOv) {
       const { effective } = getEffectiveVisuals(pack, defaultMap, overrideMap);
       const payload = buildPackInstallPayload(packId, lang, effective);
       if (!payload) {
-        return { ok: false, error: "Roleplay paketi bulunamadı." };
+        return { ok: false, error: tMain(getUiLang(), "main_0004") };
       }
 
       const visualClone = cloneVisualForCharacter(effective, thumbDataUrl);
@@ -772,7 +821,7 @@ function cleanupOldOverrideMedia(oldOv) {
     try {
       const packId = String((opts && opts.packId) || "").trim();
       const pack = getRoleplayPack(packId);
-      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+      if (!pack) return { ok: false, error: tMain(getUiLang(), "main_0005") };
 
       const overrides = readPackOverrides();
       const oldOv = overrides[packId] || null;
@@ -808,7 +857,7 @@ function cleanupOldOverrideMedia(oldOv) {
     try {
       const packId = String((opts && opts.packId) || "").trim();
       const pack = getRoleplayPack(packId);
-      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+      if (!pack) return { ok: false, error: tMain(getUiLang(), "main_0005") };
 
       const overrides = readPackOverrides();
       const oldOv = overrides[packId] || null;
@@ -835,22 +884,22 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("packs:save-default-visual", guard((opts) => {
     try {
       if (paths.isPackaged) {
-        return { ok: false, error: "Yalnızca geliştirme modunda varsayılan paket görseli gömülebilir." };
+        return { ok: false, error: tMain(getUiLang(), "main_0006") };
       }
       const packId = String((opts && opts.packId) || "").trim();
       const pack = getRoleplayPack(packId);
-      if (!pack) return { ok: false, error: "Paket bulunamadı." };
+      if (!pack) return { ok: false, error: tMain(getUiLang(), "main_0005") };
       if (opts && opts.avatarFile) {
         return {
           ok: false,
-          error: "Varsayılan paket görseli olarak yalnızca yerleşik hazır galeri görseli gömülebilir.",
+          error: tMain(getUiLang(), "main_0007"),
         };
       }
       const bg = sanitizeBackgroundSettings(opts && opts.background, true);
       if (bg.mode === "custom") {
         return {
           ok: false,
-          error: "Varsayılan paket arka planı olarak yalnızca hazır sahne, ambiyans veya düz ton gömülebilir.",
+          error: tMain(getUiLang(), "main_0008"),
         };
       }
       if (bg.mode === "inherit") bg.mode = "solid";
@@ -891,11 +940,11 @@ function cleanupOldOverrideMedia(oldOv) {
   })));
 
   ipcMain.handle("media:pick-image-data", guard(async (opts) => {
-    const title = String((opts && opts.title) || "Görsel Seç");
+    const title = String((opts && opts.title) || tMain(getUiLang(), "ui_0106"));
     const res = await dialog.showOpenDialog(mainWindow, {
       title,
       properties: ["openFile"],
-      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0009"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     const fp = res.filePaths[0];
@@ -914,10 +963,10 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("media:read-builtin-data-url", guard((opts) => {
     const kind = (opts && opts.kind) === "background" ? "background" : "avatar";
     const safeName = path.basename(String((opts && opts.fileName) || "").trim());
-    if (!safeName) return { ok: false, error: "Geçersiz dosya adı." };
+    if (!safeName) return { ok: false, error: tMain(getUiLang(), "main_0010") };
     const baseDir = kind === "background" ? paths.builtinBackgroundsDir : paths.builtinAvatarsDir;
     const full = path.join(baseDir, safeName);
-    if (!isFile(full)) return { ok: false, error: "Hazır görsel bulunamadı." };
+    if (!isFile(full)) return { ok: false, error: tMain(getUiLang(), "main_0011") };
     try {
       return { ok: true, fileName: safeName, dataUrl: fileToDataUrl(full) };
     } catch (err) {
@@ -927,7 +976,7 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("avatar:read-data-url", guard((fileName) => {
     const full = store.resolveAvatarPath(fileName);
-    if (!full) return { ok: false, error: "Avatar dosyası bulunamadı." };
+    if (!full) return { ok: false, error: tMain(getUiLang(), "main_0012") };
     try {
       return { ok: true, fileName: path.basename(full), dataUrl: fileToDataUrl(full) };
     } catch (err) {
@@ -943,14 +992,14 @@ function cleanupOldOverrideMedia(oldOv) {
 
       if (opts && opts.originalDataUrl) {
         const parsedOrig = dataUrlToBuffer(opts.originalDataUrl);
-        if (!parsedOrig) return { ok: false, error: "Geçersiz orijinal görsel verisi." };
+        if (!parsedOrig) return { ok: false, error: tMain(getUiLang(), "main_0013") };
         avatarFile = store.saveAvatarBuffer(parsedOrig.buffer, parsedOrig.ext, kind);
       }
 
       let thumbFile = "";
       if (opts && opts.thumbDataUrl) {
         const parsedThumb = dataUrlToBuffer(opts.thumbDataUrl);
-        if (!parsedThumb) return { ok: false, error: "Geçersiz kırpılmış görsel verisi." };
+        if (!parsedThumb) return { ok: false, error: tMain(getUiLang(), "main_0014") };
         thumbFile = store.saveAvatarBuffer(parsedThumb.buffer, ".png", `${kind}_thumb`);
       }
 
@@ -970,9 +1019,9 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("bg:pick-image", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Sahne Arka Plan Görseli Seç",
+      title: tMain(getUiLang(), "main_0015"),
       properties: ["openFile"],
-      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0009"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     try {
@@ -987,9 +1036,9 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("char:pick-avatar", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Avatar Görseli Seç",
+      title: tMain(getUiLang(), "main_0016"),
       properties: ["openFile"],
-      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0009"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     const fileName = store.saveAvatarFromFile(res.filePaths[0], "char");
@@ -998,11 +1047,11 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("card:import-dialog", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Karakter Kartı İçe Aktar (.png / .json)",
+      title: tMain(getUiLang(), "main_0017"),
       properties: ["openFile"],
       filters: [
-        { name: "SillyTavern Kartları", extensions: ["png", "json"] },
-        { name: "Tüm Dosyalar", extensions: ["*"] },
+        { name: tMain(getUiLang(), "main_0018"), extensions: ["png", "json"] },
+        { name: tMain(getUiLang(), "main_0019"), extensions: ["*"] },
       ],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
@@ -1022,7 +1071,7 @@ function cleanupOldOverrideMedia(oldOv) {
         typeof rawData === "string"
           ? Buffer.from(rawData, "base64")
           : Buffer.from(rawData || []);
-      if (!buf.length) throw new Error("Boş dosya bırakıldı.");
+      if (!buf.length) throw new Error(tMain(getUiLang(), "main_0020"));
       const parsed = parseCharacterCardBuffer(buf, fileName);
       return importParsedCard(parsed);
     } catch (err) {
@@ -1035,16 +1084,16 @@ function cleanupOldOverrideMedia(oldOv) {
       const charId = opts && opts.characterId;
       const format = String((opts && opts.format) || "png").toLowerCase() === "json" ? "json" : "png";
       const character = store.getCharacter(charId);
-      if (!character) return { ok: false, error: "Dışa aktarılacak karakter bulunamadı." };
+      if (!character) return { ok: false, error: tMain(getUiLang(), "main_0021") };
 
       const defaultName = `${safeFileStem(character.name)}.${format}`;
       const res = await dialog.showSaveDialog(mainWindow, {
-        title: `Karakter Kartını Dışa Aktar (.${format})`,
+        title: tMain(getUiLang(), "main_0022", { v0: format }),
         defaultPath: defaultName,
         filters:
           format === "png"
-            ? [{ name: "PNG Karakter Kartı", extensions: ["png"] }]
-            : [{ name: "JSON Karakter Kartı", extensions: ["json"] }],
+            ? [{ name: tMain(getUiLang(), "main_0023"), extensions: ["png"] }]
+            : [{ name: tMain(getUiLang(), "main_0024"), extensions: ["json"] }],
       });
       if (res.canceled || !res.filePath) return { ok: false, canceled: true };
 
@@ -1117,7 +1166,7 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("persona:set-active", guard((id) => {
     const target = store.getPersona(id);
-    if (!target) return { ok: false, error: "Persona bulunamadı." };
+    if (!target) return { ok: false, error: tMain(getUiLang(), "main_0025") };
     llm.updateConfig(
       mergeConfig({
         activePersonaId: target.id,
@@ -1129,9 +1178,9 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("persona:pick-avatar", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Persona Avatarı Seç",
+      title: tMain(getUiLang(), "main_0026"),
       properties: ["openFile"],
-      filters: [{ name: "Görseller", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0009"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     const fileName = store.saveAvatarFromFile(res.filePaths[0], "persona");
@@ -1145,9 +1194,9 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("lore:import-dialog", guard(async (characterId = "") => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Lorebook / World Info İçe Aktar (.json)",
+      title: tMain(getUiLang(), "main_0027"),
       properties: ["openFile"],
-      filters: [{ name: "JSON Dosyaları", extensions: ["json"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0028"), extensions: ["json"] }],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
     try {
@@ -1163,9 +1212,9 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("lore:export-dialog", guard(async (characterId = "") => {
     const entries = store.listLoreEntries(characterId || "");
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: "Lorebook / World Info Dışa Aktar (.json)",
+      title: tMain(getUiLang(), "main_0029"),
       defaultPath: "heyst-lorebook.json",
-      filters: [{ name: "JSON Dosyaları", extensions: ["json"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0028"), extensions: ["json"] }],
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
     try {
@@ -1195,26 +1244,259 @@ function cleanupOldOverrideMedia(oldOv) {
     }
   }));
 
-  ipcMain.handle("translate:local-status", guard(() => translator.getLocalStatus()));
-  ipcMain.handle("translate:local-download", guard(async () => {
-    return translator.downloadLocalModels((st) => sendMain("translate:local-progress", st));
+  ipcMain.handle("translate:local-status", guard((lang) => {
+    const target = String(lang || (llm.config.translation && llm.config.translation.userLang) || "tr");
+    return translator.getLocalStatus(target);
   }));
-  ipcMain.handle("translate:local-delete", guard(async () => {
-    const res = await translator.deleteLocalModels();
-    sendMain("translate:local-progress", translator.getLocalStatus());
+  ipcMain.handle("translate:local-download", guard(async (lang) => {
+    const target = String(lang || (llm.config.translation && llm.config.translation.userLang) || "tr");
+    return translator.downloadLocalModels((st) => sendMain("translate:local-progress", st), target);
+  }));
+  ipcMain.handle("translate:local-delete", guard(async (lang) => {
+    const target = String(lang || (llm.config.translation && llm.config.translation.userLang) || "tr");
+    const res = await translator.deleteLocalModels(target);
+    sendMain("translate:local-progress", translator.getLocalStatus(target));
     return res;
   }));
 
+  function looksNonEnglish(text) {
+    const s = String(text || "");
+    if (!s.trim()) return false;
+    if (/[çğıöşüÇĞİÖŞÜäöüßÄÖÜéèêëàâîïôùûñáíóúА-Яа-яЁё一-龥ぁ-んァ-ン가-힣؀-ۿ]/.test(s)) {
+      return true;
+    }
+    return /\b(ben|sen|ve|bir|bu|icin|ama|degil|merhaba|selam|nasil|neden|burada|orada)\b/i.test(s);
+  }
+
+  function hashCharPromptFields(c) {
+    const payload = [
+      c && c.description,
+      c && c.personality,
+      c && c.scenario,
+      c && c.systemPrompt,
+      c && c.mesExample,
+      c && c.postHistoryInstructions,
+    ].map((x) => String(x || "")).join("\n||\n");
+    return crypto.createHash("sha256").update(payload, "utf-8").digest("hex").slice(0, 24);
+  }
+
+  async function resolveCharacterForModel(charObj, trCfg) {
+    if (!charObj) return charObj;
+    const needsEn =
+      trCfg &&
+      (trCfg.mode === "both" || trCfg.mode === "incoming") &&
+      String(trCfg.modelLang || "en").toLowerCase() === "en";
+    if (!needsEn) return charObj;
+
+    // 1) Hazir paket karakteriyse dogrudan paketin EN surumunu kullan (sifir gecikme)
+    if (charObj.sourcePackId) {
+      const pack = getRoleplayPack(charObj.sourcePackId);
+      const enLoc = pack && pack.locales && pack.locales.en;
+      if (enLoc) {
+        return {
+          ...charObj,
+          description: enLoc.description || charObj.description || "",
+          personality: enLoc.personality || charObj.personality || "",
+          scenario: enLoc.scenario || charObj.scenario || "",
+          systemPrompt: enLoc.systemPrompt || charObj.systemPrompt || "",
+          mesExample: enLoc.mesExample || charObj.mesExample || "",
+          postHistoryInstructions: enLoc.postHistoryInstructions || charObj.postHistoryInstructions || "",
+        };
+      }
+    }
+
+    // 2) Ozel / kullanici karakteri: Ingilizce disi ise bir kez cevirip enCache altinda sakla
+    const fields = ["description", "personality", "scenario", "systemPrompt", "mesExample", "postHistoryInstructions"];
+    const combined = fields.map((f) => String(charObj[f] || "")).join("\n");
+    if (!looksNonEnglish(combined)) return charObj;
+
+    const hash = hashCharPromptFields(charObj);
+    if (charObj.enCache && charObj.enCache.hash === hash) {
+      const patched = { ...charObj };
+      for (const f of fields) {
+        if (typeof charObj.enCache[f] === "string" && charObj.enCache[f].trim()) {
+          patched[f] = charObj.enCache[f];
+        }
+      }
+      return patched;
+    }
+
+    const cache = { hash, updatedAt: Date.now() };
+    const patched = { ...charObj };
+    for (const f of fields) {
+      const val = String(charObj[f] || "").trim();
+      if (!val || !looksNonEnglish(val)) {
+        cache[f] = val;
+        continue;
+      }
+      try {
+        const translated = await translator.translate(val, {
+          sourceLang: "auto",
+          targetLang: "en",
+          config: trCfg,
+        });
+        if (translated && translated.trim()) {
+          cache[f] = translated.trim();
+          patched[f] = translated.trim();
+        }
+      } catch (err) {
+        llm.log(`Karakter EN onbellek cevirisi basarisiz (${charObj.name}.${f}): ${err.message || err}`);
+      }
+    }
+    try {
+      store.saveCharacterEnCache(charObj.id, cache);
+    } catch {}
+    return patched;
+  }
+
+  function matchPackGreetingToEnglish(text, charObj, userName) {
+    if (!charObj || !charObj.sourcePackId) return "";
+    const pack = getRoleplayPack(charObj.sourcePackId);
+    if (!pack || !pack.locales || !pack.locales.tr || !pack.locales.en) return "";
+    const trList = [pack.locales.tr.firstMessage, ...(pack.locales.tr.alternateGreetings || [])].filter(Boolean);
+    const enList = [pack.locales.en.firstMessage, ...(pack.locales.en.alternateGreetings || [])].filter(Boolean);
+    const replaceVars = (s) =>
+      String(s || "")
+        .replace(/\{\{char\}\}/gi, charObj.name || "Character")
+        .replace(/\{\{user\}\}/gi, userName || "User");
+    const norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
+    const targetNorm = norm(text);
+    for (let i = 0; i < trList.length && i < enList.length; i++) {
+      if (norm(replaceVars(trList[i])) === targetNorm) {
+        return replaceVars(enList[i]);
+      }
+    }
+    return "";
+  }
+
+  async function normalizeHistoryMessagesForEnglish(rawMessages, chatObj, charCandidates, trCfg, userName) {
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) return rawMessages;
+    const needsEn =
+      trCfg &&
+      (trCfg.mode === "both" || trCfg.mode === "incoming") &&
+      String(trCfg.modelLang || "en").toLowerCase() === "en";
+    if (!needsEn) return rawMessages;
+
+    let chatDirty = false;
+    const out = [];
+    for (const m of rawMessages) {
+      const item = { ...m };
+      const content = String(item.content || "");
+      if (content.trim() && looksNonEnglish(content)) {
+        let enText = "";
+        for (const c of charCandidates) {
+          enText = matchPackGreetingToEnglish(content, c, userName);
+          if (enText) break;
+        }
+        if (!enText) {
+          try {
+            const trRes = await translator.translate(content, {
+              sourceLang: "auto",
+              targetLang: "en",
+              config: trCfg,
+            });
+            if (trRes && trRes.trim()) enText = trRes.trim();
+          } catch (err) {
+            llm.log(`Gecmis mesaj EN cevirisi basarisiz: ${err.message || err}`);
+          }
+        }
+        if (enText) {
+          item.content = enText;
+          if (chatObj && item.msgId && Array.isArray(chatObj.messages)) {
+            const targetMsg = chatObj.messages.find((x) => x && x.id === item.msgId);
+            if (targetMsg && Array.isArray(targetMsg.swipes)) {
+              const swIdx = targetMsg.activeSwipe || 0;
+              const cur = targetMsg.swipes[swIdx];
+              if (cur && typeof cur === "object") {
+                cur.modelEn = enText;
+                chatDirty = true;
+              } else if (typeof cur === "string") {
+                targetMsg.swipes[swIdx] = {
+                  original: cur,
+                  translated: "",
+                  showTranslated: false,
+                  originalLang: "",
+                  translatedLang: "",
+                  modelEn: enText,
+                };
+                chatDirty = true;
+              }
+            }
+          }
+        }
+      }
+      out.push(item);
+    }
+
+    if (chatDirty && chatObj) {
+      try {
+        store.saveChat(chatObj);
+      } catch {}
+    }
+    return out;
+  }
+
   // Canli sohbet akisi
-  ipcMain.handle("chat:send", guard((payload) => {
+  ipcMain.handle("chat:send", guard(async (payload) => {
     const persona = getActivePersona();
-    const charId = payload && payload.character ? payload.character.id : "";
-    const loreEntries = store.listLoreEntries(charId);
+    const userName = (persona && persona.name && persona.name.trim()) || llm.config.general.userName || "User";
+    const trCfg = llm.config.translation || {};
+    const chatId = payload && payload.chatId ? String(payload.chatId) : "";
+    const chatObj = chatId ? store.getChat(chatId) : null;
+    const isGroup = Boolean(chatObj && chatObj.isGroup && Array.isArray(chatObj.characterIds) && chatObj.characterIds.length >= 2);
+
+    let activeChar = payload && payload.character ? payload.character : null;
+    let groupContext = null;
+    let loreEntries = [];
+    let rawParticipants = [];
+
+    if (isGroup) {
+      rawParticipants = chatObj.characterIds.map((id) => store.getCharacter(id)).filter(Boolean);
+      const requestedId = (activeChar && activeChar.id) || (payload && payload.characterId) || "";
+      activeChar = rawParticipants.find((p) => p.id === requestedId) || rawParticipants[0] || activeChar;
+      const seenLore = new Set();
+      for (const cid of chatObj.characterIds) {
+        for (const entry of store.listLoreEntries(cid)) {
+          if (entry && entry.id && !seenLore.has(entry.id)) {
+            seenLore.add(entry.id);
+            loreEntries.push(entry);
+          }
+        }
+      }
+      const resolvedParticipants = await Promise.all(
+        rawParticipants.map((p) => resolveCharacterForModel(p, trCfg))
+      );
+      activeChar = resolvedParticipants.find((p) => p && activeChar && p.id === activeChar.id) || resolvedParticipants[0] || activeChar;
+      groupContext = {
+        isGroup: true,
+        participants: resolvedParticipants,
+        scenario: (chatObj.groupSettings && chatObj.groupSettings.scenario) || "",
+      };
+    } else {
+      const charId = activeChar ? activeChar.id : "";
+      const freshChar = charId ? store.getCharacter(charId) : null;
+      const charForModel = freshChar || activeChar;
+      if (charForModel) rawParticipants = [charForModel];
+      activeChar = await resolveCharacterForModel(charForModel, trCfg);
+      loreEntries = store.listLoreEntries(charId);
+    }
+
+    const normalizedHistory = await normalizeHistoryMessagesForEnglish(
+      payload && payload.messages,
+      chatObj,
+      rawParticipants,
+      trCfg,
+      userName
+    );
+
     llm.streamChat(
       {
         ...payload,
+        character: activeChar,
+        messages: normalizedHistory,
         persona,
         loreEntries,
+        groupContext,
       },
       {
         onDelta: (d) => sendMain("chat:delta", d),
@@ -1317,7 +1599,7 @@ function cleanupOldOverrideMedia(oldOv) {
       ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
       : "";
     if (!modelResolved || !isFile(modelResolved)) {
-      return { ok: false, error: "Kaydedilecek geçerli bir model dosyası seçili değil." };
+      return { ok: false, error: tMain(getUiLang(), "main_0030") };
     }
     const nextCfg = mergeConfig({
       runtime: (payload && payload.runtime) || llm.config.runtime,
@@ -1336,7 +1618,7 @@ function cleanupOldOverrideMedia(oldOv) {
       ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
       : "";
     if (!modelResolved || !isFile(modelResolved)) {
-      return { ok: false, error: "Seçili model dosyası bulunamadı." };
+      return { ok: false, error: tMain(getUiLang(), "main_0031") };
     }
     const deleted = profileStore.deleteForModelFile(modelResolved);
     const snap = llm.getSnapshot();
@@ -1366,9 +1648,9 @@ function cleanupOldOverrideMedia(oldOv) {
   ipcMain.handle("backup:create-dialog", guard(async (selectedModules) => {
     const defaultName = `heyst-backup-${formatTimestampCompact()}.stbak`;
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: "Yedek Oluştur (.stbak)",
+      title: tMain(getUiLang(), "ui_0290"),
       defaultPath: path.join(paths.backupsDir, defaultName),
-      filters: [{ name: "HeyST Studio Yedeği (.stbak)", extensions: ["stbak"] }],
+      filters: [{ name: tMain(getUiLang(), "main_0032"), extensions: ["stbak"] }],
     });
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
     try {
@@ -1383,12 +1665,12 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("backup:inspect-dialog", guard(async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: "Geri Yüklenecek Yedek Dosyasını Seç (.stbak)",
+      title: tMain(getUiLang(), "main_0033"),
       defaultPath: paths.backupsDir,
       properties: ["openFile"],
       filters: [
-        { name: "HeyST Studio Yedeği (.stbak)", extensions: ["stbak"] },
-        { name: "Tüm Dosyalar", extensions: ["*"] },
+        { name: tMain(getUiLang(), "main_0032"), extensions: ["stbak"] },
+        { name: tMain(getUiLang(), "main_0019"), extensions: ["*"] },
       ],
     });
     if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
@@ -1401,7 +1683,7 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("backup:restore", guard(async (opts) => {
     if (llm.state.generating) {
-      return { ok: false, error: "Yanıt üretilirken geri yükleme yapılamaz. Önce durdurun." };
+      return { ok: false, error: tMain(getUiLang(), "main_0034") };
     }
     try {
       const filePath = String((opts && opts.filePath) || "");
@@ -1506,7 +1788,7 @@ function cleanupOldOverrideMedia(oldOv) {
       return setUpdateState({
         state: "error",
         hasUpdate: false,
-        error: res.error || "Güncelleme kontrol edilemedi.",
+        error: res.error || tMain(getUiLang(), "main_0035"),
       });
     }
     return setUpdateState({
@@ -1525,9 +1807,9 @@ function cleanupOldOverrideMedia(oldOv) {
   }));
 
   ipcMain.handle("updater:download-and-install", guard(async () => {
-    if (updateBusy) return { ok: false, error: "Güncelleme zaten indiriliyor." };
+    if (updateBusy) return { ok: false, error: tMain(getUiLang(), "main_0036") };
     if (!updateState.hasUpdate || !updateState.assetUrl) {
-      return { ok: false, error: "İndirilecek güncelleme paketi bulunamadı." };
+      return { ok: false, error: tMain(getUiLang(), "main_0037") };
     }
     updateBusy = true;
     try {
@@ -1607,7 +1889,7 @@ app.whenReady().then(() => {
   // Ilk acilista aktif persona yoksa varsayilan personayi sec
   const defaultPersona = store.getPersona(initialConfig.activePersonaId);
   if (defaultPersona && !initialConfig.activePersonaId) {
-    if (initialConfig.general.userName && defaultPersona.id === "persona_default" && defaultPersona.name === "Kullanıcı" && initialConfig.general.userName !== "Kullanici") {
+    if (initialConfig.general.userName && defaultPersona.id === "persona_default" && defaultPersona.name === tMain(getUiLang(), "ui_0074") && initialConfig.general.userName !== "Kullanici") {
       store.savePersona({ ...defaultPersona, name: initialConfig.general.userName });
     }
     llm.updateConfig(mergeConfig({ activePersonaId: defaultPersona.id }));

@@ -9,19 +9,48 @@ const USER_AGENT = "HeySTStudio/1.0";
 const LOCAL_MODELS = {
   "en-tr": "onnx-community/opus-mt-tc-big-en-tr",
   "tr-en": "onnx-community/opus-mt-tc-big-tr-en",
+  "en-de": "Xenova/opus-mt-en-de",
+  "de-en": "Xenova/opus-mt-de-en",
+  "en-es": "Xenova/opus-mt-en-es",
+  "es-en": "Xenova/opus-mt-es-en",
+  "en-fr": "Xenova/opus-mt-en-fr",
+  "fr-en": "Xenova/opus-mt-fr-en",
+  "en-it": "Xenova/opus-mt-en-it",
+  "it-en": "Xenova/opus-mt-it-en",
+  "en-ru": "Xenova/opus-mt-en-ru",
+  "ru-en": "Xenova/opus-mt-ru-en",
+  "en-zh": "Xenova/opus-mt-en-zh",
+  "zh-en": "Xenova/opus-mt-zh-en",
 };
 
+const ONLINE_OFFLINE_LANGS = ["tr", "de", "es", "fr", "it", "ru", "zh-CN"];
+
+function normalizeLocalLangCode(code) {
+  const c = String(code || "").trim().toLowerCase();
+  if (!c) return "tr";
+  if (c.startsWith("zh")) return "zh";
+  return c.slice(0, 2);
+}
+
 const SUPPORTED_LANGUAGES = [
-  { code: "tr", label: "Türkçe (tr)" },
-  { code: "en", label: "İngilizce (en)" },
-  { code: "de", label: "Almanca (de)" },
-  { code: "fr", label: "Fransızca (fr)" },
-  { code: "es", label: "İspanyolca (es)" },
-  { code: "ja", label: "Japonca (ja)" },
-  { code: "ru", label: "Rusça (ru)" },
-  { code: "it", label: "İtalyanca (it)" },
-  { code: "pt", label: "Portekizce (pt)" },
-  { code: "ko", label: "Korece (ko)" },
+  { code: "en", label: "English" },
+  { code: "tr", label: "Türkçe" },
+  { code: "de", label: "Deutsch" },
+  { code: "es", label: "Español" },
+  { code: "fr", label: "Français" },
+  { code: "it", label: "Italiano" },
+  { code: "pt", label: "Português" },
+  { code: "ru", label: "Русский" },
+  { code: "zh-CN", label: "中文 (简体)" },
+  { code: "ja", label: "日本語" },
+  { code: "ko", label: "한국어" },
+  { code: "ar", label: "العربية" },
+  { code: "pl", label: "Polski" },
+  { code: "nl", label: "Nederlands" },
+  { code: "uk", label: "Українська" },
+  { code: "vi", label: "Tiếng Việt" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "id", label: "Bahasa Indonesia" },
 ];
 
 function getDirSizeBytes(dirPath) {
@@ -150,20 +179,29 @@ class TranslatorService {
     return hasOnnxFiles(this._modelDirForPair(pair));
   }
 
-  getLocalStatus() {
-    const enTr = this.isPairInstalled("en-tr");
-    const trEn = this.isPairInstalled("tr-en");
-    const installed = enTr && trEn;
+  getLocalStatus(lang = "tr") {
+    const norm = normalizeLocalLangCode(lang);
+    const pairA = `en-${norm}`;
+    const pairB = `${norm}-en`;
+    const supported = Boolean(LOCAL_MODELS[pairA] && LOCAL_MODELS[pairB]);
+    const aInstalled = supported ? this.isPairInstalled(pairA) : false;
+    const bInstalled = supported ? this.isPairInstalled(pairB) : false;
+    const installed = supported && aInstalled && bInstalled;
     const sizeBytes = getDirSizeBytes(this.paths.translatorDir);
     return {
+      lang: norm,
+      supported,
       installed,
-      enTrInstalled: enTr,
-      trEnInstalled: trEn,
+      enTrInstalled: this.isPairInstalled("en-tr"),
+      trEnInstalled: this.isPairInstalled("tr-en"),
+      forwardInstalled: aInstalled,
+      reverseInstalled: bInstalled,
       sizeBytes,
       cacheDir: this.paths.translatorDir,
       downloading: this._downloading,
       progress: { ...this._downloadProgress },
       models: { ...LOCAL_MODELS },
+      supportedLangs: [...ONLINE_OFFLINE_LANGS],
     };
   }
 
@@ -181,7 +219,16 @@ class TranslatorService {
     return this._transformersMod;
   }
 
-  async downloadLocalModels(onProgress = () => {}) {
+  async downloadLocalModels(onProgress = () => {}, lang = "tr") {
+    const norm = normalizeLocalLangCode(lang);
+    const pairA = `en-${norm}`;
+    const pairB = `${norm}-en`;
+    if (!LOCAL_MODELS[pairA] || !LOCAL_MODELS[pairB]) {
+      return {
+        ok: false,
+        error: `Bu dil (${lang}) için yerel çeviri modeli tanımlı değil. Çevrimiçi çeviri kullanabilirsiniz.`,
+      };
+    }
     if (this._downloading) {
       return { ok: false, error: "Yerel çeviri modeli zaten indiriliyor." };
     }
@@ -194,11 +241,12 @@ class TranslatorService {
       file: "",
       error: "",
     };
-    onProgress(this.getLocalStatus());
+    onProgress(this.getLocalStatus(lang));
 
+    const upper = norm.toUpperCase();
     const pairs = [
-      { key: "en-tr", repo: LOCAL_MODELS["en-tr"], label: "İngilizce → Türkçe" },
-      { key: "tr-en", repo: LOCAL_MODELS["tr-en"], label: "Türkçe → İngilizce" },
+      { key: pairA, repo: LOCAL_MODELS[pairA], label: `EN → ${upper}` },
+      { key: pairB, repo: LOCAL_MODELS[pairB], label: `${upper} → EN` },
     ];
 
     try {
@@ -272,8 +320,8 @@ class TranslatorService {
         file: "",
         error: "",
       };
-      this.log("Yerel ceviri modelleri (EN<->TR) basariyla kuruldu.");
-      const status = this.getLocalStatus();
+      this.log(`Yerel ceviri modelleri (${pairA} / ${pairB}) basariyla kuruldu.`);
+      const status = this.getLocalStatus(lang);
       onProgress(status);
       return { ok: true, status };
     } catch (err) {
@@ -287,12 +335,12 @@ class TranslatorService {
         file: "",
         error: msg,
       };
-      onProgress(this.getLocalStatus());
+      onProgress(this.getLocalStatus(lang));
       return { ok: false, error: msg };
     }
   }
 
-  async deleteLocalModels() {
+  async deleteLocalModels(lang = "tr") {
     if (this._downloading) {
       return { ok: false, error: "İndirme devam ederken silinemez." };
     }
@@ -303,7 +351,7 @@ class TranslatorService {
           fs.rmSync(path.join(this.paths.translatorDir, entry), { recursive: true, force: true });
         }
       }
-      return { ok: true, status: this.getLocalStatus() };
+      return { ok: true, status: this.getLocalStatus(lang) };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
@@ -312,7 +360,7 @@ class TranslatorService {
   async _getLocalPipeline(pair) {
     if (!LOCAL_MODELS[pair]) {
       throw new Error(
-        `Yerel CPU çeviri modeli yalnızca İngilizce ↔ Türkçe (en↔tr) destekler (istenen: ${pair}).`
+        `Bu dil çifti (${pair}) için yerel CPU çeviri modeli desteklenmiyor.`
       );
     }
     if (!this.isPairInstalled(pair)) {
@@ -336,8 +384,13 @@ class TranslatorService {
   }
 
   async _translateLocalRaw(text, sourceLang, targetLang) {
-    const src = String(sourceLang || "").toLowerCase().slice(0, 2);
-    const tgt = String(targetLang || "").toLowerCase().slice(0, 2);
+    const tgt = normalizeLocalLangCode(targetLang);
+    let src = String(sourceLang || "").trim().toLowerCase();
+    if (!src || src === "auto") {
+      src = tgt === "en" ? "tr" : "en";
+    } else {
+      src = normalizeLocalLangCode(src);
+    }
     const pair = `${src}-${tgt}`;
     const pipe = await this._getLocalPipeline(pair);
     const chunks = splitLongText(text, 340);
@@ -512,13 +565,31 @@ class TranslatorService {
     if (provider === "local") {
       return this._translateLocalRaw(text, sourceLang, targetLang);
     }
-    if (provider === "libre") {
-      return this._translateLibreOrLingvaRaw(text, sourceLang, targetLang, cfg);
+    try {
+      if (provider === "libre") {
+        return await this._translateLibreOrLingvaRaw(text, sourceLang, targetLang, cfg);
+      }
+      if (provider === "deepl") {
+        return await this._translateDeepLRaw(text, sourceLang, targetLang, cfg);
+      }
+      return await this._translateGoogleRaw(text, sourceLang, targetLang);
+    } catch (onlineErr) {
+      // Internet kesintisi veya cevrimici hata: yerel ONNX modeli kuruluysa otomatik ona dus
+      const tgt = normalizeLocalLangCode(targetLang);
+      let src = String(sourceLang || "").trim().toLowerCase();
+      if (!src || src === "auto") {
+        src = normalizeLocalLangCode(cfg && cfg.modelLang ? cfg.modelLang : "en");
+        if (src === tgt) src = "en";
+      } else {
+        src = normalizeLocalLangCode(src);
+      }
+      const pair = `${src}-${tgt}`;
+      if (LOCAL_MODELS[pair] && this.isPairInstalled(pair)) {
+        this.log(`Cevrimici ceviri basarisiz (${onlineErr.message || onlineErr}), yerel modele geciliyor: ${pair}`);
+        return this._translateLocalRaw(text, src, tgt);
+      }
+      throw onlineErr;
     }
-    if (provider === "deepl") {
-      return this._translateDeepLRaw(text, sourceLang, targetLang, cfg);
-    }
-    return this._translateGoogleRaw(text, sourceLang, targetLang);
   }
 
   // *italik eylem* ve "diyalog" isaretlerini koruyarak ceviri yapar
@@ -581,6 +652,8 @@ class TranslatorService {
 module.exports = {
   TranslatorService,
   SUPPORTED_LANGUAGES,
+  ONLINE_OFFLINE_LANGS,
   LOCAL_MODELS,
+  normalizeLocalLangCode,
   tokenizeLineSegments,
 };

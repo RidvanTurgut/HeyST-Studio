@@ -27,10 +27,10 @@
 </head>
 <body>
   <div class="bar">
-    <div class="meta" id="meta">Yükleniyor...</div>
+    <div class="meta" id="meta" data-i18n="logs_loading">Yükleniyor...</div>
     <div style="display:flex;gap:6px">
-      <button id="btnRef">Yenile</button>
-      <button id="btnDir">Log Klasörü</button>
+      <button id="btnRef" data-i18n="resetBtn">Yenile</button>
+      <button id="btnDir" data-i18n="logs_folder">Log Klasörü</button>
     </div>
   </div>
   <div class="tabs">
@@ -39,17 +39,41 @@
   </div>
   <pre id="out"></pre>
 
+<script src="locales/tr.js"></script>
+<script src="locales/en.js"></script>
+<script src="locales/de.js"></script>
+<script src="locales/es.js"></script>
+<script src="locales/fr.js"></script>
+<script src="locales/it.js"></script>
+<script src="locales/pt.js"></script>
+<script src="locales/ru.js"></script>
+<script src="locales/zh-CN.js"></script>
+<script src="locales/ja.js"></script>
+<script src="locales/ko.js"></script>
+<script src="i18n.js"></script>
 <script>
   let activeTab = "app";
   let lastLogs = { app: "", llama: "" };
+  let activeLang = "en";
+  const I18n = window.HeystI18n;
 
   function renderMeta(st) {
+    if (I18n && st) {
+      const cfgLang = st.config && st.config.general && st.config.general.appLang;
+      activeLang = cfgLang || st.systemLang || "en";
+      I18n.applyTranslations(activeLang);
+    }
     const guard = st.jobGuardActive
-      ? "Job Object Aktif"
-      : (st.hasJobGuardBinary ? "Job Object Bekleniyor" : "Yedek (IPC + taskkill)");
+      ? (I18n ? I18n.t(activeLang, "logs_guard_active") : "Job Object Active")
+      : (st.hasJobGuardBinary
+          ? (I18n ? I18n.t(activeLang, "logs_guard_wait") : "Job Object Waiting")
+          : (I18n ? I18n.t(activeLang, "logs_guard_fallback") : "Fallback (IPC + taskkill)"));
+    const llmTxt = st.llmRunning
+      ? "PID " + st.llmPid + " (:" + st.activePort + ")"
+      : (I18n ? I18n.t(activeLang, "logs_off") : "Off");
+    const guardLbl = I18n ? I18n.t(activeLang, "logs_guard_label") : "Guard";
     document.getElementById("meta").textContent =
-      `LLM: ${st.llmRunning ? "PID " + st.llmPid + " (:" + st.activePort + ")" : "Kapalı"}  |  ` +
-      `Model: ${st.loadedModelName || "-"}  |  Koruma: ${guard}`;
+      `LLM: ${llmTxt}  |  Model: ${st.loadedModelName || "-"}  |  ${guardLbl}: ${guard}`;
   }
 
   function setTab(name) {

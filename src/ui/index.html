@@ -11,49 +11,49 @@
   <!-- Ozel ince ust baslik cubugu -->
   <header class="titlebar">
     <div class="tb-left">
-      <button id="btnToggleLeft" class="tb-icon-btn" title="Sol paneli aç/kapat" data-icon="menu"></button>
+      <button id="btnToggleLeft" class="tb-icon-btn" title="Sol paneli aç/kapat" data-icon="menu" data-i18n-title="ui_0001"></button>
       <div class="brand">
         <img class="brand-logo" src="assets/icon.png" alt="HeyST Studio" />
         <span class="brand-name">HeyST Studio</span>
       </div>
 
-      <button id="modelPill" class="model-pill" title="Model seç, değiştir veya indir">
+      <button id="modelPill" class="model-pill" title="Model seç, değiştir veya indir" data-i18n-title="ui_0002">
         <span id="modelDot" class="status-dot idle"></span>
         <span id="modelPillText">Model seçilmedi</span>
         <span class="pill-caret" data-icon="chevronDown" data-size="13"></span>
       </button>
 
-      <button id="btnStopVram" class="tb-chip hidden" title="Modeli durdur ve VRAM boşalt">VRAM Boşalt</button>
+      <button id="btnStopVram" class="tb-chip hidden" title="Modeli durdur ve VRAM boşalt" data-i18n-title="ui_0003" data-i18n="ui_0068">VRAM Boşalt</button>
     </div>
 
     <div class="tb-right">
-      <button id="btnUpdatePill" class="btn-update-pill hidden" title="Yeni sürüm hazır! Güncellemek için tıklayın">
+      <button id="btnUpdatePill" class="btn-update-pill hidden" title="Yeni sürüm hazır! Güncellemek için tıklayın" data-i18n-title="ui_0004">
         <span class="update-pill-dot"></span>
         <span id="btnUpdatePillText">Güncelleme Hazır</span>
       </button>
-      <button id="tbDownloadBadge" class="tb-dl-badge hidden" title="Aktif indirmeleri aç">
+      <button id="tbDownloadBadge" class="tb-dl-badge hidden" title="Aktif indirmeleri aç" data-i18n-title="ui_0005">
         <span id="tbDownloadRing"></span>
         <span id="tbDownloadText">0%</span>
       </button>
-      <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme">
+      <button id="btnOpenModels" class="tb-btn" title="Model Yöneticisi ve İndirme" data-i18n-title="ui_0006">
         <span data-icon="box" data-size="14"></span>
-        <span>Modeller</span>
+        <span data-i18n="models">Modeller</span>
       </button>
-      <button id="btnOpenBackup" class="tb-btn" title="Modüler .stbak Yedekleme ve Geri Yükleme">
+      <button id="btnOpenBackup" class="tb-btn" title="Modüler .stbak Yedekleme ve Geri Yükleme" data-i18n-title="ui_0007">
         <span data-icon="backup" data-size="14"></span>
-        <span>Yedek</span>
+        <span data-i18n="backup">Yedek</span>
       </button>
-      <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları">
+      <button id="btnOpenLogs" class="tb-btn" title="Motor ve uygulama logları" data-i18n-title="ui_0008">
         <span data-icon="logs" data-size="14"></span>
-        <span>Loglar</span>
+        <span data-i18n="logs">Loglar</span>
       </button>
-      <button id="btnZenMode" class="tb-icon-btn" title="Odak (Zen) Modu (Esc ile çık)" data-icon="zen" data-size="15"></button>
-      <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat" data-icon="settings" data-size="16"></button>
+      <button id="btnZenMode" class="tb-icon-btn" title="Odak (Zen) Modu (Esc ile çık)" data-icon="zen" data-size="15" data-i18n-title="ui_0009"></button>
+      <button id="btnToggleRight" class="tb-icon-btn" title="Sağ çekmeceyi aç/kapat" data-icon="settings" data-size="16" data-i18n-title="ui_0010"></button>
 
       <div class="win-controls">
-        <button id="winMin" class="win-btn" title="Küçült" data-icon="minimize" data-size="13"></button>
-        <button id="winMax" class="win-btn" title="Büyüt" data-icon="maximize" data-size="12"></button>
-        <button id="winClose" class="win-btn close" title="Kapat" data-icon="close" data-size="14"></button>
+        <button id="winMin" class="win-btn" title="Küçült" data-icon="minimize" data-size="13" data-i18n-title="ui_0011"></button>
+        <button id="winMax" class="win-btn" title="Büyüt" data-icon="maximize" data-size="12" data-i18n-title="ui_0012"></button>
+        <button id="winClose" class="win-btn close" title="Kapat" data-icon="close" data-size="14" data-i18n-title="ui_0013"></button>
       </div>
     </div>
   </header>
@@ -64,8 +64,8 @@
   <!-- Surukle-Birak Kart Ice Aktarma Katmani -->
   <div id="dropOverlay" class="drop-overlay hidden">
     <div class="drop-box">
-      <div class="drop-title">Karakter Kartını Bırak</div>
-      <div class="drop-sub">SillyTavern V2 / V3 (.png) veya .json kart dosyası içe aktarılır</div>
+      <div class="drop-title" data-i18n="ui_0070">Karakter Kartını Bırak</div>
+      <div class="drop-sub" data-i18n="ui_0071">SillyTavern V2 / V3 (.png) veya .json kart dosyası içe aktarılır</div>
     </div>
   </div>
 
@@ -76,21 +76,26 @@
       <div class="sidebar-top">
         <button id="btnNewChat" class="btn primary full icon-btn">
           <span data-icon="plus" data-size="14"></span>
-          <span>Yeni Sohbet</span>
+          <span data-i18n="newChat">Yeni Sohbet</span>
+        </button>
+        <button id="btnNewGroupChat" class="btn full icon-btn" style="margin-top:6px" title="2–4 karakterle yeni grup sohbeti başlat (Deneysel)" data-i18n-title="ui_0014">
+          <span data-icon="users" data-size="14"></span>
+          <span data-i18n="groupChat">Grup Sohbeti</span>
+          <span class="exp-badge compact" data-i18n="experimental">Deneysel</span>
         </button>
         <button id="btnOpenShowcase" class="btn full icon-btn" style="margin-top:6px">
           <span data-icon="grid" data-size="14"></span>
-          <span>Karakter Vitrini</span>
+          <span data-i18n="showcase">Karakter Vitrini</span>
         </button>
       </div>
 
       <div class="sidebar-section">
         <div class="sec-head">
-          <span>SON KARAKTERLER</span>
+          <span data-i18n="recentChars">SON KARAKTERLER</span>
           <div class="sec-actions">
-            <button id="btnImportCardSidebar" class="link-btn" title="SillyTavern .png / .json kart içe aktar">İçe Aktar</button>
+            <button id="btnImportCardSidebar" class="link-btn" title="SillyTavern .png / .json kart içe aktar" data-i18n-title="ui_0015" data-i18n="ui_0072">İçe Aktar</button>
             <span class="sep-dot">·</span>
-            <button id="btnNewChar" class="link-btn">+ Ekle</button>
+            <button id="btnNewChar" class="link-btn" data-i18n="ui_0073">+ Ekle</button>
           </div>
         </div>
         <div id="charList" class="recent-char-grid"></div>
@@ -98,23 +103,23 @@
 
       <div class="sidebar-section flex-grow">
         <div class="sec-head">
-          <span>SOHBETLER</span>
+          <span data-i18n="chatsTitle">SOHBETLER</span>
           <span id="chatHistoryCount" class="muted" style="font-weight:500;letter-spacing:0"></span>
         </div>
         <div class="search-field">
           <span class="search-ico" data-icon="search" data-size="13"></span>
-          <input type="text" id="chatSearchInput" placeholder="Sohbet veya karakter ara..." />
+          <input type="text" id="chatSearchInput" data-i18n-placeholder="searchChatPlaceholder" placeholder="Sohbet veya karakter ara..." />
         </div>
         <div id="chatList" class="nav-list"></div>
       </div>
 
       <!-- Hizli Aktif Persona Karti -->
-      <div id="sidebarPersonaCard" class="sidebar-persona-card" title="Aktif personayı değiştir veya düzenle">
+      <div id="sidebarPersonaCard" class="sidebar-persona-card" title="Aktif personayı değiştir veya düzenle" data-i18n-title="ui_0016">
         <div id="sidebarPersonaAvatar" class="mini-avatar lg circle">K</div>
         <div class="sidebar-persona-info">
           <div class="sidebar-persona-top">
             <span id="sidebarPersonaName" class="sidebar-persona-name">Kullanıcı</span>
-            <span class="sidebar-persona-badge">Persona</span>
+            <span class="sidebar-persona-badge" data-i18n="ui_0075">Persona</span>
           </div>
           <div id="sidebarPersonaDesc" class="sidebar-persona-desc muted">Roleplay kimliğini yönet</div>
         </div>
@@ -135,9 +140,9 @@
       </div>
 
       <!-- Zen Modu cikis dugmesi -->
-      <button id="btnExitZen" class="zen-exit-btn hidden" title="Odak Modundan Çık (Esc)">
+      <button id="btnExitZen" class="zen-exit-btn hidden" title="Odak Modundan Çık (Esc)" data-i18n-title="ui_0017">
         <span data-icon="zenExit" data-size="14"></span>
-        <span>Odak Modundan Çık</span>
+        <span data-i18n="ui_0078">Odak Modundan Çık</span>
       </button>
 
       <!-- Kalici motor/model uyari cubugu -->
@@ -149,19 +154,19 @@
           <div class="empty-stage-card">
             <img class="empty-brand-logo" src="assets/icon.png" alt="HeyST Studio" />
             <h2>HeyST Studio</h2>
-            <p class="muted">Başlamak için sol panelden bir sohbet seçin veya Karakter Vitrini'nden yeni bir hikaye başlatın.</p>
+            <p class="muted" data-i18n="ui_0079">Başlamak için sol panelden bir sohbet seçin veya Karakter Vitrini'nden yeni bir hikaye başlatın.</p>
             <div class="empty-stage-actions">
               <button id="btnEmptyOpenPacks" type="button" class="btn primary icon-btn">
                 <span data-icon="sparkles" data-size="14"></span>
-                <span>Hazır Roleplay Paketleri</span>
+                <span data-i18n="ui_0080">Hazır Roleplay Paketleri</span>
               </button>
               <button id="btnEmptyOpenShowcase" type="button" class="btn icon-btn">
                 <span data-icon="grid" data-size="14"></span>
-                <span>Karakter Vitrini</span>
+                <span data-i18n="showcase">Karakter Vitrini</span>
               </button>
               <button id="btnEmptyNewChar" type="button" class="btn icon-btn">
                 <span data-icon="plus" data-size="14"></span>
-                <span>Yeni Karakter</span>
+                <span data-i18n="ui_0081">Yeni Karakter</span>
               </button>
             </div>
           </div>
@@ -177,44 +182,55 @@
               </div>
             </div>
             <div class="chat-header-actions">
-              <button id="btnSearchChat" class="btn sm" title="Sohbet içinde ara (Ctrl+F)">Ara</button>
-              <button id="btnExportChat" class="btn sm" title="Sohbeti .md / .txt / .json olarak dışa aktar">Dışa Aktar</button>
+              <button id="btnSearchChat" class="btn sm" title="Sohbet içinde ara (Ctrl+F)" data-i18n-title="ui_0018" data-i18n="searchBtn">Ara</button>
+              <button id="btnExportChat" class="btn sm" title="Sohbeti .md / .txt / .json olarak dışa aktar" data-i18n-title="ui_0019" data-i18n="exportBtn">Dışa Aktar</button>
+              <button id="btnEditGroup" class="btn sm icon-btn hidden" title="Grup üyelerini, sırayı ve ortak sahneyi düzenle" data-i18n-title="ui_0020">
+                <span data-icon="users" data-size="13"></span>
+                <span data-i18n="editGroupBtn">Grubu Düzenle</span>
+              </button>
               <button id="btnEditChar" class="btn sm icon-btn">
                 <span data-icon="edit" data-size="13"></span>
-                <span>Düzenle</span>
+                <span data-i18n="editBtn">Düzenle</span>
               </button>
               <button id="btnResetChat" class="btn sm icon-btn">
                 <span data-icon="refresh" data-size="13"></span>
-                <span>Yenile</span>
+                <span data-i18n="resetBtn">Yenile</span>
               </button>
             </div>
           </div>
 
           <div id="msgSearchBar" class="chat-search-bar hidden">
-            <input id="msgSearchInput" type="text" placeholder="Bu sohbette mesaj ara..." />
+            <input id="msgSearchInput" type="text" placeholder="Bu sohbette mesaj ara..." / data-i18n-placeholder="ui_0021">
             <span id="msgSearchCount" class="muted">0 / 0</span>
-            <button id="btnMsgSearchPrev" class="btn sm" title="Önceki eşleşme">↑</button>
-            <button id="btnMsgSearchNext" class="btn sm" title="Sonraki eşleşme">↓</button>
-            <button id="btnMsgSearchClose" class="btn sm" title="Kapat (Esc)">✕</button>
+            <button id="btnMsgSearchPrev" class="btn sm" title="Önceki eşleşme" data-i18n-title="ui_0022">↑</button>
+            <button id="btnMsgSearchNext" class="btn sm" title="Sonraki eşleşme" data-i18n-title="ui_0023">↓</button>
+            <button id="btnMsgSearchClose" class="btn sm" title="Kapat (Esc)" data-i18n-title="ui_0024">✕</button>
           </div>
 
           <div id="messageList" class="message-list"></div>
 
           <div class="composer-wrap">
+            <div id="groupSpeakerBar" class="group-speaker-bar hidden">
+              <div id="groupSpeakerChips" class="group-speaker-chips"></div>
+              <button id="btnGroupNextTurn" type="button" class="btn sm primary icon-btn" title="Sıra kuralına göre bir sonraki karakteri konuştur" data-i18n-title="ui_0025">
+                <span data-icon="play" data-size="11"></span>
+                <span data-i18n="nextSpeaker">Sıradaki Konuşsun</span>
+              </button>
+            </div>
             <div class="composer">
-              <textarea id="msgInput" rows="1" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
+              <textarea id="msgInput" rows="1" data-i18n-placeholder="msgPlaceholder" placeholder="Mesajını yaz... (Enter: Gönder, Shift+Enter: Yeni satır)"></textarea>
               <div class="composer-actions">
-                <button id="btnContinue" class="btn sm icon-btn" title="Karakterin son yanıtını kaldığı yerden sürdür">
+                <button id="btnContinue" class="btn sm icon-btn" title="Karakterin son yanıtını kaldığı yerden sürdür" data-i18n-title="ui_0026">
                   <span data-icon="play" data-size="12"></span>
-                  <span>Devam Et</span>
+                  <span data-i18n="continueBtn">Devam Et</span>
                 </button>
                 <button id="btnSend" class="btn primary icon-btn">
                   <span data-icon="send" data-size="13"></span>
-                  <span>Gönder</span>
+                  <span data-i18n="send">Gönder</span>
                 </button>
                 <button id="btnAbort" class="btn danger icon-btn hidden">
                   <span data-icon="stop" data-size="13"></span>
-                  <span>Durdur</span>
+                  <span data-i18n="stop">Durdur</span>
                 </button>
               </div>
             </div>
@@ -235,48 +251,44 @@
           <div class="showcase-title-group">
             <button id="btnBackToChat" class="btn sm icon-btn">
               <span data-icon="arrowLeft" data-size="14"></span>
-              <span>Sohbete Dön</span>
+              <span data-i18n="ui_0083">Sohbete Dön</span>
             </button>
-            <h2>Karakter Vitrini</h2>
+            <h2 data-i18n="showcase">Karakter Vitrini</h2>
           </div>
           <div id="showcaseMineActions" class="showcase-actions">
             <div class="search-field compact">
               <span class="search-ico" data-icon="search" data-size="13"></span>
-              <input type="text" id="showcaseSearch" placeholder="İsim, etiket veya açıklama ara..." />
+              <input type="text" id="showcaseSearch" placeholder="İsim, etiket veya açıklama ara..." / data-i18n-placeholder="ui_0027">
             </div>
             <button id="btnShowcaseImport" class="btn sm icon-btn">
               <span data-icon="upload" data-size="13"></span>
-              <span>Kart İçe Aktar</span>
+              <span data-i18n="ui_0084">Kart İçe Aktar</span>
             </button>
             <button id="btnShowcaseNewChar" class="btn sm primary icon-btn">
               <span data-icon="plus" data-size="13"></span>
-              <span>Yeni Karakter</span>
+              <span data-i18n="ui_0081">Yeni Karakter</span>
             </button>
           </div>
           <div id="showcasePackActions" class="showcase-actions hidden">
             <div class="search-field compact">
               <span class="search-ico" data-icon="search" data-size="13"></span>
-              <input type="text" id="packsSearch" placeholder="Paket, etiket veya tema ara..." />
+              <input type="text" id="packsSearch" placeholder="Paket, etiket veya tema ara..." / data-i18n-placeholder="ui_0028">
             </div>
-            <button id="btnDevMapPackVisuals" type="button" class="btn sm icon-btn hidden" title="Tüm 10 paketin varsayılan görsellerini eşleştir">
+            <button id="btnDevMapPackVisuals" type="button" class="btn sm icon-btn hidden" title="Tüm 10 paketin varsayılan görsellerini eşleştir" data-i18n-title="ui_0029">
               <span data-icon="palette" data-size="13"></span>
-              <span>Görselleri Eşleştir (10)</span>
+              <span data-i18n="ui_0085">Görselleri Eşleştir (10)</span>
             </button>
-            <div class="lang-pill-group" role="group" aria-label="Paket dili">
-              <button id="packLangTr" type="button" class="lang-pill active">TR</button>
-              <button id="packLangEn" type="button" class="lang-pill">EN</button>
-            </div>
           </div>
         </div>
 
         <div class="showcase-tabs">
           <button id="stab_mine" type="button" class="showcase-tab active">
             <span data-icon="users" data-size="13"></span>
-            <span>Karakterlerim</span>
+            <span data-i18n="ui_0086">Karakterlerim</span>
           </button>
           <button id="stab_packs" type="button" class="showcase-tab">
             <span data-icon="sparkles" data-size="13"></span>
-            <span>Hazır Roleplay Paketleri</span>
+            <span data-i18n="ui_0080">Hazır Roleplay Paketleri</span>
             <span id="packsCountBadge" class="showcase-tab-badge">10</span>
           </button>
         </div>
@@ -288,10 +300,6 @@
 
         <div id="spane_packs" class="showcase-pane hidden">
           <div id="packsCategoryBar" class="showcase-tag-bar"></div>
-          <div id="packsEnHint" class="packs-en-hint hidden">
-            <span data-icon="translate" data-size="13"></span>
-            <span>İngilizce (EN) paketlerde <strong>4 açılış sahnesi önceden hazırlanmış Türkçe çeviriyle</strong> gelir. Çeviri modu aktifken Türkçe açılır; tek tıkla <strong>Orijinal / Çeviri</strong> geçişi yapabilirsin.</span>
-          </div>
           <div id="packsGrid" class="showcase-grid"></div>
         </div>
       </section>
@@ -300,91 +308,91 @@
     <!-- Sag Cekmece: 4 Sekmeli (Gorunum / Ayarlar / Roleplay / Ceviri) -->
     <aside id="rightDrawer" class="sidebar right">
       <div class="drawer-tabs">
-        <button id="dtab_appearance" class="drawer-tab active" data-dtab="appearance">Görünüm</button>
-        <button id="dtab_settings" class="drawer-tab" data-dtab="settings">Ayarlar</button>
-        <button id="dtab_roleplay" class="drawer-tab" data-dtab="roleplay">Roleplay</button>
-        <button id="dtab_translate" class="drawer-tab" data-dtab="translate">Çeviri</button>
+        <button id="dtab_appearance" class="drawer-tab active" data-dtab="appearance" data-i18n="tabAppearance">Görünüm</button>
+        <button id="dtab_settings" class="drawer-tab" data-dtab="settings" data-i18n="tabSettings">Ayarlar</button>
+        <button id="dtab_roleplay" class="drawer-tab" data-dtab="roleplay" data-i18n="tabRoleplay">Roleplay</button>
+        <button id="dtab_translate" class="drawer-tab" data-dtab="translate" data-i18n="tabTranslate">Çeviri</button>
       </div>
 
       <!-- Sekme 1: Gorunum (Tema, Duzen, Tipografi, Genel Arka Plan) -->
       <div id="dpane_appearance" class="drawer-scroll">
         <div class="drawer-block">
-          <div class="sec-head"><span>TEMA PALETİ</span></div>
+          <div class="sec-head"><span data-i18n="ui_0087">TEMA PALETİ</span></div>
           <div id="themeGrid" class="theme-grid"></div>
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>SOHBET DÜZENİ</span></div>
+          <div class="sec-head"><span data-i18n="ui_0088">SOHBET DÜZENİ</span></div>
           <div id="layoutPicker" class="layout-picker">
-            <button class="layout-btn" data-layout="stream">Modern Akış</button>
-            <button class="layout-btn" data-layout="bubble">Balon</button>
-            <button class="layout-btn" data-layout="novel">Roman</button>
+            <button class="layout-btn" data-layout="stream" data-i18n="ui_0089">Modern Akış</button>
+            <button class="layout-btn" data-layout="bubble" data-i18n="ui_0090">Balon</button>
+            <button class="layout-btn" data-layout="novel" data-i18n="ui_0091">Roman</button>
           </div>
           <button id="btnZenFromDrawer" class="btn sm full icon-btn" style="margin-top:8px">
             <span data-icon="zen" data-size="13"></span>
-            <span>Odak (Zen) Modunu Aç</span>
+            <span data-i18n="ui_0092">Odak (Zen) Modunu Aç</span>
           </button>
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>TİPOGRAFİ</span></div>
+          <div class="sec-head"><span data-i18n="ui_0093">TİPOGRAFİ</span></div>
           <div class="slider-row">
-            <label>Yazı Boyutu <span id="valFontSize">14 px</span></label>
+            <label data-i18n-html="ui_0316">Yazı Boyutu <span id="valFontSize">14 px</span></label>
             <input type="range" id="cfgFontSize" min="12" max="18" step="1" />
           </div>
           <div class="slider-row">
-            <label>Satır Aralığı <span id="valLineHeight">1.65</span></label>
+            <label data-i18n-html="ui_0317">Satır Aralığı <span id="valLineHeight">1.65</span></label>
             <input type="range" id="cfgLineHeight" min="1.4" max="1.95" step="0.05" />
           </div>
-          <label>Mesaj Genişliği</label>
+          <label data-i18n="ui_0094">Mesaj Genişliği</label>
           <select id="cfgMsgWidth">
-            <option value="compact">Dar (Odaklı okuma)</option>
-            <option value="normal">Normal (Önerilen)</option>
-            <option value="wide">Geniş</option>
+            <option value="compact" data-i18n="ui_0095">Dar (Odaklı okuma)</option>
+            <option value="normal" data-i18n="ui_0096">Normal (Önerilen)</option>
+            <option value="wide" data-i18n="ui_0097">Geniş</option>
           </select>
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>GENEL SAHNE ARKA PLANI</span></div>
-          <label>Arka Plan Modu</label>
+          <div class="sec-head"><span data-i18n="ui_0098">GENEL SAHNE ARKA PLANI</span></div>
+          <label data-i18n="ui_0099">Arka Plan Modu</label>
           <select id="globalBgMode">
-            <option value="solid">Düz / Tonlu Tema</option>
-            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
-            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
-            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+            <option value="solid" data-i18n="ui_0100">Düz / Tonlu Tema</option>
+            <option value="ambient" data-i18n="ui_0101">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset" data-i18n="ui_0102">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom" data-i18n="ui_0103">Özel Görsel (Bilgisayardan)</option>
           </select>
 
           <div id="globalBgSolidBlock" class="bg-sub-block">
-            <label>Koyu Ton Seçimi</label>
+            <label data-i18n="ui_0104">Koyu Ton Seçimi</label>
             <div id="globalBgSolidGrid" class="tone-grid"></div>
           </div>
 
           <div id="globalBgPresetBlock" class="bg-sub-block hidden">
-            <label>Hazır Sahneler</label>
+            <label data-i18n="ui_0105">Hazır Sahneler</label>
             <div id="globalBgPresetGrid" class="bg-preset-grid"></div>
-            <div class="muted" style="font-size:10.5px;margin-top:5px">Kendi hazır görsellerini <code>src/ui/assets/backgrounds/</code> klasörüne ekleyebilirsin.</div>
+            <div class="muted" style="font-size:10.5px;margin-top:5px" data-i18n-html="ui_0310">Kendi hazır görsellerini <code>src/ui/assets/backgrounds/</code> klasörüne ekleyebilirsin.</div>
           </div>
 
           <div id="globalBgCustomBlock" class="bg-sub-block hidden">
             <div class="btn-row-tight">
               <button id="btnPickGlobalBg" class="btn sm primary icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Seç</span>
+                <span data-i18n="ui_0106">Görsel Seç</span>
               </button>
-              <button id="btnClearGlobalBg" class="btn sm danger">Kaldır</button>
+              <button id="btnClearGlobalBg" class="btn sm danger" data-i18n="ui_0107">Kaldır</button>
             </div>
             <div id="globalBgCustomName" class="muted" style="font-size:11px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Görsel seçilmedi</div>
           </div>
 
           <div id="globalBgAdjustBlock" class="bg-sub-block hidden">
-            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <label data-i18n="ui_0109">16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
             <div id="globalBgPreviewBox" class="bg-preview-16x9">
               <div id="globalBgPreviewImg" class="bg-preview-img"></div>
               <div id="globalBgPreviewDim" class="bg-preview-dim"></div>
-              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+              <span class="bg-preview-hint" data-i18n="ui_0110">Sürükle &amp; Yakınlaştır</span>
             </div>
             <div class="slider-row" style="margin-top:8px">
-              <label>Yakınlaştırma <span id="valGlobalBgZoom">1.00×</span></label>
+              <label data-i18n-html="ui_0318">Yakınlaştırma <span id="valGlobalBgZoom">1.00×</span></label>
               <input type="range" id="globalBgZoom" min="1" max="2.5" step="0.05" />
             </div>
             <div class="slider-row">
@@ -392,34 +400,47 @@
               <input type="range" id="globalBgDim" min="0" max="90" step="1" />
             </div>
             <div class="slider-row">
-              <label>Bulanıklık <span id="valGlobalBgBlur">0 px</span></label>
+              <label data-i18n-html="ui_0319">Bulanıklık <span id="valGlobalBgBlur">0 px</span></label>
               <input type="range" id="globalBgBlur" min="0" max="24" step="1" />
             </div>
-            <button id="btnResetGlobalBg" class="btn sm full">Odak ve Efektleri Sıfırla</button>
+            <button id="btnResetGlobalBg" class="btn sm full" data-i18n="ui_0111">Odak ve Efektleri Sıfırla</button>
           </div>
 
-          <button id="btnSaveAppearance" class="btn primary full" style="margin-top:10px">Görünüm Ayarlarını Kaydet</button>
+          <button id="btnSaveAppearance" class="btn primary full" style="margin-top:10px" data-i18n="ui_0112">Görünüm Ayarlarını Kaydet</button>
         </div>
       </div>
 
-      <!-- Sekme 2: Ayarlar (Genel, Yanit Ornekleme, RTX Motor) -->
+      <!-- Sekme 2: Ayarlar (Dil, Genel, Yanit Ornekleme, RTX Motor) -->
       <div id="dpane_settings" class="drawer-scroll hidden">
         <div class="drawer-block">
-          <div class="sec-head"><span>GENEL</span></div>
-          <label>Kullanıcı Adın ({{user}})</label>
+          <div class="sec-head"><span data-i18n="langSectionTitle">DİL AYARLARI</span></div>
+          <label data-i18n="appLangLabel">Uygulama Dili</label>
+          <select id="cfgAppLang"></select>
+          <label style="margin-top:8px" data-i18n="chatLangLabel">Sohbet Dili</label>
+          <select id="cfgChatLang"></select>
+          <div id="cfgChatOtherLangWrap" class="hidden" style="margin-top:8px">
+            <label data-i18n="otherOnlineLangLabel">Diğer Çevrimiçi Dil</label>
+            <select id="cfgChatOtherLang"></select>
+          </div>
+          <p class="small-note" data-i18n="chatLangHint">Online + Offline dillerde internet kesilirse kurulu yerel modele otomatik geçer.</p>
+        </div>
+
+        <div class="drawer-block">
+          <div class="sec-head"><span data-i18n="ui_0113">GENEL</span></div>
+          <label data-i18n="ui_0114">Kullanıcı Adın ({{user}})</label>
           <input type="text" id="cfgUserName" />
           <label class="check-line">
             <input type="checkbox" id="cfgAutoStart" />
-            <span>Açılışta son modeli otomatik yükle</span>
+            <span data-i18n="ui_0115">Açılışta son modeli otomatik yükle</span>
           </label>
           <div class="update-check-row">
-            <span id="appVersionBadge" class="muted" style="font-size:11.5px">Sürüm: v0.1.4</span>
-            <button id="btnCheckUpdates" class="btn sm">Güncellemeleri Denetle</button>
+            <span id="appVersionBadge" class="muted" style="font-size:11.5px">v0.2.0</span>
+            <button id="btnCheckUpdates" class="btn sm" data-i18n="ui_0117">Güncellemeleri Denetle</button>
           </div>
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>YANIT ÖRNEKLEME</span></div>
+          <div class="sec-head"><span data-i18n="ui_0118">YANIT ÖRNEKLEME</span></div>
           <div class="slider-row">
             <label>Temperature <span id="valTemp">0.80</span></label>
             <input type="range" id="cfgTemp" min="0" max="1.6" step="0.05" />
@@ -441,38 +462,38 @@
             <input type="range" id="cfgFrequency" min="-2.0" max="2.0" step="0.05" />
           </div>
           <div class="slider-row">
-            <label>DRY Tekrar Önleme <span id="valDryMult">0.00</span></label>
+            <label data-i18n-html="ui_0320">DRY Tekrar Önleme <span id="valDryMult">0.00</span></label>
             <input type="range" id="cfgDryMult" min="0.0" max="2.0" step="0.05" />
           </div>
           <div class="slider-row">
-            <label>DRY Taban <span id="valDryBase">1.75</span></label>
+            <label><span data-i18n="dry_base_label">DRY Taban</span> <span id="valDryBase">1.75</span></label>
             <input type="range" id="cfgDryBase" min="1.0" max="3.0" step="0.05" />
           </div>
           <div class="two-col">
             <div>
-              <label>DRY İzinli Uzunluk</label>
+              <label data-i18n="ui_0119">DRY İzinli Uzunluk</label>
               <input type="number" id="cfgDryLen" min="1" max="16" step="1" />
             </div>
             <div></div>
           </div>
           <div class="two-col">
             <div>
-              <label>Maks. Yanıt Token</label>
+              <label data-i18n="ui_0120">Maks. Yanıt Token</label>
               <input type="number" id="cfgMaxTokens" min="64" max="8192" step="64" />
             </div>
             <div>
-              <label>Top-P</label>
+              <label data-i18n="ui_0121">Top-P</label>
               <input type="number" id="cfgTopP" min="0.1" max="1" step="0.05" />
             </div>
           </div>
-          <label style="margin-top:8px">Genel Sistem Yönlendirmesi</label>
+          <label style="margin-top:8px" data-i18n="ui_0122">Genel Sistem Yönlendirmesi</label>
           <textarea id="cfgSysPrompt" rows="4"></textarea>
         </div>
 
         <div class="drawer-block">
           <div class="sec-head">
-            <span>RTX MOTOR</span>
-            <button id="btnResetProfile" class="link-btn hidden" title="Bu modelin kayıtlı profilini sıfırla">Profili Sıfırla</button>
+            <span data-i18n="ui_0123">RTX MOTOR</span>
+            <button id="btnResetProfile" class="link-btn hidden" title="Bu modelin kayıtlı profilini sıfırla" data-i18n-title="ui_0031" data-i18n="ui_0124">Profili Sıfırla</button>
           </div>
           <div id="activeProfileCard" class="profile-status-card">
             <div class="profile-status-top">
@@ -481,70 +502,70 @@
             </div>
             <div id="activeProfileNote" class="profile-note muted">Model bazlı ayarlar dosya imzasıyla otomatik hatırlanır.</div>
           </div>
-          <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="RTX VRAM ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur">RTX İçin Önerilen Ayarları Uygula</button>
+          <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="RTX VRAM ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur" data-i18n-title="ui_0032" data-i18n="ui_0127">RTX İçin Önerilen Ayarları Uygula</button>
           <div class="two-col">
             <div>
-              <label>Bağlam (-c)</label>
+              <label data-i18n="ui_0128">Bağlam (-c)</label>
               <input type="number" id="cfgCtx" min="1024" max="65536" step="1024" />
             </div>
             <div>
-              <label>GPU Katman (-ngl)</label>
+              <label data-i18n="ui_0129">GPU Katman (-ngl)</label>
               <input type="number" id="cfgNgl" min="0" max="200" />
             </div>
           </div>
           <div class="two-col" style="margin-top:8px">
             <div>
-              <label>Çekirdek (-t)</label>
+              <label data-i18n="ui_0130">Çekirdek (-t)</label>
               <input type="number" id="cfgThreads" min="1" max="64" />
             </div>
             <div>
-              <label>KV Cache</label>
+              <label data-i18n="ui_0131">KV Cache</label>
               <select id="cfgKv">
-                <option value="q8_0">q8_0 (Önerilen)</option>
-                <option value="q4_0">q4_0 (En az VRAM)</option>
-                <option value="">f16 (Sıkıştırmasız)</option>
+                <option value="q8_0" data-i18n="ui_0132">q8_0 (Önerilen)</option>
+                <option value="q4_0" data-i18n="ui_0133">q4_0 (En az VRAM)</option>
+                <option value="" data-i18n="ui_0134">f16 (Sıkıştırmasız)</option>
               </select>
             </div>
           </div>
           <label class="check-line">
             <input type="checkbox" id="cfgFlashAttn" />
-            <span>Flash Attention (-fa on)</span>
+            <span data-i18n="ui_0135">Flash Attention (-fa on)</span>
           </label>
-          <label>Sohbet Şablonu (Chat Template)</label>
+          <label data-i18n="ui_0136">Sohbet Şablonu (Chat Template)</label>
           <select id="cfgChatTemplate">
-            <option value="">Otomatik (Önerilen)</option>
-            <optgroup label="Roleplay Topluluk Şablonları (Jinja)">
-              <option value="rp-chatml">ChatML — Roleplay Optimize (NemoMix, Magnum, Cydonia, Qwen)</option>
-              <option value="rp-metharme">Metharme — Pygmalion RP (&lt;|user|&gt; / &lt;|model|&gt;)</option>
-              <option value="rp-alpaca">Alpaca — Hikaye / RP (### Instruction / ### Response)</option>
+            <option value="" data-i18n="ui_0137">Otomatik (Önerilen)</option>
+            <optgroup label="Roleplay Community Templates (Jinja)">
+              <option value="rp-chatml" data-i18n="ui_0138">ChatML — Roleplay Optimize (NemoMix, Magnum, Cydonia, Qwen)</option>
+              <option value="rp-metharme" data-i18n="ui_0139">Metharme — Pygmalion RP (&lt;|user|&gt; / &lt;|model|&gt;)</option>
+              <option value="rp-alpaca" data-i18n="ui_0140">Alpaca — Hikaye / RP (### Instruction / ### Response)</option>
             </optgroup>
-            <optgroup label="Model Ailesi Şablonları (Yerleşik)">
-              <option value="chatml">ChatML (Standart)</option>
-              <option value="mistral-v3-tekken">Mistral V3 / Tekken (Mistral Nemo / Small)</option>
-              <option value="mistral-v7-tekken">Mistral V7 / Tekken (Mistral Small 3 / 3.1)</option>
-              <option value="mistral-v3">Mistral V3 (Klasik / Mixtral)</option>
-              <option value="llama3">Llama 3 / 3.1 / 3.3 (Stheno, Lumimaid)</option>
-              <option value="gemma">Gemma 2 / 3</option>
-              <option value="deepseek3">DeepSeek V3 / R1</option>
-              <option value="command-r">Command R / R+</option>
-              <option value="vicuna">Vicuna (Klasik RP)</option>
-              <option value="phi4">Phi-4</option>
-              <option value="phi3">Phi-3</option>
+            <optgroup label="Model Family Templates (Built-in)">
+              <option value="chatml" data-i18n="ui_0141">ChatML (Standart)</option>
+              <option value="mistral-v3-tekken" data-i18n="ui_0142">Mistral V3 / Tekken (Mistral Nemo / Small)</option>
+              <option value="mistral-v7-tekken" data-i18n="ui_0143">Mistral V7 / Tekken (Mistral Small 3 / 3.1)</option>
+              <option value="mistral-v3" data-i18n="ui_0144">Mistral V3 (Klasik / Mixtral)</option>
+              <option value="llama3" data-i18n="ui_0145">Llama 3 / 3.1 / 3.3 (Stheno, Lumimaid)</option>
+              <option value="gemma" data-i18n="ui_0146">Gemma 2 / 3</option>
+              <option value="deepseek3" data-i18n="ui_0147">DeepSeek V3 / R1</option>
+              <option value="command-r" data-i18n="ui_0148">Command R / R+</option>
+              <option value="vicuna" data-i18n="ui_0149">Vicuna (Klasik RP)</option>
+              <option value="phi4" data-i18n="ui_0150">Phi-4</option>
+              <option value="phi3" data-i18n="ui_0151">Phi-3</option>
             </optgroup>
-            <optgroup label="Gelişmiş">
-              <option value="custom">Özel (Custom Jinja)</option>
+            <optgroup label="Advanced">
+              <option value="custom" data-i18n="ui_0152">Özel (Custom Jinja)</option>
             </optgroup>
           </select>
           <div id="cfgCustomTemplateWrap" class="hidden" style="margin-top:6px">
-            <label>Özel Jinja Şablonu</label>
-            <textarea id="cfgCustomTemplate" rows="4" placeholder="{% for message in messages %}..."></textarea>
+            <label data-i18n="ui_0153">Özel Jinja Şablonu</label>
+            <textarea id="cfgCustomTemplate" rows="4" placeholder="{% for message in messages %}..." data-i18n-placeholder="ui_0033"></textarea>
           </div>
-          <label>Ek parametreler</label>
-          <input type="text" id="cfgExtraArgs" placeholder="İsteğe bağlı" />
+          <label data-i18n="ui_0154">Ek parametreler</label>
+          <input type="text" id="cfgExtraArgs" placeholder="İsteğe bağlı" / data-i18n-placeholder="ui_0034">
 
           <div class="drawer-actions">
-            <button id="btnSaveSettings" class="btn primary full">Ayarları Kaydet</button>
-            <button id="btnApplyReload" class="btn full">Kaydet ve Motoru Yenile</button>
+            <button id="btnSaveSettings" class="btn primary full" data-i18n="ui_0155">Ayarları Kaydet</button>
+            <button id="btnApplyReload" class="btn full" data-i18n="ui_0156">Kaydet ve Motoru Yenile</button>
           </div>
         </div>
       </div>
@@ -554,8 +575,8 @@
         <!-- Persona -->
         <div class="drawer-block">
           <div class="sec-head">
-            <span>PERSONA (KULLANICI PROFİLİ)</span>
-            <button id="btnNewPersona" class="link-btn">+ Yeni</button>
+            <span data-i18n="ui_0157">PERSONA (KULLANICI PROFİLİ)</span>
+            <button id="btnNewPersona" class="link-btn" data-i18n="ui_0158">+ Yeni</button>
           </div>
           <div class="persona-active-card">
             <div id="activePersonaAvatar" class="mini-avatar lg circle">K</div>
@@ -565,62 +586,62 @@
             </div>
           </div>
           <div class="btn-row-tight">
-            <button id="btnEditPersona" class="btn sm full">Düzenle</button>
-            <button id="btnDeletePersona" class="btn sm danger">Sil</button>
+            <button id="btnEditPersona" class="btn sm full" data-i18n="editBtn">Düzenle</button>
+            <button id="btnDeletePersona" class="btn sm danger" data-i18n="ui_0160">Sil</button>
           </div>
         </div>
 
         <!-- Author's Note -->
         <div class="drawer-block">
           <div class="sec-head">
-            <span>AUTHOR'S NOTE (YAZAR NOTU)</span>
-            <span class="muted" style="font-weight:400;letter-spacing:0">Sohbet bazlı</span>
+            <span data-i18n="ui_0161">AUTHOR'S NOTE (YAZAR NOTU)</span>
+            <span class="muted" style="font-weight:400;letter-spacing:0" data-i18n="ui_0162">Sohbet bazlı</span>
           </div>
           <label class="check-line" style="margin-top:2px">
             <input type="checkbox" id="anEnabled" />
-            <span>Bu sohbette aktif</span>
+            <span data-i18n="ui_0163">Bu sohbette aktif</span>
           </label>
           <div class="two-col" style="margin-bottom:8px">
             <div>
-              <label>Derinlik (Depth)</label>
+              <label data-i18n="ui_0164">Derinlik (Depth)</label>
               <input type="number" id="anDepth" min="0" max="20" value="2" />
             </div>
             <div class="hint-align">
-              <span class="muted" style="font-size:11px">Sondan kaç mesaj geriye ekleneceği</span>
+              <span class="muted" style="font-size:11px" data-i18n="ui_0165">Sondan kaç mesaj geriye ekleneceği</span>
             </div>
           </div>
-          <label>Yönlendirme Notu</label>
-          <textarea id="anText" rows="3" placeholder="Örn: Sahne gerilimli ve karanlık ilerlesin, kısa diyaloglar kur..."></textarea>
-          <button id="btnSaveAuthorsNote" class="btn sm primary full" style="margin-top:8px">Yazar Notunu Kaydet</button>
+          <label data-i18n="ui_0166">Yönlendirme Notu</label>
+          <textarea id="anText" rows="3" placeholder="Örn: Sahne gerilimli ve karanlık ilerlesin, kısa diyaloglar kur..." data-i18n-placeholder="ui_0035"></textarea>
+          <button id="btnSaveAuthorsNote" class="btn sm primary full" style="margin-top:8px" data-i18n="ui_0167">Yazar Notunu Kaydet</button>
         </div>
 
         <!-- Uzun Sureli Hafiza / Sahne Ozeti -->
         <div class="drawer-block">
           <div class="sec-head">
-            <span>SAHNE ÖZETİ (HAFIZA)</span>
-            <span class="muted" style="font-weight:400;letter-spacing:0">Sohbet bazlı</span>
+            <span data-i18n="ui_0168">SAHNE ÖZETİ (HAFIZA)</span>
+            <span class="muted" style="font-weight:400;letter-spacing:0" data-i18n="ui_0162">Sohbet bazlı</span>
           </div>
           <label class="check-line" style="margin-top:2px">
             <input type="checkbox" id="memEnabled" />
-            <span>Bu sohbette aktif</span>
+            <span data-i18n="ui_0163">Bu sohbette aktif</span>
           </label>
-          <label>Kısa Özet</label>
-          <textarea id="memText" rows="4" placeholder="Önemli olaylar, mekanlar ve karakter ilişkilerinin kısa özeti..."></textarea>
+          <label data-i18n="ui_0169">Kısa Özet</label>
+          <textarea id="memText" rows="4" placeholder="Önemli olaylar, mekanlar ve karakter ilişkilerinin kısa özeti..." data-i18n-placeholder="ui_0036"></textarea>
           <div class="btn-row-tight" style="margin-top:8px">
-            <button id="btnSaveMemory" class="btn sm primary full">Kaydet</button>
-            <button id="btnAutoSummarize" class="btn sm full">Otomatik Özetle</button>
+            <button id="btnSaveMemory" class="btn sm primary full" data-i18n="ui_0170">Kaydet</button>
+            <button id="btnAutoSummarize" class="btn sm full" data-i18n="ui_0171">Otomatik Özetle</button>
           </div>
         </div>
 
         <!-- Lorebook / World Info -->
         <div class="drawer-block">
           <div class="sec-head">
-            <span>LOREBOOK / WORLD INFO</span>
-            <button id="btnNewLore" class="link-btn">+ Kayıt</button>
+            <span data-i18n="ui_0172">LOREBOOK / WORLD INFO</span>
+            <button id="btnNewLore" class="link-btn" data-i18n="ui_0173">+ Kayıt</button>
           </div>
           <div class="btn-row-tight" style="margin-bottom:8px">
-            <button id="btnImportLore" class="btn sm full">İçe Aktar (.json)</button>
-            <button id="btnExportLore" class="btn sm full">Dışa Aktar (.json)</button>
+            <button id="btnImportLore" class="btn sm full" data-i18n="ui_0174">İçe Aktar (.json)</button>
+            <button id="btnExportLore" class="btn sm full" data-i18n="ui_0175">Dışa Aktar (.json)</button>
           </div>
           <div id="loreList" class="lore-list"></div>
         </div>
@@ -629,86 +650,102 @@
       <!-- Sekme 4: Ceviri (Mod, Saglayici, Dil, Yerel Model) -->
       <div id="dpane_translate" class="drawer-scroll hidden">
         <div class="drawer-block">
-          <div class="sec-head"><span>ÇEVİRİ MODU</span></div>
-          <label>Çalışma Modu</label>
+          <div class="sec-head"><span data-i18n="ui_0176">ÇEVİRİ MODU</span></div>
+          <label data-i18n="ui_0177">Çalışma Modu</label>
           <select id="trMode">
-            <option value="off">Kapalı</option>
-            <option value="both">Çift Yönlü Otomatik (Yaz ↔ Cevap)</option>
-            <option value="incoming">Yalnızca Geleni Çevir</option>
-            <option value="manual">Manuel (Mesaj Bazlı)</option>
+            <option value="off" data-i18n="ui_0178">Kapalı</option>
+            <option value="both" data-i18n="ui_0179">Çift Yönlü Otomatik (Yaz ↔ Cevap)</option>
+            <option value="incoming" data-i18n="ui_0180">Yalnızca Geleni Çevir</option>
+            <option value="manual" data-i18n="ui_0181">Manuel (Mesaj Bazlı)</option>
           </select>
 
-          <label style="margin-top:10px">Çeviri Sağlayıcısı</label>
+          <label style="margin-top:10px" data-i18n="ui_0182">Çeviri Sağlayıcısı</label>
           <select id="trProvider">
-            <option value="google">Google Translate (Online — Varsayılan)</option>
-            <option value="libre">LibreTranslate / Lingva (Online)</option>
-            <option value="deepl">DeepL API (Online)</option>
-            <option value="local">Yerel Çevrimdışı (0 VRAM — CPU)</option>
+            <option value="google" data-i18n="ui_0183">Google Translate (Online — Varsayılan)</option>
+            <option value="libre" data-i18n="ui_0184">LibreTranslate / Lingva (Online)</option>
+            <option value="deepl" data-i18n="ui_0185">DeepL API (Online)</option>
+            <option value="local" data-i18n="ui_0186">Yerel Çevrimdışı (0 VRAM — CPU)</option>
           </select>
 
           <div class="two-col" style="margin-top:10px">
             <div>
-              <label>Kullanıcı Dili</label>
+              <label data-i18n="ui_0187">Kullanıcı Dili</label>
               <select id="trUserLang">
                 <option value="tr">Türkçe (tr)</option>
-                <option value="en">İngilizce (en)</option>
-                <option value="de">Almanca (de)</option>
-                <option value="fr">Fransızca (fr)</option>
-                <option value="es">İspanyolca (es)</option>
-                <option value="ja">Japonca (ja)</option>
-                <option value="ru">Rusça (ru)</option>
-                <option value="it">İtalyanca (it)</option>
-                <option value="pt">Portekizce (pt)</option>
-                <option value="ko">Korece (ko)</option>
+                <option value="en">English (en)</option>
+                <option value="de">Deutsch (de)</option>
+                <option value="fr">Français (fr)</option>
+                <option value="es">Español (es)</option>
+                <option value="it">Italiano (it)</option>
+                <option value="pt">Português (pt)</option>
+                <option value="ru">Русский (ru)</option>
+                <option value="zh-CN">中文 (简体)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="ko">한국어 (ko)</option>
+                <option value="ar">العربية (ar)</option>
+                <option value="pl">Polski (pl)</option>
+                <option value="nl">Nederlands (nl)</option>
+                <option value="uk">Українська (uk)</option>
+                <option value="vi">Tiếng Việt (vi)</option>
+                <option value="hi">हिन्दी (hi)</option>
+                <option value="id">Bahasa Indonesia (id)</option>
               </select>
             </div>
             <div>
-              <label>Model Dili</label>
+              <label data-i18n="ui_0188">Model Dili</label>
               <select id="trModelLang">
-                <option value="en">İngilizce (en)</option>
+                <option value="en">English (en)</option>
                 <option value="tr">Türkçe (tr)</option>
-                <option value="de">Almanca (de)</option>
-                <option value="fr">Fransızca (fr)</option>
-                <option value="es">İspanyolca (es)</option>
-                <option value="ja">Japonca (ja)</option>
-                <option value="ru">Rusça (ru)</option>
-                <option value="it">İtalyanca (it)</option>
-                <option value="pt">Portekizce (pt)</option>
-                <option value="ko">Korece (ko)</option>
+                <option value="de">Deutsch (de)</option>
+                <option value="fr">Français (fr)</option>
+                <option value="es">Español (es)</option>
+                <option value="it">Italiano (it)</option>
+                <option value="pt">Português (pt)</option>
+                <option value="ru">Русский (ru)</option>
+                <option value="zh-CN">中文 (简体)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="ko">한국어 (ko)</option>
+                <option value="ar">العربية (ar)</option>
+                <option value="pl">Polski (pl)</option>
+                <option value="nl">Nederlands (nl)</option>
+                <option value="uk">Українська (uk)</option>
+                <option value="vi">Tiếng Việt (vi)</option>
+                <option value="hi">हिन्दी (hi)</option>
+                <option value="id">Bahasa Indonesia (id)</option>
               </select>
             </div>
           </div>
-          <p class="small-note">Roleplay içindeki <code>*italik eylem*</code> ve <code>"diyalog"</code> işaretleri çeviri sırasında otomatik korunur.</p>
+          <p class="small-note" data-i18n-html="ui_0311">Roleplay içindeki <code>*italik eylem*</code> ve <code>"diyalog"</code> işaretleri çeviri sırasında otomatik korunur.</p>
         </div>
 
         <div id="trLibreBlock" class="drawer-block hidden">
-          <div class="sec-head"><span>LIBRETRANSLATE / LINGVA</span></div>
-          <label>Sunucu URL</label>
-          <input type="text" id="trLibreUrl" placeholder="https://lingva.ml veya http://127.0.0.1:5000" />
-          <label style="margin-top:8px">API Anahtarı (Opsiyonel)</label>
-          <input type="password" id="trLibreKey" placeholder="Gerekliyse girin" />
+          <div class="sec-head"><span data-i18n="ui_0189">LIBRETRANSLATE / LINGVA</span></div>
+          <label data-i18n="ui_0190">Sunucu URL</label>
+          <input type="text" id="trLibreUrl" placeholder="https://lingva.ml veya http://127.0.0.1:5000" / data-i18n-placeholder="ui_0037">
+          <label style="margin-top:8px" data-i18n="ui_0191">API Anahtarı (Opsiyonel)</label>
+          <input type="password" id="trLibreKey" placeholder="Gerekliyse girin" / data-i18n-placeholder="ui_0038">
         </div>
 
         <div id="trDeepLBlock" class="drawer-block hidden">
-          <div class="sec-head"><span>DEEPL API</span></div>
-          <label>DeepL API Anahtarı</label>
-          <input type="password" id="trDeepLKey" placeholder="xxxx-xxxx:fx (Free) veya Pro anahtarı" />
-          <p class="small-note"><code>:fx</code> ile biten Free ve standart Pro uçları otomatik ayrılır.</p>
+          <div class="sec-head"><span data-i18n="ui_0192">DEEPL API</span></div>
+          <label data-i18n="ui_0193">DeepL API Anahtarı</label>
+          <input type="password" id="trDeepLKey" placeholder="xxxx-xxxx:fx (Free) veya Pro anahtarı" / data-i18n-placeholder="ui_0039">
+          <p class="small-note" data-i18n-html="ui_0312"><code>:fx</code> ile biten Free ve standart Pro uçları otomatik ayrılır.</p>
         </div>
 
         <div class="drawer-block">
-          <button id="btnSaveTranslation" class="btn primary full">Çeviri Ayarlarını Kaydet</button>
+          <button id="btnSaveTranslation" class="btn primary full" data-i18n="ui_0194">Çeviri Ayarlarını Kaydet</button>
         </div>
 
         <div class="drawer-block">
-          <div class="sec-head"><span>YEREL ÇEVİRİ MODELİ (0 VRAM · CPU)</span></div>
+          <div class="sec-head"><span data-i18n="ui_0195">YEREL ÇEVİRİ MODELİ (0 VRAM · CPU)</span></div>
           <div id="localTrStatusCard" class="local-tr-card">
             <div class="local-tr-row">
               <span id="localTrBadge" class="tag">Kurulu Değil</span>
               <span id="localTrSize" class="muted" style="font-size:11px"></span>
             </div>
-            <div class="local-tr-info muted">
-              EN↔TR nöral model (<code>opus-mt-tc-big</code>, q8 CPU). Dosyalar yalnızca <code>data/translator/</code> altında saklanır.
+            <div id="localTrInfo" class="local-tr-info muted">
+              EN↔TR nöral model (q8 CPU). Dosyalar yalnızca <code>data/translator/</code> altında saklanır.
             </div>
             <div id="localTrProgressWrap" class="tr-progress-wrap hidden">
               <div class="tr-progress-head">
@@ -721,8 +758,8 @@
               <div id="localTrFile" class="tr-progress-file muted"></div>
             </div>
             <div class="btn-row-tight" style="margin-top:10px">
-              <button id="btnDownloadLocalTr" class="btn sm primary full">Yerel Çeviri Modelini İndir</button>
-              <button id="btnDeleteLocalTr" class="btn sm danger hidden">Sil</button>
+              <button id="btnDownloadLocalTr" class="btn sm primary full" data-i18n="ui_0198">Yerel Çeviri Modelini İndir</button>
+              <button id="btnDeleteLocalTr" class="btn sm danger hidden" data-i18n="ui_0160">Sil</button>
             </div>
           </div>
         </div>
@@ -734,7 +771,7 @@
   <div id="modelsModal" class="modal-backdrop hidden">
     <div class="modal lg">
       <div class="modal-head">
-        <h2>Model Yöneticisi</h2>
+        <h2 data-i18n="ui_0199">Model Yöneticisi</h2>
         <button id="btnCloseModels" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
@@ -742,27 +779,27 @@
 
         <div id="queueBox" class="queue-box hidden">
           <div class="queue-head">
-            <span>İndirme Kuyruğu</span>
+            <span data-i18n="ui_0200">İndirme Kuyruğu</span>
             <span id="queueSummary" class="muted"></span>
           </div>
           <div id="queueList"></div>
         </div>
 
         <div class="tabs">
-          <button id="mtab_local" class="btn tab active">Yerel / İndirilenler</button>
-          <button id="mtab_recommended" class="btn tab">★ Önerilen Modeller</button>
-          <button id="mtab_hf" class="btn tab">Hugging Face Ara</button>
-          <button id="mtab_url" class="btn tab">Doğrudan Link / Repo</button>
+          <button id="mtab_local" class="btn tab active" data-i18n="ui_0201">Yerel / İndirilenler</button>
+          <button id="mtab_recommended" class="btn tab" data-i18n="ui_0202">★ Önerilen Modeller</button>
+          <button id="mtab_hf" class="btn tab" data-i18n="ui_0203">Hugging Face Ara</button>
+          <button id="mtab_url" class="btn tab" data-i18n="ui_0204">Doğrudan Link / Repo</button>
         </div>
 
         <div id="mpane_local">
           <div class="row">
             <div class="field">
-              <label>İndirme Klasörü</label>
+              <label data-i18n="ui_0205">İndirme Klasörü</label>
               <input type="text" id="modelsDirInput" readonly />
             </div>
-            <button id="btnPickModelsDir" class="btn">Klasör Değiştir</button>
-            <button id="btnPickModelFile" class="btn">Bilgisayardan .gguf Ekle</button>
+            <button id="btnPickModelsDir" class="btn" data-i18n="ui_0206">Klasör Değiştir</button>
+            <button id="btnPickModelFile" class="btn" data-i18n="ui_0207">Bilgisayardan .gguf Ekle</button>
           </div>
           <div id="localModelsList" class="list-box"></div>
         </div>
@@ -770,12 +807,12 @@
         <div id="mpane_recommended" class="hidden">
           <div class="rec-toolbar">
             <div class="chip-row" style="margin-bottom:0">
-              <button class="btn chip rec-tier-btn active" data-tier="all">Tümü</button>
+              <button class="btn chip rec-tier-btn active" data-tier="all" data-i18n="ui_0208">Tümü</button>
               <button class="btn chip rec-tier-btn" data-tier="8gb">8 GB</button>
               <button class="btn chip rec-tier-btn" data-tier="12gb">12 GB</button>
-              <button class="btn chip rec-tier-btn" data-tier="16gb">16+ GB</button>
+              <button class="btn chip rec-tier-btn" data-tier="16gb" data-i18n="ui_0209">16+ GB</button>
             </div>
-            <span id="recGpuSummary" class="muted" style="font-size:11.5px">VRAM algılanıyor...</span>
+            <span id="recGpuSummary" class="muted" style="font-size:11.5px" data-i18n="ui_0210">VRAM algılanıyor...</span>
           </div>
           <div id="recommendedList" class="rec-grid"></div>
         </div>
@@ -783,9 +820,9 @@
         <div id="mpane_hf" class="hidden">
           <div class="row">
             <div class="field">
-              <input type="text" id="hfQuery" placeholder="Model ara: NemoMix 12B, Gemma 4 12B, Mistral Nemo..." />
+              <input type="text" id="hfQuery" placeholder="Model ara: NemoMix 12B, Gemma 4 12B, Mistral Nemo..." / data-i18n-placeholder="ui_0040">
             </div>
-            <button id="btnHfSearch" class="btn primary">Ara</button>
+            <button id="btnHfSearch" class="btn primary" data-i18n="searchBtn">Ara</button>
           </div>
           <div class="chip-row">
             <button class="btn chip" data-q="NemoMix-Unleashed-12B">NemoMix 12B</button>
@@ -800,10 +837,10 @@
         <div id="mpane_url" class="hidden">
           <div class="row">
             <div class="field">
-              <label>Hugging Face repo adı (kullanici/model-GGUF) veya doğrudan .gguf bağlantısı</label>
-              <input type="text" id="directInput" placeholder="https://huggingface.co/.../model-Q4_K_M.gguf" />
+              <label data-i18n="ui_0211">Hugging Face repo adı (kullanici/model-GGUF) veya doğrudan .gguf bağlantısı</label>
+              <input type="text" id="directInput" placeholder="https://huggingface.co/.../model-Q4_K_M.gguf" / data-i18n-placeholder="ui_0041">
             </div>
-            <button id="btnDirectGo" class="btn primary">Getir / İndir</button>
+            <button id="btnDirectGo" class="btn primary" data-i18n="ui_0212">Getir / İndir</button>
           </div>
           <div id="directFiles" class="list-box hidden"></div>
         </div>
@@ -824,39 +861,39 @@
         <input type="hidden" id="ceAvatarThumb" />
 
         <div class="dual-avatar-editor">
-          <div class="portrait-preview-box" title="Karakter Vitrini tam portre oranı (832×1216)">
+          <div class="portrait-preview-box" title="Karakter Vitrini tam portre oranı (832×1216)" data-i18n-title="ui_0042">
             <div id="cePortraitPreview" class="portrait-preview">K</div>
-            <span class="preview-cap">Portre (832×1216)</span>
+            <span class="preview-cap" data-i18n="ui_0213">Portre (832×1216)</span>
           </div>
           <div class="avatar-editor-controls">
             <div class="circle-preview-row">
               <div id="ceAvatarPreview" class="avatar lg circle">K</div>
               <div>
-                <div style="font-size:12px;font-weight:600">Sohbet Avatarı (1:1 Daire)</div>
-                <div class="muted" style="font-size:11px">Görsel seçtiğinde yüzü daire içine oturtmak için kadraj aracı açılır.</div>
+                <div style="font-size:12px;font-weight:600" data-i18n="ui_0214">Sohbet Avatarı (1:1 Daire)</div>
+                <div class="muted" style="font-size:11px" data-i18n="ui_0215">Görsel seçtiğinde yüzü daire içine oturtmak için kadraj aracı açılır.</div>
               </div>
             </div>
             <div class="btn-row-tight" style="margin-top:8px">
               <button id="btnPickCharGallery" class="btn sm primary icon-btn">
                 <span data-icon="sparkles" data-size="13"></span>
-                <span>Hazır Galeri</span>
+                <span data-i18n="ui_0216">Hazır Galeri</span>
               </button>
               <button id="btnPickCharAvatar" class="btn sm icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Yükle</span>
+                <span data-i18n="ui_0217">Görsel Yükle</span>
               </button>
               <button id="btnCropCharAvatar" class="btn sm icon-btn hidden">
                 <span data-icon="crop" data-size="13"></span>
-                <span>Kadrajı Düzenle</span>
+                <span data-i18n="ui_0218">Kadrajı Düzenle</span>
               </button>
-              <button id="btnClearCharAvatar" class="btn sm">Kaldır</button>
-              <button id="btnResetCharToPackDefault" type="button" class="btn sm hidden" title="Bu karakteri geldiği paketin varsayılan görsellerine sıfırla">Varsayılana Dön</button>
+              <button id="btnClearCharAvatar" class="btn sm" data-i18n="ui_0107">Kaldır</button>
+              <button id="btnResetCharToPackDefault" type="button" class="btn sm hidden" title="Bu karakteri geldiği paketin varsayılan görsellerine sıfırla" data-i18n-title="ui_0043" data-i18n="ui_0219">Varsayılana Dön</button>
             </div>
             <div class="btn-row-tight" style="margin-top:6px">
-              <button id="btnImportCardModal" class="btn sm">Kart İçe Aktar (.png/.json)</button>
+              <button id="btnImportCardModal" class="btn sm" data-i18n="ui_0220">Kart İçe Aktar (.png/.json)</button>
               <span id="ceExportRow" class="btn-row-tight hidden">
-                <button id="btnExportCardPng" class="btn sm">Dışa Aktar (.png)</button>
-                <button id="btnExportCardJson" class="btn sm">Dışa Aktar (.json)</button>
+                <button id="btnExportCardPng" class="btn sm" data-i18n="ui_0221">Dışa Aktar (.png)</button>
+                <button id="btnExportCardJson" class="btn sm" data-i18n="ui_0175">Dışa Aktar (.json)</button>
               </span>
             </div>
           </div>
@@ -864,68 +901,68 @@
 
         <div class="two-col" style="margin-top:12px">
           <div>
-            <label>Karakter Adı</label>
-            <input type="text" id="ceName" placeholder="Örn: Lyra" />
+            <label data-i18n="ui_0222">Karakter Adı</label>
+            <input type="text" id="ceName" placeholder="Örn: Lyra" / data-i18n-placeholder="ui_0044">
           </div>
           <div>
-            <label>Kısa Etiket / Rol</label>
-            <input type="text" id="ceTagline" placeholder="Örn: Siberpunk dedektif" />
+            <label data-i18n="ui_0223">Kısa Etiket / Rol</label>
+            <input type="text" id="ceTagline" placeholder="Örn: Siberpunk dedektif" / data-i18n-placeholder="ui_0045">
           </div>
         </div>
-        <label style="margin-top:10px">Vitrin Etiketleri (virgülle ayır)</label>
-        <input type="text" id="ceTags" placeholder="Örn: fantezi, dedektif, gizem, bilim kurgu" />
+        <label style="margin-top:10px" data-i18n="ui_0224">Vitrin Etiketleri (virgülle ayır)</label>
+        <input type="text" id="ceTags" placeholder="Örn: fantezi, dedektif, gizem, bilim kurgu" / data-i18n-placeholder="ui_0046">
 
-        <label style="margin-top:10px">Açıklama</label>
-        <textarea id="ceDesc" rows="3" placeholder="Karakterin geçmişi, görünümü ve rolü..."></textarea>
+        <label style="margin-top:10px" data-i18n="ui_0225">Açıklama</label>
+        <textarea id="ceDesc" rows="3" placeholder="Karakterin geçmişi, görünümü ve rolü..." data-i18n-placeholder="ui_0047"></textarea>
 
         <div class="two-col" style="margin-top:10px">
           <div>
-            <label>Kişilik</label>
-            <textarea id="cePers" rows="2" placeholder="Konuşma tarzı, huyu, tepkileri..."></textarea>
+            <label data-i18n="ui_0226">Kişilik</label>
+            <textarea id="cePers" rows="2" placeholder="Konuşma tarzı, huyu, tepkileri..." data-i18n-placeholder="ui_0048"></textarea>
           </div>
           <div>
-            <label>Senaryo</label>
-            <textarea id="ceScen" rows="2" placeholder="Hikayenin geçtiği ortam ve başlangıç durumu..."></textarea>
+            <label data-i18n="ui_0227">Senaryo</label>
+            <textarea id="ceScen" rows="2" placeholder="Hikayenin geçtiği ortam ve başlangıç durumu..." data-i18n-placeholder="ui_0049"></textarea>
           </div>
         </div>
 
-        <label style="margin-top:10px">İlk Mesaj (Açılış Sahnesi)</label>
-        <textarea id="ceFirst" rows="3" placeholder="Karakterin sohbeti başlatacağı ilk mesaj..."></textarea>
+        <label style="margin-top:10px" data-i18n="ui_0228">İlk Mesaj (Açılış Sahnesi)</label>
+        <textarea id="ceFirst" rows="3" placeholder="Karakterin sohbeti başlatacağı ilk mesaj..." data-i18n-placeholder="ui_0050"></textarea>
 
-        <label style="margin-top:10px">Karakter Sistem Yönlendirmesi (Opsiyonel)</label>
-        <textarea id="ceSysPrompt" rows="2" placeholder="Yalnızca bu karakter için ek sistem talimatı..."></textarea>
+        <label style="margin-top:10px" data-i18n="ui_0229">Karakter Sistem Yönlendirmesi (Opsiyonel)</label>
+        <textarea id="ceSysPrompt" rows="2" placeholder="Yalnızca bu karakter için ek sistem talimatı..." data-i18n-placeholder="ui_0051"></textarea>
 
         <div class="two-col" style="margin-top:10px">
           <div>
-            <label>Başlangıç Author's Note (Yeni Sohbetler İçin)</label>
-            <textarea id="ceDefaultAnText" rows="2" placeholder="Bu karakterle açılan her yeni sohbete otomatik eklenecek yönlendirme notu..."></textarea>
+            <label data-i18n="ui_0230">Başlangıç Author's Note (Yeni Sohbetler İçin)</label>
+            <textarea id="ceDefaultAnText" rows="2" placeholder="Bu karakterle açılan her yeni sohbete otomatik eklenecek yönlendirme notu..." data-i18n-placeholder="ui_0052"></textarea>
           </div>
           <div>
-            <label>Varsayılan Yazar Notu Derinliği (Depth)</label>
+            <label data-i18n="ui_0231">Varsayılan Yazar Notu Derinliği (Depth)</label>
             <input type="number" id="ceDefaultAnDepth" min="0" max="20" value="2" />
-            <div class="muted" style="font-size:11px;margin-top:5px">Sondan kaç mesaj geriye ekleneceğini belirler.</div>
+            <div class="muted" style="font-size:11px;margin-top:5px" data-i18n="ui_0232">Sondan kaç mesaj geriye ekleneceğini belirler.</div>
           </div>
         </div>
 
         <!-- Karaktere Ozel Sahne Arka Plani -->
         <div class="char-bg-section">
-          <div class="sec-head" style="padding:0 0 6px"><span>KARAKTERE ÖZEL SAHNE ARKA PLANI</span></div>
-          <label>Arka Plan Modu</label>
+          <div class="sec-head" style="padding:0 0 6px"><span data-i18n="ui_0233">KARAKTERE ÖZEL SAHNE ARKA PLANI</span></div>
+          <label data-i18n="ui_0099">Arka Plan Modu</label>
           <select id="charBgMode">
-            <option value="inherit">Genel Ayarı Kullan</option>
-            <option value="solid">Düz / Tonlu Tema</option>
-            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
-            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
-            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+            <option value="inherit" data-i18n="ui_0234">Genel Ayarı Kullan</option>
+            <option value="solid" data-i18n="ui_0100">Düz / Tonlu Tema</option>
+            <option value="ambient" data-i18n="ui_0101">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset" data-i18n="ui_0102">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom" data-i18n="ui_0103">Özel Görsel (Bilgisayardan)</option>
           </select>
 
           <div id="charBgSolidBlock" class="bg-sub-block hidden">
-            <label>Koyu Ton Seçimi</label>
+            <label data-i18n="ui_0104">Koyu Ton Seçimi</label>
             <div id="charBgSolidGrid" class="tone-grid"></div>
           </div>
 
           <div id="charBgPresetBlock" class="bg-sub-block hidden">
-            <label>Hazır Sahneler</label>
+            <label data-i18n="ui_0105">Hazır Sahneler</label>
             <div id="charBgPresetGrid" class="bg-preset-grid"></div>
           </div>
 
@@ -933,19 +970,19 @@
             <div class="btn-row-tight">
               <button id="btnPickCharBg" class="btn sm primary icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Seç</span>
+                <span data-i18n="ui_0106">Görsel Seç</span>
               </button>
-              <button id="btnClearCharBg" class="btn sm danger">Kaldır</button>
+              <button id="btnClearCharBg" class="btn sm danger" data-i18n="ui_0107">Kaldır</button>
             </div>
             <div id="charBgCustomName" class="muted" style="font-size:11px;margin-top:5px">Görsel seçilmedi</div>
           </div>
 
           <div id="charBgAdjustBlock" class="bg-sub-block hidden">
-            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <label data-i18n="ui_0109">16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
             <div id="charBgPreviewBox" class="bg-preview-16x9">
               <div id="charBgPreviewImg" class="bg-preview-img"></div>
               <div id="charBgPreviewDim" class="bg-preview-dim"></div>
-              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+              <span class="bg-preview-hint" data-i18n="ui_0110">Sürükle &amp; Yakınlaştır</span>
             </div>
             <div class="three-col" style="margin-top:8px">
               <div class="slider-row">
@@ -957,19 +994,19 @@
                 <input type="range" id="charBgDim" min="0" max="90" step="1" />
               </div>
               <div class="slider-row">
-                <label>Bulanıklık <span id="valCharBgBlur">0 px</span></label>
+                <label data-i18n-html="ui_0321">Bulanıklık <span id="valCharBgBlur">0 px</span></label>
                 <input type="range" id="charBgBlur" min="0" max="24" step="1" />
               </div>
             </div>
-            <button id="btnResetCharBg" class="btn sm">Odak ve Efektleri Sıfırla</button>
+            <button id="btnResetCharBg" class="btn sm" data-i18n="ui_0111">Odak ve Efektleri Sıfırla</button>
           </div>
         </div>
 
         <div class="modal-foot">
-          <button id="btnDeleteChar" class="btn danger hidden">Karakteri Sil</button>
+          <button id="btnDeleteChar" class="btn danger hidden" data-i18n="ui_0235">Karakteri Sil</button>
           <div style="flex:1"></div>
-          <button id="btnCancelChar" class="btn">İptal</button>
-          <button id="btnSaveChar" class="btn primary">Kaydet</button>
+          <button id="btnCancelChar" class="btn" data-i18n="cancel">İptal</button>
+          <button id="btnSaveChar" class="btn primary" data-i18n="ui_0170">Kaydet</button>
         </div>
       </div>
     </div>
@@ -989,41 +1026,41 @@
         <div class="dual-avatar-editor">
           <div class="portrait-preview-box">
             <div id="pePortraitPreview" class="portrait-preview">K</div>
-            <span class="preview-cap">Portre (832×1216)</span>
+            <span class="preview-cap" data-i18n="ui_0213">Portre (832×1216)</span>
           </div>
           <div class="avatar-editor-controls">
             <div class="circle-preview-row">
               <div id="peAvatarPreview" class="avatar lg circle">K</div>
               <div>
-                <div style="font-size:12px;font-weight:600">Sohbet Avatarı (1:1 Daire)</div>
-                <div class="muted" style="font-size:11px">Mesajlarda ve {{user}} bağlamında kullanılır.</div>
+                <div style="font-size:12px;font-weight:600" data-i18n="ui_0214">Sohbet Avatarı (1:1 Daire)</div>
+                <div class="muted" style="font-size:11px" data-i18n="ui_0237">Mesajlarda ve {{user}} bağlamında kullanılır.</div>
               </div>
             </div>
             <div class="btn-row-tight" style="margin-top:8px">
               <button id="btnPickPersonaGallery" class="btn sm primary icon-btn">
                 <span data-icon="sparkles" data-size="13"></span>
-                <span>Hazır Galeri</span>
+                <span data-i18n="ui_0216">Hazır Galeri</span>
               </button>
               <button id="btnPickPersonaAvatar" class="btn sm icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Yükle</span>
+                <span data-i18n="ui_0217">Görsel Yükle</span>
               </button>
               <button id="btnCropPersonaAvatar" class="btn sm icon-btn hidden">
                 <span data-icon="crop" data-size="13"></span>
-                <span>Kadrajı Düzenle</span>
+                <span data-i18n="ui_0218">Kadrajı Düzenle</span>
               </button>
-              <button id="btnClearPersonaAvatar" class="btn sm">Kaldır</button>
+              <button id="btnClearPersonaAvatar" class="btn sm" data-i18n="ui_0107">Kaldır</button>
             </div>
           </div>
         </div>
-        <label style="margin-top:12px">Persona Adı ({{user}})</label>
-        <input type="text" id="peName" placeholder="Örn: Kael" />
-        <label style="margin-top:10px">Görünüm / Açıklama</label>
-        <textarea id="peDesc" rows="4" placeholder="Karakterin seni nasıl göreceğini yaz (görünüş, meslek, kişilik)..."></textarea>
+        <label style="margin-top:12px" data-i18n="ui_0238">Persona Adı ({{user}})</label>
+        <input type="text" id="peName" placeholder="Örn: Kael" / data-i18n-placeholder="ui_0053">
+        <label style="margin-top:10px" data-i18n="ui_0239">Görünüm / Açıklama</label>
+        <textarea id="peDesc" rows="4" placeholder="Karakterin seni nasıl göreceğini yaz (görünüş, meslek, kişilik)..." data-i18n-placeholder="ui_0054"></textarea>
         <div class="modal-foot">
           <div style="flex:1"></div>
-          <button id="btnCancelPersona" class="btn">İptal</button>
-          <button id="btnSavePersona" class="btn primary">Kaydet</button>
+          <button id="btnCancelPersona" class="btn" data-i18n="cancel">İptal</button>
+          <button id="btnSavePersona" class="btn primary" data-i18n="ui_0170">Kaydet</button>
         </div>
       </div>
     </div>
@@ -1033,11 +1070,11 @@
   <div id="avatarGalleryModal" class="modal-backdrop hidden" style="z-index:60">
     <div class="modal lg">
       <div class="modal-head">
-        <h2>Hazır Avatar Galerisi (832×1216)</h2>
+        <h2 data-i18n="ui_0240">Hazır Avatar Galerisi (832×1216)</h2>
         <button id="btnCloseAvatarGallery" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
-        <p id="avatarGalleryNote" class="small-note" style="margin-top:0;margin-bottom:10px">
+        <p id="avatarGalleryNote" class="small-note" style="margin-top:0;margin-bottom:10px" data-i18n-html="ui_avatar_gallery_note">
           Bir portre seçtiğinde sohbet için <strong>1:1 daire kadraj düzenleyici</strong> otomatik açılır. Kendi görsellerini <code>src/ui/assets/avatars/</code> klasörüne ekleyebilirsin.
         </p>
         <div id="avatarGalleryGrid" class="avatar-gallery-grid"></div>
@@ -1049,7 +1086,7 @@
   <div id="avatarCropModal" class="modal-backdrop hidden" style="z-index:70">
     <div class="modal sm-modal">
       <div class="modal-head">
-        <h2 id="cropModalTitle">Sohbet Avatarı Kadrajı (1:1 Daire)</h2>
+        <h2 id="cropModalTitle" data-i18n="ui_0241">Sohbet Avatarı Kadrajı (1:1 Daire)</h2>
         <button id="btnCloseCrop" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
@@ -1057,15 +1094,15 @@
           <canvas id="cropCanvas" class="crop-canvas"></canvas>
         </div>
         <div class="slider-row" style="margin-top:12px">
-          <label>Yakınlaştırma <span id="cropZoomVal">1.00×</span></label>
+          <label data-i18n-html="ui_0322">Yakınlaştırma <span id="cropZoomVal">1.00×</span></label>
           <input type="range" id="cropZoomRange" min="1" max="4" step="0.02" value="1" />
         </div>
-        <p class="small-note" style="margin-top:2px;text-align:center">Görseli fareyle sürükleyerek yüzü daire içine ortala; tekerlekle yakınlaştır.</p>
+        <p class="small-note" style="margin-top:2px;text-align:center" data-i18n="ui_0242">Görseli fareyle sürükleyerek yüzü daire içine ortala; tekerlekle yakınlaştır.</p>
         <div class="modal-foot">
-          <button id="btnCropReset" class="btn">Sıfırla</button>
+          <button id="btnCropReset" class="btn" data-i18n="ui_0243">Sıfırla</button>
           <div style="flex:1"></div>
-          <button id="btnCropCancel" class="btn">İptal</button>
-          <button id="btnCropApply" class="btn primary">Kadrajı Uygula</button>
+          <button id="btnCropCancel" class="btn" data-i18n="cancel">İptal</button>
+          <button id="btnCropApply" class="btn primary" data-i18n="ui_0244">Kadrajı Uygula</button>
         </div>
       </div>
     </div>
@@ -1082,38 +1119,38 @@
         <input type="hidden" id="leId" />
         <div class="two-col">
           <div>
-            <label>Başlık</label>
-            <input type="text" id="leTitle" placeholder="Örn: Kızıl Kale" />
+            <label data-i18n="ui_0246">Başlık</label>
+            <input type="text" id="leTitle" placeholder="Örn: Kızıl Kale" / data-i18n-placeholder="ui_0055">
           </div>
           <div>
-            <label>Öncelik Sırası</label>
+            <label data-i18n="ui_0247">Öncelik Sırası</label>
             <input type="number" id="leOrder" value="100" min="0" max="9999" />
           </div>
         </div>
-        <label style="margin-top:10px">Anahtar Kelimeler (virgülle ayır)</label>
-        <input type="text" id="leKeys" placeholder="Örn: kızıl kale, red keep, taht odası" />
-        <label style="margin-top:10px">Kapsam</label>
+        <label style="margin-top:10px" data-i18n="ui_0248">Anahtar Kelimeler (virgülle ayır)</label>
+        <input type="text" id="leKeys" placeholder="Örn: kızıl kale, red keep, taht odası" / data-i18n-placeholder="ui_0056">
+        <label style="margin-top:10px" data-i18n="ui_0249">Kapsam</label>
         <select id="leScope">
-          <option value="">Genel (Tüm karakterler)</option>
-          <option value="char">Yalnızca aktif karakter</option>
+          <option value="" data-i18n="ui_0250">Genel (Tüm karakterler)</option>
+          <option value="char" data-i18n="ui_0251">Yalnızca aktif karakter</option>
         </select>
-        <label style="margin-top:10px">Bilgi İçeriği</label>
-        <textarea id="leContent" rows="4" placeholder="Anahtar kelime geçtiğinde modele eklenecek evren bilgisi..."></textarea>
+        <label style="margin-top:10px" data-i18n="ui_0252">Bilgi İçeriği</label>
+        <textarea id="leContent" rows="4" placeholder="Anahtar kelime geçtiğinde modele eklenecek evren bilgisi..." data-i18n-placeholder="ui_0057"></textarea>
         <div class="two-col" style="margin-top:6px">
           <label class="check-line">
             <input type="checkbox" id="leEnabled" checked />
-            <span>Aktif</span>
+            <span data-i18n="ui_0253">Aktif</span>
           </label>
           <label class="check-line">
             <input type="checkbox" id="leConstant" />
-            <span>Her zaman ekle (Sabit)</span>
+            <span data-i18n="ui_0254">Her zaman ekle (Sabit)</span>
           </label>
         </div>
         <div class="modal-foot">
-          <button id="btnDeleteLore" class="btn danger hidden">Sil</button>
+          <button id="btnDeleteLore" class="btn danger hidden" data-i18n="ui_0160">Sil</button>
           <div style="flex:1"></div>
-          <button id="btnCancelLore" class="btn">İptal</button>
-          <button id="btnSaveLore" class="btn primary">Kaydet</button>
+          <button id="btnCancelLore" class="btn" data-i18n="cancel">İptal</button>
+          <button id="btnSaveLore" class="btn primary" data-i18n="ui_0170">Kaydet</button>
         </div>
       </div>
     </div>
@@ -1124,15 +1161,11 @@
     <div class="modal lg">
       <div class="modal-head">
         <div class="pack-modal-head-left">
-          <h2 id="ppTitle">Paket Önizleme</h2>
-          <span id="ppCategoryBadge" class="pack-cat-badge">Bilim Kurgu</span>
+          <h2 id="ppTitle" data-i18n="ui_0255">Paket Önizleme</h2>
+          <span id="ppCategoryBadge" class="pack-cat-badge" data-i18n="ui_0256">Bilim Kurgu</span>
           <span id="ppModelsBadge" class="rec-tag quant">8B–24B</span>
         </div>
         <div class="pack-modal-head-right">
-          <div class="lang-pill-group" role="group" aria-label="Önizleme dili">
-            <button id="ppLangTr" type="button" class="lang-pill active">TR</button>
-            <button id="ppLangEn" type="button" class="lang-pill">EN</button>
-          </div>
           <button id="btnClosePackPreview" class="tb-icon-btn" data-icon="close"></button>
         </div>
       </div>
@@ -1143,38 +1176,33 @@
             <div id="ppTagline" class="pack-preview-tagline"></div>
             <div id="ppTags" class="char-card-tags"></div>
             <div id="ppInstalledRow" class="pack-installed-row hidden"></div>
-            <div id="ppEnNote" class="pack-en-note hidden">
-              <span data-icon="translate" data-size="13"></span>
-              <span>Bu EN paketin tüm 4 açılış sahnesi önceden hazırlanmış Türkçe çevirisiyle birlikte kurulur.</span>
-            </div>
           </div>
         </div>
 
         <div class="pack-preview-section">
-          <div class="pack-section-title">Açıklama</div>
+          <div class="pack-section-title" data-i18n="ui_0225">Açıklama</div>
           <div id="ppDescription" class="pack-text-block"></div>
         </div>
 
         <div class="two-col" style="margin-top:10px">
           <div class="pack-preview-section">
-            <div class="pack-section-title">Kişilik</div>
+            <div class="pack-section-title" data-i18n="ui_0226">Kişilik</div>
             <div id="ppPersonality" class="pack-text-block"></div>
           </div>
           <div class="pack-preview-section">
-            <div class="pack-section-title">Senaryo</div>
+            <div class="pack-section-title" data-i18n="ui_0227">Senaryo</div>
             <div id="ppScenario" class="pack-text-block"></div>
           </div>
         </div>
 
         <div class="pack-preview-section" style="margin-top:10px">
           <div class="pack-greet-head">
-            <span class="pack-section-title" style="margin:0">Açılış Sahneleri</span>
+            <span class="pack-section-title" style="margin:0" data-i18n="ui_0259">Açılış Sahneleri</span>
             <div class="pack-greet-controls">
-              <button id="ppGreetToggleTr" type="button" class="btn sm hidden">TR Çevirisini Önizle</button>
               <span class="swipe-bar">
-                <button id="ppGreetPrev" type="button" class="swipe-btn" title="Önceki açılış"></button>
+                <button id="ppGreetPrev" type="button" class="swipe-btn" title="Önceki açılış" data-i18n-title="ui_0059"></button>
                 <span id="ppGreetCounter">1/4</span>
-                <button id="ppGreetNext" type="button" class="swipe-btn" title="Sonraki açılış"></button>
+                <button id="ppGreetNext" type="button" class="swipe-btn" title="Sonraki açılış" data-i18n-title="ui_0060"></button>
               </span>
             </div>
           </div>
@@ -1183,24 +1211,24 @@
 
         <div class="two-col" style="margin-top:10px">
           <div class="pack-preview-section">
-            <div class="pack-section-title">Mini Lorebook</div>
+            <div class="pack-section-title" data-i18n="ui_0261">Mini Lorebook</div>
             <div id="ppLoreList" class="pack-lore-list"></div>
           </div>
           <div class="pack-preview-section">
-            <div class="pack-section-title">Başlangıç Author's Note</div>
+            <div class="pack-section-title" data-i18n="ui_0262">Başlangıç Author's Note</div>
             <div id="ppAuthorsNote" class="pack-text-block pack-an-box"></div>
           </div>
         </div>
 
         <div class="modal-foot">
-          <span class="muted" style="font-size:11.5px">Tüm paketler SFW ve yerel 8B–24B modellere optimize edilmiştir.</span>
+          <span class="muted" style="font-size:11.5px" data-i18n="ui_0263">Tüm paketler SFW ve yerel 8B–24B modellere optimize edilmiştir.</span>
           <div style="flex:1"></div>
           <button id="btnPackPreviewVisual" type="button" class="btn icon-btn">
             <span data-icon="palette" data-size="13"></span>
-            <span>Görseli Özelleştir</span>
+            <span data-i18n="ui_0264">Görseli Özelleştir</span>
           </button>
-          <button id="btnPackAddOnly" type="button" class="btn">Karakterlerime Kopyala</button>
-          <button id="btnPackAddAndChat" type="button" class="btn primary">Sohbeti Başlat</button>
+          <button id="btnPackAddOnly" type="button" class="btn" data-i18n="ui_0265">Karakterlerime Kopyala</button>
+          <button id="btnPackAddAndChat" type="button" class="btn primary" data-i18n="ui_0266">Sohbeti Başlat</button>
         </div>
       </div>
     </div>
@@ -1226,11 +1254,11 @@
         <div class="modal-foot" style="flex-wrap:wrap">
           <button id="btnCqEdit" type="button" class="btn sm icon-btn">
             <span data-icon="edit" data-size="13"></span>
-            <span>Düzenle</span>
+            <span data-i18n="editBtn">Düzenle</span>
           </button>
           <div style="flex:1"></div>
-          <button id="btnCqContinue" type="button" class="btn hidden">Son Sohbete Devam Et</button>
-          <button id="btnCqNewChat" type="button" class="btn primary">Yeni Sohbet Başlat</button>
+          <button id="btnCqContinue" type="button" class="btn hidden" data-i18n="ui_0268">Son Sohbete Devam Et</button>
+          <button id="btnCqNewChat" type="button" class="btn primary" data-i18n="ui_0269">Yeni Sohbet Başlat</button>
         </div>
       </div>
     </div>
@@ -1242,13 +1270,13 @@
       <div class="modal-head">
         <div class="pack-modal-head-left">
           <h2 id="pvTitle">Görsel Özelleştir</h2>
-          <span id="pvStatusBadge" class="tag">Varsayılan</span>
+          <span id="pvStatusBadge" class="tag" data-i18n="ui_0125">Varsayılan</span>
         </div>
         <div class="pack-modal-head-right">
           <span class="swipe-bar">
-            <button id="btnPvPrevPack" type="button" class="swipe-btn" title="Önceki paket"></button>
+            <button id="btnPvPrevPack" type="button" class="swipe-btn" title="Önceki paket" data-i18n-title="ui_0061"></button>
             <span id="pvPackCounter">1/10</span>
-            <button id="btnPvNextPack" type="button" class="swipe-btn" title="Sonraki paket"></button>
+            <button id="btnPvNextPack" type="button" class="swipe-btn" title="Sonraki paket" data-i18n-title="ui_0062"></button>
           </span>
           <button id="btnClosePackVisual" class="tb-icon-btn" data-icon="close"></button>
         </div>
@@ -1257,51 +1285,51 @@
         <div class="dual-avatar-editor">
           <div class="portrait-preview-box">
             <div id="pvPortraitPreview" class="portrait-preview">K</div>
-            <span class="preview-cap">Portre (832×1216)</span>
+            <span class="preview-cap" data-i18n="ui_0213">Portre (832×1216)</span>
           </div>
           <div class="avatar-editor-controls">
             <div class="circle-preview-row">
               <div id="pvAvatarPreview" class="avatar lg circle">K</div>
               <div>
-                <div style="font-size:12px;font-weight:600">Paket Portresi &amp; 1:1 Daire Kadrajı</div>
-                <div id="pvAvatarSourceText" class="muted" style="font-size:11px">Varsayılan görsel aktif</div>
+                <div style="font-size:12px;font-weight:600" data-i18n="ui_0271">Paket Portresi &amp; 1:1 Daire Kadrajı</div>
+                <div id="pvAvatarSourceText" class="muted" style="font-size:11px" data-i18n="ui_0272">Varsayılan görsel aktif</div>
               </div>
             </div>
             <div class="btn-row-tight" style="margin-top:8px">
               <button id="btnPvPickGallery" type="button" class="btn sm primary icon-btn">
                 <span data-icon="sparkles" data-size="13"></span>
-                <span>Hazır Galeri</span>
+                <span data-i18n="ui_0216">Hazır Galeri</span>
               </button>
               <button id="btnPvUploadAvatar" type="button" class="btn sm icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Yükle</span>
+                <span data-i18n="ui_0217">Görsel Yükle</span>
               </button>
               <button id="btnPvCropAvatar" type="button" class="btn sm icon-btn hidden">
                 <span data-icon="crop" data-size="13"></span>
-                <span>Kadrajı Düzenle</span>
+                <span data-i18n="ui_0218">Kadrajı Düzenle</span>
               </button>
-              <button id="btnPvClearAvatar" type="button" class="btn sm">Kaldır</button>
+              <button id="btnPvClearAvatar" type="button" class="btn sm" data-i18n="ui_0107">Kaldır</button>
             </div>
           </div>
         </div>
 
         <div class="char-bg-section">
-          <div class="sec-head" style="padding:0 0 6px"><span>16:9 SAHNE ARKA PLANI</span></div>
-          <label>Arka Plan Modu</label>
+          <div class="sec-head" style="padding:0 0 6px"><span data-i18n="ui_0273">16:9 SAHNE ARKA PLANI</span></div>
+          <label data-i18n="ui_0099">Arka Plan Modu</label>
           <select id="pvBgMode">
-            <option value="solid">Düz / Tonlu Tema</option>
-            <option value="ambient">Karakter Ambiyansı (Otomatik)</option>
-            <option value="preset">Hazır Sahne (SVG / Galeri)</option>
-            <option value="custom">Özel Görsel (Bilgisayardan)</option>
+            <option value="solid" data-i18n="ui_0100">Düz / Tonlu Tema</option>
+            <option value="ambient" data-i18n="ui_0101">Karakter Ambiyansı (Otomatik)</option>
+            <option value="preset" data-i18n="ui_0102">Hazır Sahne (SVG / Galeri)</option>
+            <option value="custom" data-i18n="ui_0103">Özel Görsel (Bilgisayardan)</option>
           </select>
 
           <div id="pvBgSolidBlock" class="bg-sub-block">
-            <label>Koyu Ton Seçimi</label>
+            <label data-i18n="ui_0104">Koyu Ton Seçimi</label>
             <div id="pvBgSolidGrid" class="tone-grid"></div>
           </div>
 
           <div id="pvBgPresetBlock" class="bg-sub-block hidden">
-            <label>Hazır Sahneler (23 WebP + 2 SVG)</label>
+            <label data-i18n="ui_0274">Hazır Sahneler (23 WebP + 2 SVG)</label>
             <div id="pvBgPresetGrid" class="bg-preset-grid"></div>
           </div>
 
@@ -1309,19 +1337,19 @@
             <div class="btn-row-tight">
               <button id="btnPvPickBg" type="button" class="btn sm primary icon-btn">
                 <span data-icon="upload" data-size="13"></span>
-                <span>Görsel Seç</span>
+                <span data-i18n="ui_0106">Görsel Seç</span>
               </button>
-              <button id="btnPvClearBg" type="button" class="btn sm danger">Kaldır</button>
+              <button id="btnPvClearBg" type="button" class="btn sm danger" data-i18n="ui_0107">Kaldır</button>
             </div>
-            <div id="pvBgCustomName" class="muted" style="font-size:11px;margin-top:5px">Görsel seçilmedi</div>
+            <div id="pvBgCustomName" class="muted" style="font-size:11px;margin-top:5px" data-i18n="ui_0108">Görsel seçilmedi</div>
           </div>
 
           <div id="pvBgAdjustBlock" class="bg-sub-block hidden">
-            <label>16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
+            <label data-i18n="ui_0109">16:9 Önizleme (Sürükle: Odak · Tekerlek: Zoom)</label>
             <div id="pvBgPreviewBox" class="bg-preview-16x9">
               <div id="pvBgPreviewImg" class="bg-preview-img"></div>
               <div id="pvBgPreviewDim" class="bg-preview-dim"></div>
-              <span class="bg-preview-hint">Sürükle &amp; Yakınlaştır</span>
+              <span class="bg-preview-hint" data-i18n="ui_0110">Sürükle &amp; Yakınlaştır</span>
             </div>
             <div class="three-col" style="margin-top:8px">
               <div class="slider-row">
@@ -1333,24 +1361,24 @@
                 <input type="range" id="pvBgDim" min="0" max="90" step="1" />
               </div>
               <div class="slider-row">
-                <label>Bulanıklık <span id="valPvBgBlur">0 px</span></label>
+                <label data-i18n-html="ui_0323">Bulanıklık <span id="valPvBgBlur">0 px</span></label>
                 <input type="range" id="pvBgBlur" min="0" max="24" step="1" />
               </div>
             </div>
-            <button id="btnPvResetBg" type="button" class="btn sm">Odak ve Efektleri Sıfırla</button>
+            <button id="btnPvResetBg" type="button" class="btn sm" data-i18n="ui_0111">Odak ve Efektleri Sıfırla</button>
           </div>
         </div>
 
         <label class="check-line" style="margin-top:12px">
           <input type="checkbox" id="pvApplyInstalled" checked />
-          <span>Kütüphanede ekli olan bu karakteri de güncelle</span>
+          <span data-i18n="ui_0275">Kütüphanede ekli olan bu karakteri de güncelle</span>
         </label>
 
         <div class="modal-foot" style="flex-wrap:wrap">
-          <button id="btnPvResetDefault" type="button" class="btn danger">Varsayılana Sıfırla</button>
+          <button id="btnPvResetDefault" type="button" class="btn danger" data-i18n="ui_0276">Varsayılana Sıfırla</button>
           <div style="flex:1"></div>
-          <button id="btnPvSaveDefault" type="button" class="btn hidden" title="Yerleşik galeri seçimlerini proje varsayılanı olarak src/roleplay-pack-visuals.json dosyasına gömer">Varsayılan Olarak Pakete Göm</button>
-          <button id="btnPvSaveOverride" type="button" class="btn primary">Kaydet</button>
+          <button id="btnPvSaveDefault" type="button" class="btn hidden" title="Yerleşik galeri seçimlerini proje varsayılanı olarak src/roleplay-pack-visuals.json dosyasına gömer" data-i18n-title="ui_0063" data-i18n="ui_0277">Varsayılan Olarak Pakete Göm</button>
+          <button id="btnPvSaveOverride" type="button" class="btn primary" data-i18n="ui_0170">Kaydet</button>
         </div>
       </div>
     </div>
@@ -1360,69 +1388,69 @@
   <div id="backupModal" class="modal-backdrop hidden">
     <div class="modal md">
       <div class="modal-head">
-        <h2>Yedekleme ve Geri Yükleme (.stbak)</h2>
+        <h2 data-i18n="ui_0278">Yedekleme ve Geri Yükleme (.stbak)</h2>
         <button id="btnCloseBackup" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
         <div id="backupNotice" class="banner hidden" style="margin-bottom:10px"></div>
 
         <div class="tabs">
-          <button id="btab_create" class="btn tab active">Yedek Al</button>
-          <button id="btab_restore" class="btn tab">Geri Yükle</button>
+          <button id="btab_create" class="btn tab active" data-i18n="ui_0279">Yedek Al</button>
+          <button id="btab_restore" class="btn tab" data-i18n="ui_0280">Geri Yükle</button>
         </div>
 
         <div id="bpane_create">
-          <p class="small-note" style="margin-top:0;margin-bottom:10px">
+          <p class="small-note" style="margin-top:0;margin-bottom:10px" data-i18n-html="ui_backup_note">
             Seçtiğin modüller sıkıştırılmış ve SHA-256 bütünlük doğrulamalı tek bir <code>.stbak</code> dosyasına paketlenir.
           </p>
           <div class="backup-module-list">
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModSettings" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
-                <div id="bakStatSettings" class="backup-mod-sub muted">config.json (tema, genel arka plan, motor ve çeviri)</div>
+                <div class="backup-mod-title" data-i18n="ui_0281">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
+                <div id="bakStatSettings" class="backup-mod-sub muted" data-i18n="ui_0282">config.json (tema, genel arka plan, motor ve çeviri)</div>
               </div>
             </label>
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModProfiles" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">2. Model Profilleri</div>
-                <div id="bakStatProfiles" class="backup-mod-sub muted">0 kayıtlı profil</div>
+                <div class="backup-mod-title" data-i18n="ui_0283">2. Model Profilleri</div>
+                <div id="bakStatProfiles" class="backup-mod-sub muted" data-i18n="ui_0284">0 kayıtlı profil</div>
               </div>
             </label>
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModChars" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
-                <div id="bakStatChars" class="backup-mod-sub muted">0 karakter · 0 sohbet</div>
+                <div class="backup-mod-title" data-i18n="ui_0285">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
+                <div id="bakStatChars" class="backup-mod-sub muted" data-i18n="ui_0286">0 karakter · 0 sohbet</div>
               </div>
             </label>
             <label class="backup-mod-item">
               <input type="checkbox" id="bakModPersonas" checked />
               <div class="backup-mod-text">
-                <div class="backup-mod-title">4. Personalar &amp; Lorebook</div>
-                <div id="bakStatPersonas" class="backup-mod-sub muted">0 persona · 0 Lorebook kaydı</div>
+                <div class="backup-mod-title" data-i18n="ui_0287">4. Personalar &amp; Lorebook</div>
+                <div id="bakStatPersonas" class="backup-mod-sub muted" data-i18n="ui_0288">0 persona · 0 Lorebook kaydı</div>
               </div>
             </label>
           </div>
           <div class="modal-foot">
-            <button id="btnOpenBackupsFolder" class="btn">backups/ Klasörünü Aç</button>
+            <button id="btnOpenBackupsFolder" class="btn" data-i18n="ui_0289">backups/ Klasörünü Aç</button>
             <div style="flex:1"></div>
-            <button id="btnCreateBackup" class="btn primary">Yedek Oluştur (.stbak)</button>
+            <button id="btnCreateBackup" class="btn primary" data-i18n="ui_0290">Yedek Oluştur (.stbak)</button>
           </div>
         </div>
 
         <div id="bpane_restore" class="hidden">
           <div class="row">
-            <button id="btnPickRestoreFile" class="btn primary">Yedek Dosyası Seç (.stbak)</button>
-            <span id="restoreFileLabel" class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Henüz dosya seçilmedi</span>
+            <button id="btnPickRestoreFile" class="btn primary" data-i18n="ui_0291">Yedek Dosyası Seç (.stbak)</button>
+            <span id="restoreFileLabel" class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" data-i18n="ui_0292">Henüz dosya seçilmedi</span>
           </div>
 
           <div id="restorePreview" class="hidden">
             <div class="restore-meta-card">
               <div class="restore-meta-top">
                 <strong id="restoreMetaName">yedek.stbak</strong>
-                <span class="tag tag-ok">✓ SHA-256 Doğrulandı</span>
+                <span class="tag tag-ok" data-i18n="ui_0293">✓ SHA-256 Doğrulandı</span>
               </div>
               <div id="restoreMetaInfo" class="muted" style="font-size:11.5px;margin-top:4px"></div>
             </div>
@@ -1431,40 +1459,40 @@
               <label class="backup-mod-item" id="resWrapSettings">
                 <input type="checkbox" id="resModSettings" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
+                  <div class="backup-mod-title" data-i18n="ui_0281">1. Uygulama, Görünüm &amp; Çeviri Ayarları</div>
                   <div id="resStatSettings" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
               <label class="backup-mod-item" id="resWrapProfiles">
                 <input type="checkbox" id="resModProfiles" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">2. Model Profilleri</div>
+                  <div class="backup-mod-title" data-i18n="ui_0283">2. Model Profilleri</div>
                   <div id="resStatProfiles" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
               <label class="backup-mod-item" id="resWrapChars">
                 <input type="checkbox" id="resModChars" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
+                  <div class="backup-mod-title" data-i18n="ui_0285">3. Karakterler, Avatarlar, Arka Planlar &amp; Sohbetler</div>
                   <div id="resStatChars" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
               <label class="backup-mod-item" id="resWrapPersonas">
                 <input type="checkbox" id="resModPersonas" checked />
                 <div class="backup-mod-text">
-                  <div class="backup-mod-title">4. Personalar &amp; Lorebook</div>
+                  <div class="backup-mod-title" data-i18n="ui_0287">4. Personalar &amp; Lorebook</div>
                   <div id="resStatPersonas" class="backup-mod-sub muted">-</div>
                 </div>
               </label>
             </div>
 
-            <p class="small-note">Geri yükleme başlamadan önce mevcut verileriniz <code>backups/</code> klasörüne otomatik güvenlik kopyası olarak kaydedilir.</p>
+            <p class="small-note" data-i18n-html="ui_0314">Geri yükleme başlamadan önce mevcut verileriniz <code>backups/</code> klasörüne otomatik güvenlik kopyası olarak kaydedilir.</p>
           </div>
 
           <div class="modal-foot">
-            <button id="btnOpenBackupsFolder2" class="btn">backups/ Klasörünü Aç</button>
+            <button id="btnOpenBackupsFolder2" class="btn" data-i18n="ui_0289">backups/ Klasörünü Aç</button>
             <div style="flex:1"></div>
-            <button id="btnRunRestore" class="btn primary" disabled>Seçilenleri Geri Yükle</button>
+            <button id="btnRunRestore" class="btn primary" disabled data-i18n="ui_0294">Seçilenleri Geri Yükle</button>
           </div>
         </div>
       </div>
@@ -1475,7 +1503,7 @@
   <div id="updateModal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-width:460px">
       <div class="modal-head">
-        <h3 id="updModalTitle">Yeni Sürüm Hazır</h3>
+        <h3 id="updModalTitle" data-i18n="ui_0295">Yeni Sürüm Hazır</h3>
         <button id="btnCloseUpdateModal" class="icon-btn" data-icon="close" data-size="14"></button>
       </div>
       <div class="modal-body">
@@ -1489,15 +1517,76 @@
           <div class="update-progress-track">
             <div id="updProgressFill" class="update-progress-fill" style="width:0%"></div>
           </div>
-          <div id="updProgressLabel" class="muted" style="font-size:11.5px;margin-top:6px">İndiriliyor...</div>
+          <div id="updProgressLabel" class="muted" style="font-size:11.5px;margin-top:6px" data-i18n="ui_0197">İndiriliyor...</div>
         </div>
         <p id="updErrorText" class="hidden" style="color:#f87171;font-size:12px;margin-top:8px"></p>
-        <p class="small-note" style="margin-top:10px">Güncelleme sırasında <code>data/</code>, <code>models/</code> ve <code>backups/</code> klasörleriniz güvenle korunur.</p>
+        <p class="small-note" style="margin-top:10px" data-i18n-html="ui_0315">Güncelleme sırasında <code>data/</code>, <code>models/</code> ve <code>backups/</code> klasörleriniz güvenle korunur.</p>
       </div>
       <div class="modal-foot">
-        <button id="btnUpdateLater" class="btn">Sonra</button>
+        <button id="btnUpdateLater" class="btn" data-i18n="ui_0296">Sonra</button>
         <div style="flex:1"></div>
-        <button id="btnStartUpdate" class="btn btn-update-confirm">İndir ve Güncelle</button>
+        <button id="btnStartUpdate" class="btn btn-update-confirm" data-i18n="ui_0297">İndir ve Güncelle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grup Sohbeti Olustur / Duzenle Modali -->
+  <div id="groupChatModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:600px">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px">
+          <h3 id="groupModalTitle">Yeni Grup Sohbeti</h3>
+          <span class="exp-badge" data-i18n="experimental">Deneysel</span>
+        </div>
+        <button id="btnCloseGroupModal" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label data-i18n-html="ui_0324">Grup Adı <span class="muted">(opsiyonel)</span></label>
+          <input id="gmTitle" type="text" placeholder="Örn: Gece Hanında Buluşma (boşsa otomatik adlandırılır)" / data-i18n-placeholder="ui_0064">
+        </div>
+        <div class="field" style="margin-top:10px">
+          <div class="group-picker-head">
+            <label data-i18n-html="ui_0325">Katılımcı Karakterler <span id="gmSelectedCount" class="muted">(0 / 4 — en az 2 seçin)</span></label>
+            <button id="btnGroupNewChar" type="button" class="btn sm icon-btn">
+              <span data-icon="plus" data-size="12"></span>
+              <span data-i18n="ui_0081">Yeni Karakter</span>
+            </button>
+          </div>
+          <div id="gmSelectedChips" class="group-selected-chips hidden"></div>
+          <div class="group-picker-tabs">
+            <button id="gmTabMine" type="button" class="group-picker-tab active" data-i18n="ui_0086">Karakterlerim</button>
+            <button id="gmTabPacks" type="button" class="group-picker-tab" data-i18n="ui_0300">Hazır Karakterler</button>
+            <div style="flex:1"></div>
+          </div>
+          <div id="gmCharList" class="group-char-picker"></div>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label data-i18n="turnOrderLabel">Konuşma Sırası</label>
+          <select id="gmTurnOrder">
+            <option value="natural" data-i18n="ui_0301">Doğal / Akıllı — Önerilen (kime seslenilirse veya kimi ilgilendirirse o yanıtlar)</option>
+            <option value="sequential" data-i18n="ui_0302">Sırayla (isim geçmezse katılımcılar sırayla yanıt verir)</option>
+            <option value="manual" data-i18n="ui_0303">Manuel Seçim (tıkladığın karakter konuşur)</option>
+            <option value="random" data-i18n="ui_0304">Rastgele (isim geçmezse rastgele seçilir)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label data-i18n="repliesPerTurnLabel">Tur Başına Yanıt</label>
+          <select id="gmRepliesPerTurn">
+            <option value="smart" data-i18n="ui_0305">Akıllı — İlgililer Yanıtlasın (Önerilen)</option>
+            <option value="one" data-i18n="ui_0306">1 Karakter (Tek Yanıt)</option>
+            <option value="all" data-i18n="ui_0307">Hepsi Sırayla (Tüm Katılımcılar)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label data-i18n-html="ui_0326">Ortak Sahne / Grup Senaryosu <span class="muted">(opsiyonel — tüm katılımcılara eklenir)</span></label>
+          <textarea id="gmScenario" rows="3" placeholder="Örn: Yağmurlu bir gecede tüm karakterler eski handa aynı masada buluşur..." data-i18n-placeholder="ui_0066"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelGroupModal" type="button" class="btn" data-i18n="cancel">İptal</button>
+        <div style="flex:1"></div>
+        <button id="btnSaveGroupModal" type="button" class="btn primary" data-i18n="startGroupBtn">Grup Sohbetini Başlat</button>
       </div>
     </div>
   </div>
@@ -1505,6 +1594,18 @@
   <script src="icons.js"></script>
   <script src="presets.js"></script>
   <script src="cropper.js"></script>
+  <script src="locales/tr.js"></script>
+  <script src="locales/en.js"></script>
+  <script src="locales/de.js"></script>
+  <script src="locales/es.js"></script>
+  <script src="locales/fr.js"></script>
+  <script src="locales/it.js"></script>
+  <script src="locales/pt.js"></script>
+  <script src="locales/ru.js"></script>
+  <script src="locales/zh-CN.js"></script>
+  <script src="locales/ja.js"></script>
+  <script src="locales/ko.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

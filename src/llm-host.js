@@ -10,6 +10,7 @@ const path = require("path");
 const { isFile } = require("./paths");
 const { resolveStoredPath, loadConfig, saveConfig } = require("./config");
 const { readGgufChatMeta } = require("./gguf-meta");
+const { tMain } = require("./i18n-main");
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -85,23 +86,23 @@ function tailFile(filePath, maxLines = 100) {
   }
 }
 
-function diagnoseLlmError(rawError, logTail = "") {
+function diagnoseLlmError(rawError, logTail = "", lang = "en") {
   const hay = (String(rawError || "") + "\n" + String(logTail || "")).toLowerCase();
   if (/out of memory|cudamalloc failed|failed to allocate|ggml_backend_cuda_buffer_type_alloc_buffer|not enough memory|vram/.test(hay)) {
     return {
       code: "vram_oom",
-      message: "Ekran kartı belleği (VRAM) yetersiz. Önerilen RTX ayarlarını uygulayın, bağlam boyutunu düşürün veya daha küçük bir model (Q4_K_M) seçin.",
+      message: tMain(lang, "llm_vram_oom"),
     };
   }
   if (/invalid magic|not a gguf|gguf_init_from_file|failed to load model|unknown model architecture|truncated|corrupt|incomplete/.test(hay)) {
     return {
       code: "corrupt_gguf",
-      message: "Seçili GGUF model dosyası bozuk, eksik inmiş veya desteklenmiyor. Modeli yeniden indirin veya başka bir model seçin.",
+      message: tMain(lang, "llm_corrupt_gguf"),
     };
   }
   return {
     code: "generic",
-    message: String(rawError || "Bilinmeyen motor hatası."),
+    message: String(rawError || tMain(lang, "llm_unknown_error")),
   };
 }
 
@@ -221,6 +222,11 @@ function resolveTemplateCliArgs({ runtime, modelName, modelPath, dataDir, ggufMe
 const RP_GUARD_RULE =
   "[Roleplay Rule: Portray ONLY {{char}}. Never write dialogue, actions, thoughts, or reactions for {{user}}; stop and wait for {{user}}'s response.]";
 
+const GROUP_CORE_SYSTEM_PROMPT =
+  "[Group Roleplay Core Rules]\n" +
+  "This is a shared multi-character roleplay scene. All listed characters are physically present together and hear each other's dialogue.\n" +
+  'You are currently portraying ONLY {{char}}. Respond strictly from {{char}}\'s perspective, react naturally to the latest speaker and scene, and never write dialogue, actions, or thoughts for {{user}} or other characters. Do not prefix your reply with "{{char}}:".';
+
 const STOP_TOKENS = [
   "<|im_end|>",
   "<|im_start|>",
@@ -273,6 +279,25 @@ function stripTrailingStopTokens(text, extraStops = []) {
         changed = true;
         break;
       }
+    }
+  }
+  return out;
+}
+
+function stripLeadingSpeakerPrefix(text, speakerName) {
+  let out = String(text || "");
+  const full = String(speakerName || "").trim();
+  if (!full) return out;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const first = full.split(/\s+/)[0] || "";
+  const fullRe = new RegExp(`^\\s*${esc(full)}\\s*:\\s*`, "i");
+  if (fullRe.test(out)) {
+    return out.replace(fullRe, "");
+  }
+  if (first && first.length >= 2) {
+    const firstRe = new RegExp(`^\\s*${esc(first)}\\s*:\\s*`, "i");
+    if (firstRe.test(out)) {
+      return out.replace(firstRe, "");
     }
   }
   return out;
@@ -412,16 +437,30 @@ function buildNormalizedMessages({
   authorsNote,
   memorySummary = null,
   loreEntries,
+  groupContext = null,
+  forceEnglishReply = false,
   ctxSize,
   maxTokens = 512,
   returnMeta = false,
 }) {
   const charName = (character && character.name) || "Karakter";
   const uName = (persona && persona.name && persona.name.trim()) || userName || "Kullanici";
+  const isGroup = Boolean(
+    groupContext &&
+      groupContext.isGroup &&
+      Array.isArray(groupContext.participants) &&
+      groupContext.participants.length >= 2
+  );
+  const otherChars = isGroup
+    ? groupContext.participants.filter((p) => p && (!character || p.id !== character.id))
+    : [];
 
   const sysParts = [];
   if (systemPrompt && systemPrompt.trim()) {
     sysParts.push(applyPlaceholders(systemPrompt.trim(), charName, uName));
+  }
+  if (isGroup) {
+    sysParts.push(applyPlaceholders(GROUP_CORE_SYSTEM_PROMPT, charName, uName));
   }
   if (character) {
     if (character.systemPrompt && character.systemPrompt.trim()) {
@@ -441,6 +480,49 @@ function buildNormalizedMessages({
       cardLines.push(`Example Dialogue:\n${applyPlaceholders(character.mesExample, charName, uName)}`);
     }
     sysParts.push(cardLines.join("\n"));
+  }
+
+  if (isGroup) {
+    if (groupContext.scenario && String(groupContext.scenario).trim()) {
+      sysParts.push(
+        `[Group Scene / Shared Scenario]\n${applyPlaceholders(String(groupContext.scenario).trim(), charName, uName)}`
+      );
+    }
+    if (otherChars.length > 0) {
+      const recentMsgs = Array.isArray(messages) ? messages.slice(-4) : [];
+      const recentTextLower = recentMsgs
+        .map((m) => `${(m && m.speakerName) || ""} ${(m && m.content) || ""}`)
+        .join("\n")
+        .toLocaleLowerCase("tr-TR");
+      const recentSpeakers = new Set(
+        recentMsgs
+          .map((m) => String((m && m.speakerName) || "").trim().toLocaleLowerCase("tr-TR"))
+          .filter(Boolean)
+      );
+
+      const otherLines = otherChars.map((oc) => {
+        const ocName = String(oc.name || "Karakter").trim();
+        const ocFullLower = ocName.toLocaleLowerCase("tr-TR");
+        const ocFirstLower = ocFullLower.split(/\s+/)[0] || "";
+        const isRecentlyActive =
+          recentSpeakers.has(ocFullLower) ||
+          (ocFullLower.length >= 2 && recentTextLower.includes(ocFullLower)) ||
+          (ocFirstLower.length >= 3 && recentTextLower.includes(ocFirstLower));
+
+        const maxLen = isRecentlyActive ? 320 : 80;
+        const rawSummary = String(
+          isRecentlyActive
+            ? oc.personality || oc.description || oc.tagline || ""
+            : oc.tagline || oc.personality || oc.description || ""
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        const clipped =
+          rawSummary.length > maxLen ? rawSummary.slice(0, maxLen - 3) + "..." : rawSummary;
+        return clipped ? `- ${ocName}: ${applyPlaceholders(clipped, ocName, uName)}` : `- ${ocName}`;
+      });
+      sysParts.push(`[Other Characters Present in Scene]\n${otherLines.join("\n")}`);
+    }
   }
 
   if (persona && persona.description && persona.description.trim()) {
@@ -464,8 +546,18 @@ function buildNormalizedMessages({
     sysParts.push(applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName));
   }
 
-  // Karakter karti kisa/eksik olsa bile {{char}}/{{user}} rol sinirlarini koru
-  sysParts.push(applyPlaceholders(RP_GUARD_RULE, charName, uName));
+  // Karakter karti kisa/eksik olsa bile {{char}}/{{user}} (ve grup uyeleri) rol sinirlarini koru
+  if (forceEnglishReply) {
+    sysParts.push("[Language Rule: Respond naturally in English.]");
+  }
+  if (isGroup && otherChars.length > 0) {
+    const otherNames = otherChars.map((oc) => String(oc.name || "Karakter").trim()).filter(Boolean).join(", ");
+    sysParts.push(
+      `[Roleplay Rule: Portray ONLY ${charName}. Never write dialogue, actions, thoughts, or reactions for ${uName} or other characters (${otherNames}); stop after ${charName}'s turn.]`
+    );
+  } else {
+    sysParts.push(applyPlaceholders(RP_GUARD_RULE, charName, uName));
+  }
 
   const out = [];
   if (sysParts.length > 0) {
@@ -475,8 +567,16 @@ function buildNormalizedMessages({
   const turns = [];
   for (const m of Array.isArray(messages) ? messages : []) {
     const role = m.role === "user" ? "user" : "assistant";
-    const text = String(m.content || "").trim();
+    let text = String(m.content || "").trim();
     if (!text) continue;
+
+    if (isGroup && m.speakerName) {
+      const spName = String(m.speakerName).trim();
+      const prefixRe = new RegExp(`^${spName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:`, "i");
+      if (spName && !prefixRe.test(text)) {
+        text = `${spName}: ${text}`;
+      }
+    }
 
     if (turns.length > 0 && turns[turns.length - 1].role === role) {
       turns[turns.length - 1].content += "\n\n" + text;
@@ -489,6 +589,11 @@ function buildNormalizedMessages({
     turns.push({
       role: "user",
       content: `[Continue your previous response seamlessly as ${charName} without repeating earlier text.]`,
+    });
+  } else if (isGroup) {
+    turns.push({
+      role: "user",
+      content: `[It is now ${charName}'s turn. Reply ONLY as ${charName}, without prefixing other characters' lines.]`,
     });
   }
 
@@ -516,6 +621,16 @@ function buildNormalizedMessages({
   // Author's Note enjeksiyonu (kati rol sirasi korunur)
   if (resolvedNote) {
     injectAuthorsNoteIntoTurns(finalTurns, resolvedNote, authorsNote.depth ?? 2);
+  }
+
+  // Modelin uretimden hemen once gordugu en son tura dil kuralini ekle (12B modeller en son talimata uyar)
+  if (forceEnglishReply) {
+    const langTail = "[Reply naturally in English only.]";
+    if (finalTurns.length > 0 && finalTurns[finalTurns.length - 1].role === "user") {
+      finalTurns[finalTurns.length - 1].content = `${finalTurns[finalTurns.length - 1].content}\n\n${langTail}`;
+    } else {
+      finalTurns.push({ role: "user", content: langTail });
+    }
   }
 
   const finalMessages = [...out, ...finalTurns];
@@ -561,6 +676,10 @@ class LlmHost extends EventEmitter {
     };
 
     this._rotateAppLog();
+  }
+
+  _getUiLang() {
+    return (this.config && this.config.general && this.config.general.appLang) || "en";
   }
 
   _rotateAppLog() {
@@ -876,7 +995,7 @@ class LlmHost extends EventEmitter {
         return { ok: false, canceled: true };
       }
       const msg = String(err.message || err);
-      const diag = diagnoseLlmError(msg, tailFile(this.paths.llamaLogPath, 40));
+      const diag = diagnoseLlmError(msg, tailFile(this.paths.llamaLogPath, 40), this._getUiLang());
       this.state.phase = "error";
       this.state.statusText = "Yukleme hatasi";
       this.state.errorDetail = diag.message;
@@ -954,6 +1073,11 @@ class LlmHost extends EventEmitter {
       (persona && persona.name && persona.name.trim()) ||
       this.config.general.userName ||
       "Kullanici";
+    const trCfg = (this.config && this.config.translation) || {};
+    const forceEnglishReply =
+      (trCfg.mode === "both" || trCfg.mode === "incoming") &&
+      String(trCfg.modelLang || "en").toLowerCase() === "en";
+
     let {
       messages: apiMessages,
       droppedTurns,
@@ -969,6 +1093,8 @@ class LlmHost extends EventEmitter {
       authorsNote: reqPayload.authorsNote || null,
       memorySummary: reqPayload.memorySummary || null,
       loreEntries: reqPayload.loreEntries || [],
+      groupContext: reqPayload.groupContext || null,
+      forceEnglishReply,
       ctxSize: this.config.runtime.ctxSize,
       maxTokens: sampling.maxTokens,
       returnMeta: true,
@@ -1010,7 +1136,22 @@ class LlmHost extends EventEmitter {
 
     const activeTplKey = String((this.config.runtime && this.config.runtime.chatTemplate) || "").trim();
     const extraTplStops = RP_TEMPLATE_EXTRA_STOPS[activeTplKey] || [];
-    const stopList = [`\n${userName}:`, `\n${userName} :`, ...STOP_TOKENS, ...extraTplStops];
+    const groupStopNames = [];
+    if (
+      reqPayload.groupContext &&
+      reqPayload.groupContext.isGroup &&
+      Array.isArray(reqPayload.groupContext.participants)
+    ) {
+      const activeId = reqPayload.character && reqPayload.character.id;
+      for (const p of reqPayload.groupContext.participants) {
+        if (!p || p.id === activeId) continue;
+        const pName = String(p.name || "").trim();
+        if (pName) {
+          groupStopNames.push(`\n${pName}:`, `\n${pName} :`);
+        }
+      }
+    }
+    const stopList = [`\n${userName}:`, `\n${userName} :`, ...groupStopNames, ...STOP_TOKENS, ...extraTplStops];
 
     const body = {
       model: this.state.loadedModelName || "local",
@@ -1131,9 +1272,17 @@ class LlmHost extends EventEmitter {
         cleanedText = stripTrailingStopTokens(fullText, extraTplStops);
       }
 
+      if (
+        reqPayload.groupContext &&
+        reqPayload.groupContext.isGroup &&
+        reqPayload.character &&
+        reqPayload.character.name
+      ) {
+        cleanedText = stripLeadingSpeakerPrefix(cleanedText, reqPayload.character.name);
+      }
+
       if (!cleanedText.trim()) {
-        const emptyErr =
-          "Model boş yanıt döndürdü. Yeniden üretmeyi veya model şablonunu kontrol etmeyi deneyin.";
+        const emptyErr = tMain(this._getUiLang(), "llm_empty_reply");
         this.log(`Bos yanit (yeniden deneme sonrasi): ${emptyErr}`);
         callbacks.onError({ requestId: reqPayload.requestId, error: emptyErr });
         return { ok: false, error: emptyErr };
@@ -1181,13 +1330,14 @@ class LlmHost extends EventEmitter {
   }
 
   async summarizeChat({ character, persona, userName, existingSummary, messages } = {}) {
+    const lang = this._getUiLang();
     if (this.state.generating) {
-      return { ok: false, error: "Yanıt üretimi devam ederken özetleme yapılamaz." };
+      return { ok: false, error: tMain(lang, "llm_sum_busy") };
     }
     if (this.state.phase !== "ready" || !this.state.llmRunning) {
       const startRes = await this.startModel();
       if (!startRes.ok) {
-        return { ok: false, error: startRes.error || "Model yüklenemedi." };
+        return { ok: false, error: startRes.error || tMain(lang, "llm_model_load_failed") };
       }
     }
 
@@ -1207,7 +1357,7 @@ class LlmHost extends EventEmitter {
       transcript = transcript.slice(-6000);
     }
     if (!transcript.trim()) {
-      return { ok: false, error: "Özetlenecek yeterli sohbet mesajı yok." };
+      return { ok: false, error: tMain(lang, "llm_sum_empty_chat") };
     }
 
     const userPromptParts = [];
@@ -1244,7 +1394,7 @@ class LlmHost extends EventEmitter {
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        return { ok: false, error: `Özetleme hatası (HTTP ${res.status}): ${errText.slice(0, 180)}` };
+        return { ok: false, error: tMain(lang, "llm_sum_http", { status: res.status, detail: errText.slice(0, 180) }) };
       }
       const data = await res.json();
       const raw =
@@ -1257,12 +1407,12 @@ class LlmHost extends EventEmitter {
           : "";
       const summary = stripTrailingStopTokens(raw).trim();
       if (!summary) {
-        return { ok: false, error: "Model boş bir özet döndürdü." };
+        return { ok: false, error: tMain(lang, "llm_sum_empty_reply") };
       }
       return { ok: true, summary };
     } catch (err) {
       if (err && err.name === "AbortError") {
-        return { ok: false, error: "Özetleme isteği zaman aşımına uğradı." };
+        return { ok: false, error: tMain(lang, "llm_sum_timeout") };
       }
       return { ok: false, error: String(err.message || err) };
     } finally {

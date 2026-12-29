@@ -15,10 +15,11 @@
 - `src/preload.js` — Güvenli `window.heyst` köprüsü (`contextIsolation: true`).
 - `src/paths.js` — Taşınabilir klasör yolları (`data/`, `models/`, `backups/`) ve NTFS `NOT_CONTENT_INDEXED`.
 - `src/config.js` — Atomik `data/config.json` okuma/yazma.
-- `src/store.js` — Karakterler, sohbetler, personalar, Lorebook, Author's Note, Sahne Özeti (hafıza) ve sohbet dallandırma deposu.
+- `src/store.js` — Karakterler (`enCache` EN önbellekli), tekli ve grup sohbetleri (2–4 karakter), personalar, Lorebook, Author's Note, Sahne Özeti (hafıza) ve sohbet dallandırma deposu.
 - `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
-- `src/translator.js` — Online çeviri ve yerel 0 VRAM CPU çeviri (`@huggingface/transformers` / `opus-mt-tc-big`).
-- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği, bağlam pencereleme (sliding window), RP rol koruma, boş yanıt kurtarma, DRY/ceza örnekleyicileri, otomatik özetleme ve SSE streaming.
+- `src/translator.js` — Online çeviri (18 dil), 7 çift yönlü yerel 0 VRAM CPU çeviri modeli (`en↔tr/de/es/fr/it/ru/zh`) ve otomatik çevrimiçi → yerel yedekleme.
+- `src/i18n-main.js` — Ana süreç ve motor mesajları için 11 dilli paylaşımlı yerelleştirme yükleyicisi.
+- `src/llm-host.js` — `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği, bağlam pencereleme (sliding window), RP rol koruma, grup kök promptu + lazy karakter özeti, saf EN dil kuralı, boş yanıt kurtarma, DRY/ceza örnekleyicileri, otomatik özetleme ve SSE streaming.
 - `src/gguf-meta.js` — Yalnızca başlık/KV alanlarını (şablon, mimari, `context_length`) okuyan, dosya imzasıyla önbellekli hafif GGUF metadata okuyucu.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, RTX VRAM ölçümü).
 - `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
@@ -29,10 +30,11 @@
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
-- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
+- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, gömülü ZIP'li çevrimdışı kurulum ve sessiz güncelleme sihirbazı.
 - `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
 - `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
-- `src/ui/` — `index.html`, `styles.css`, `app.js`, `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
+- `scripts/check-i18n.js` — 11 dil anahtar/`{placeholder}` eşitliği ve HTML/JS yerelleştirme doğrulama betiği.
+- `src/ui/` — `index.html`, `styles.css`, `app.js`, `i18n.js`, `locales/` (11 dil dosyası: `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko`), `icons.js`, `presets.js`, `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS).
 
 ## Çalışma ve Doğrulama Kuralları
 1. **Sohbet Başlangıcı:** Her yeni sohbet başında `AGENTS.md` ve `ROADMAP.md` dosyalarını oku.

@@ -10,21 +10,25 @@
     {
       id: "midnight",
       name: "Gece Yarısı",
+      nameKey: "theme_midnight",
       swatches: ["#0d1017", "#141824", "#5b8cff"],
     },
     {
       id: "obsidian",
       name: "Obsidyen & Kehribar",
+      nameKey: "theme_obsidian",
       swatches: ["#100e0d", "#191513", "#e29a3b"],
     },
     {
       id: "crimson",
       name: "Kızıl Kadife",
+      nameKey: "theme_crimson",
       swatches: ["#120c10", "#1d1319", "#d94f70"],
     },
     {
       id: "emerald",
       name: "Siber Zümrüt",
+      nameKey: "theme_emerald",
       swatches: ["#091111", "#101d1c", "#20c997"],
     },
   ];
@@ -33,36 +37,42 @@
     {
       id: "theme",
       name: "Tema Varsayılanı",
+      nameKey: "tone_theme",
       swatch: "var(--bg)",
       css: "var(--bg)",
     },
     {
       id: "midnight-deep",
       name: "Gece Laciverti",
+      nameKey: "tone_midnight",
       swatch: "linear-gradient(155deg, #0b1222 0%, #090c14 55%, #111b33 100%)",
       css: "radial-gradient(ellipse at 20% 10%, rgba(91,140,255,0.16), transparent 55%), linear-gradient(160deg, #0a1020 0%, #070a11 60%, #10182b 100%)",
     },
     {
       id: "obsidian-warm",
       name: "Sıcak Obsidyen",
+      nameKey: "tone_obsidian",
       swatch: "linear-gradient(155deg, #1e1610 0%, #0e0c0a 60%, #241910 100%)",
       css: "radial-gradient(ellipse at 80% 15%, rgba(226,154,59,0.14), transparent 55%), linear-gradient(160deg, #17120e 0%, #0b0908 60%, #1d150f 100%)",
     },
     {
       id: "crimson-shadow",
       name: "Bordo Gölge",
+      nameKey: "tone_crimson",
       swatch: "linear-gradient(155deg, #241018 0%, #0d080b 60%, #2a121c 100%)",
       css: "radial-gradient(ellipse at 75% 15%, rgba(217,79,112,0.15), transparent 55%), linear-gradient(160deg, #1c0e15 0%, #0a0608 60%, #231018 100%)",
     },
     {
       id: "emerald-forest",
       name: "Zümrüt Derinlik",
+      nameKey: "tone_emerald",
       swatch: "linear-gradient(155deg, #0c211f 0%, #070e0e 60%, #102925 100%)",
       css: "radial-gradient(ellipse at 25% 15%, rgba(32,201,151,0.14), transparent 55%), linear-gradient(160deg, #0a1917 0%, #060b0b 60%, #0d211d 100%)",
     },
     {
       id: "graphite-smoke",
       name: "Füme Grafit",
+      nameKey: "tone_graphite",
       swatch: "linear-gradient(155deg, #1c2028 0%, #0d0f13 60%, #222731 100%)",
       css: "radial-gradient(ellipse at 50% 0%, rgba(160,174,192,0.12), transparent 60%), linear-gradient(160deg, #161920 0%, #0b0d10 60%, #1c2028 100%)",
     },

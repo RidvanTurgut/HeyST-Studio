@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Management;
@@ -17,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Ridvan Turgut")]
 [assembly: AssemblyProduct("HeyST Studio")]
 [assembly: AssemblyCopyright("Copyright © 2026 HeyST Studio")]
-[assembly: AssemblyVersion("0.1.4.0")]
-[assembly: AssemblyFileVersion("0.1.4.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace HeySTSetup
 {
@@ -157,6 +158,14 @@ namespace HeySTSetup
 
         private TextBox _txtPath;
         private Button _btnBrowse;
+        private ComboBox _cmbAppLang;
+        private ComboBox _cmbChatLang;
+        private ComboBox _cmbChatOtherLang;
+        private Label _lblAppLang;
+        private Label _lblChatLang;
+        private Label _lblDir;
+        private Label _lblHeaderSub;
+        private Label _lblGpuTitle;
         private CheckBox _chkDesktop;
         private CheckBox _chkLaunch;
         private Label _lblGpuStatus;
@@ -164,6 +173,89 @@ namespace HeySTSetup
         private ProgressBar _progress;
         private Button _btnInstall;
         private Button _btnClose;
+
+        private readonly string _systemLang;
+        private string _currentAppLang;
+        private string _selectedChatLang;
+
+        private sealed class LangOption
+        {
+            public string Code;
+            public string Label;
+            public override string ToString() { return Label; }
+        }
+
+        private sealed class SetupLangMeta
+        {
+            public string Code, Name, Rec, Other, Native, Title, Sub, GpuTitle, DirLabel, Browse, AppLang, ChatLang, Desktop, Launch, Ready, Close, Install, Done, LaunchClose;
+        }
+
+        private static readonly SetupLangMeta[] AppLangs = new[]
+        {
+            new SetupLangMeta { Code="en", Name="English", Rec="Recommended", Other="Other", Native="Native", Title="HeyST Studio — Setup Wizard", Sub="Offline Setup • Zero Registry • Embedded RTX CUDA Engine", GpuTitle="Graphics Card Check", DirLabel="Install Folder (Zero Registry, all data stays in this folder):", Browse="Browse...", AppLang="App Language:", ChatLang="Chat Language:", Desktop="Create desktop shortcut (HeyST Studio)", Launch="Launch HeyST Studio after setup", Ready="Ready to install.", Close="Close", Install="Install", Done="Setup completed successfully!", LaunchClose="Launch & Close" },
+            new SetupLangMeta { Code="tr", Name="Türkçe", Rec="Önerilen", Other="Diğer", Native="Doğal", Title="HeyST Studio — Kurulum Sihirbazı", Sub="Çevrimdışı Kurulum • Sıfır Kayıt Defteri • Gömülü RTX CUDA Motoru", GpuTitle="Ekran Kartı Kontrolü", DirLabel="Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):", Browse="Seç...", AppLang="Uygulama Dili:", ChatLang="Sohbet Dili:", Desktop="Masaüstü kısayolu oluştur (HeyST Studio)", Launch="Kurulum bitince HeyST Studio'yu başlat", Ready="Kuruluma hazır.", Close="Kapat", Install="Kur", Done="Kurulum başarıyla tamamlandı!", LaunchClose="Başlat ve Kapat" },
+            new SetupLangMeta { Code="de", Name="Deutsch", Rec="Empfohlen", Other="Andere", Native="Nativ", Title="HeyST Studio — Installationsassistent", Sub="Offline-Setup • Keine Registry • RTX CUDA Engine", GpuTitle="Grafikkarten-Prüfung", DirLabel="Installationsordner (alle Daten bleiben hier):", Browse="Wählen...", AppLang="App-Sprache:", ChatLang="Chat-Sprache:", Desktop="Desktop-Verknüpfung erstellen (HeyST Studio)", Launch="HeyST Studio nach Installation starten", Ready="Bereit zur Installation.", Close="Schließen", Install="Installieren", Done="Installation erfolgreich abgeschlossen!", LaunchClose="Starten & Schließen" },
+            new SetupLangMeta { Code="es", Name="Español", Rec="Recomendado", Other="Otro", Native="Nativo", Title="HeyST Studio — Asistente de instalación", Sub="Instalación offline • Sin registro • Motor RTX CUDA", GpuTitle="Comprobación de GPU", DirLabel="Carpeta de instalación (todos los datos se guardan aquí):", Browse="Elegir...", AppLang="Idioma de la app:", ChatLang="Idioma del chat:", Desktop="Crear acceso directo en el escritorio", Launch="Iniciar HeyST Studio al finalizar", Ready="Listo para instalar.", Close="Cerrar", Install="Instalar", Done="¡Instalación completada!", LaunchClose="Iniciar y Cerrar" },
+            new SetupLangMeta { Code="fr", Name="Français", Rec="Recommandé", Other="Autre", Native="Natif", Title="HeyST Studio — Assistant d'installation", Sub="Installation hors ligne • Sans registre • Moteur RTX CUDA", GpuTitle="Vérification GPU", DirLabel="Dossier d'installation (toutes les données restent ici) :", Browse="Parcourir...", AppLang="Langue de l'app :", ChatLang="Langue du chat :", Desktop="Créer un raccourci sur le bureau", Launch="Lancer HeyST Studio après l'installation", Ready="Prêt à installer.", Close="Fermer", Install="Installer", Done="Installation terminée !", LaunchClose="Lancer et Fermer" },
+            new SetupLangMeta { Code="it", Name="Italiano", Rec="Consigliato", Other="Altro", Native="Nativo", Title="HeyST Studio — Installazione guidata", Sub="Setup offline • Zero registro • Motore RTX CUDA", GpuTitle="Controllo GPU", DirLabel="Cartella di installazione (tutti i dati restano qui):", Browse="Sfoglia...", AppLang="Lingua app:", ChatLang="Lingua chat:", Desktop="Crea collegamento sul desktop", Launch="Avvia HeyST Studio al termine", Ready="Pronto per l'installazione.", Close="Chiudi", Install="Installa", Done="Installazione completata!", LaunchClose="Avvia e Chiudi" },
+            new SetupLangMeta { Code="pt", Name="Português", Rec="Recomendado", Other="Outro", Native="Nativo", Title="HeyST Studio — Assistente de Instalação", Sub="Instalação offline • Sem registro • Motor RTX CUDA", GpuTitle="Verificação de GPU", DirLabel="Pasta de instalação (todos os dados ficam aqui):", Browse="Procurar...", AppLang="Idioma do app:", ChatLang="Idioma do chat:", Desktop="Criar atalho na área de trabalho", Launch="Iniciar HeyST Studio ao concluir", Ready="Pronto para instalar.", Close="Fechar", Install="Instalar", Done="Instalação concluída!", LaunchClose="Iniciar e Fechar" },
+            new SetupLangMeta { Code="ru", Name="Русский", Rec="Рекомендуется", Other="Другой", Native="Родной", Title="HeyST Studio — Мастер установки", Sub="Офлайн-установка • Без реестра • RTX CUDA", GpuTitle="Проверка видеокарты", DirLabel="Папка установки (все данные хранятся здесь):", Browse="Обзор...", AppLang="Язык приложения:", ChatLang="Язык чата:", Desktop="Создать ярлык на рабочем столе", Launch="Запустить HeyST Studio после установки", Ready="Готово к установке.", Close="Закрыть", Install="Установить", Done="Установка успешно завершена!", LaunchClose="Запустить и закрыть" },
+            new SetupLangMeta { Code="zh-CN", Name="中文 (简体)", Rec="推荐", Other="其他", Native="原生", Title="HeyST Studio — 安装向导", Sub="离线安装 • 零注册表 • 内置 RTX CUDA 引擎", GpuTitle="显卡检测", DirLabel="安装目录（所有数据保存在此文件夹）：", Browse="浏览...", AppLang="应用语言：", ChatLang="对话语言：", Desktop="创建桌面快捷方式 (HeyST Studio)", Launch="安装完成后启动 HeyST Studio", Ready="准备就绪。", Close="关闭", Install="安装", Done="安装成功完成！", LaunchClose="启动并关闭" },
+            new SetupLangMeta { Code="ja", Name="日本語", Rec="推奨", Other="その他", Native="ネイティブ", Title="HeyST Studio — セットアップ", Sub="オフライン設置 • レジストリ不使用 • RTX CUDA", GpuTitle="GPU チェック", DirLabel="インストール先フォルダ：", Browse="参照...", AppLang="アプリ言語：", ChatLang="チャット言語：", Desktop="デスクトップにショートカットを作成", Launch="完了後に HeyST Studio を起動", Ready="インストールの準備ができました。", Close="閉じる", Install="インストール", Done="インストールが完了しました！", LaunchClose="起動して閉じる" },
+            new SetupLangMeta { Code="ko", Name="한국어", Rec="권장", Other="기타", Native="원어", Title="HeyST Studio — 설치 마법사", Sub="오프라인 설치 • 레지스트리 미사용 • RTX CUDA", GpuTitle="그래픽카드 확인", DirLabel="설치 폴더 (모든 데이터는 여기에 저장):", Browse="찾아보기...", AppLang="앱 언어:", ChatLang="대화 언어:", Desktop="바탕 화면 바로가기 만들기", Launch="설치 후 HeyST Studio 실행", Ready="설치 준비 완료.", Close="닫기", Install="설치", Done="설치가 완료되었습니다!", LaunchClose="실행 및 닫기" },
+        };
+
+        private static readonly string[,] ChatOOMeta = new[,]
+        {
+            { "tr", "TR", "Türkçe" },
+            { "de", "DE", "Deutsch" },
+            { "es", "ES", "Español" },
+            { "fr", "FR", "Français" },
+            { "it", "IT", "Italiano" },
+            { "ru", "RU", "Русский" },
+            { "zh-CN", "ZH", "中文 (简体)" },
+        };
+
+        private static readonly string[,] ChatOtherMeta = new[,]
+        {
+            { "pt", "PT", "Português" },
+            { "ja", "JA", "日本語" },
+            { "ko", "KO", "한국어" },
+            { "ar", "AR", "العربية" },
+            { "pl", "PL", "Polski" },
+            { "nl", "NL", "Nederlands" },
+            { "uk", "UK", "Українська" },
+            { "vi", "VI", "Tiếng Việt" },
+            { "hi", "HI", "हिन्दी" },
+            { "id", "ID", "Bahasa Indonesia" },
+        };
+
+        private static string DetectSystemLang()
+        {
+            try
+            {
+                string name = CultureInfo.CurrentUICulture.Name.ToLowerInvariant();
+                if (name.StartsWith("zh")) return "zh-CN";
+                string two = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+                foreach (SetupLangMeta m in AppLangs)
+                {
+                    if (string.Equals(m.Code, two, StringComparison.OrdinalIgnoreCase))
+                        return m.Code;
+                }
+            }
+            catch { }
+            return "en";
+        }
+
+        private static SetupLangMeta GetLangMeta(string code)
+        {
+            foreach (SetupLangMeta m in AppLangs)
+            {
+                if (string.Equals(m.Code, code, StringComparison.OrdinalIgnoreCase))
+                    return m;
+            }
+            return AppLangs[0];
+        }
 
         private bool _working;
         private bool _completed;
@@ -180,9 +272,13 @@ namespace HeySTSetup
             _autoInstallDir = autoInstallDir;
             _autoDesktop = autoDesktop;
             _autoLaunch = autoLaunch;
+            _systemLang = DetectSystemLang();
+            _currentAppLang = _systemLang;
+            _selectedChatLang = _systemLang;
 
-            Text = _isUpdateMode ? "HeyST Studio — Güncelleniyor" : "HeyST Studio — Kurulum Sihirbazı";
-            ClientSize = _isUpdateMode ? new Size(460, 175) : new Size(540, 395);
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
+            Text = _isUpdateMode ? "HeyST Studio — Updating" : lm.Title;
+            ClientSize = _isUpdateMode ? new Size(460, 175) : new Size(540, 468);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -259,13 +355,12 @@ namespace HeySTSetup
             hTitle.AutoSize = true;
             header.Controls.Add(hTitle);
 
-            Label hSub = new Label();
-            hSub.Text = "Çevrimdışı Kurulum • Sıfır Kayıt Defteri • Gömülü RTX CUDA Motoru";
-            hSub.Font = new Font("Segoe UI", 8.8f);
-            hSub.ForeColor = MutedColor;
-            hSub.Location = new Point(25, 45);
-            hSub.AutoSize = true;
-            header.Controls.Add(hSub);
+            _lblHeaderSub = new Label();
+            _lblHeaderSub.Font = new Font("Segoe UI", 8.8f);
+            _lblHeaderSub.ForeColor = MutedColor;
+            _lblHeaderSub.Location = new Point(25, 45);
+            _lblHeaderSub.AutoSize = true;
+            header.Controls.Add(_lblHeaderSub);
 
             // GPU Check Card
             Panel gpuCard = new Panel();
@@ -274,51 +369,122 @@ namespace HeySTSetup
             gpuCard.Size = new Size(492, 54);
             Controls.Add(gpuCard);
 
-            Label gpuTitle = new Label();
-            gpuTitle.Text = "Ekran Kartı Kontrolü";
-            gpuTitle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            gpuTitle.ForeColor = TextColor;
-            gpuTitle.Location = new Point(12, 8);
-            gpuTitle.AutoSize = true;
-            gpuCard.Controls.Add(gpuTitle);
+            _lblGpuTitle = new Label();
+            _lblGpuTitle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            _lblGpuTitle.ForeColor = TextColor;
+            _lblGpuTitle.Location = new Point(12, 8);
+            _lblGpuTitle.AutoSize = true;
+            gpuCard.Controls.Add(_lblGpuTitle);
 
             _lblGpuStatus = new Label();
-            _lblGpuStatus.Text = "GPU algılanıyor...";
+            _lblGpuStatus.Text = "GPU...";
             _lblGpuStatus.ForeColor = MutedColor;
             _lblGpuStatus.Location = new Point(12, 29);
             _lblGpuStatus.Size = new Size(468, 20);
             gpuCard.Controls.Add(_lblGpuStatus);
 
+            // Language selectors
+            _lblAppLang = new Label();
+            _lblAppLang.ForeColor = TextColor;
+            _lblAppLang.Location = new Point(24, 152);
+            _lblAppLang.AutoSize = true;
+            Controls.Add(_lblAppLang);
+
+            _cmbAppLang = new ComboBox();
+            _cmbAppLang.DropDownStyle = ComboBoxStyle.DropDownList;
+            _cmbAppLang.BackColor = PanelColor;
+            _cmbAppLang.ForeColor = TextColor;
+            _cmbAppLang.Location = new Point(24, 174);
+            _cmbAppLang.Size = new Size(216, 26);
+            Controls.Add(_cmbAppLang);
+
+            _lblChatLang = new Label();
+            _lblChatLang.ForeColor = TextColor;
+            _lblChatLang.Location = new Point(252, 152);
+            _lblChatLang.AutoSize = true;
+            Controls.Add(_lblChatLang);
+
+            _cmbChatLang = new ComboBox();
+            _cmbChatLang.DropDownStyle = ComboBoxStyle.DropDownList;
+            _cmbChatLang.BackColor = PanelColor;
+            _cmbChatLang.ForeColor = TextColor;
+            _cmbChatLang.Location = new Point(252, 174);
+            _cmbChatLang.Size = new Size(264, 26);
+            Controls.Add(_cmbChatLang);
+
+            _cmbChatOtherLang = new ComboBox();
+            _cmbChatOtherLang.DropDownStyle = ComboBoxStyle.DropDownList;
+            _cmbChatOtherLang.BackColor = PanelColor;
+            _cmbChatOtherLang.ForeColor = TextColor;
+            _cmbChatOtherLang.Location = new Point(252, 204);
+            _cmbChatOtherLang.Size = new Size(264, 24);
+            _cmbChatOtherLang.Visible = false;
+            Controls.Add(_cmbChatOtherLang);
+
+            PopulateSetupLanguageCombos();
+            _cmbAppLang.SelectedIndexChanged += delegate
+            {
+                LangOption opt = _cmbAppLang.SelectedItem as LangOption;
+                if (opt != null)
+                {
+                    _currentAppLang = opt.Code;
+                    ApplySetupLanguage();
+                    PopulateSetupLanguageCombos();
+                }
+            };
+            _cmbChatLang.SelectedIndexChanged += delegate
+            {
+                LangOption opt = _cmbChatLang.SelectedItem as LangOption;
+                if (opt == null) return;
+                if (opt.Code == "other")
+                {
+                    _cmbChatOtherLang.Visible = true;
+                    LangOption o2 = _cmbChatOtherLang.SelectedItem as LangOption;
+                    if (o2 != null) _selectedChatLang = o2.Code;
+                }
+                else
+                {
+                    _cmbChatOtherLang.Visible = false;
+                    _selectedChatLang = opt.Code;
+                }
+            };
+            _cmbChatOtherLang.SelectedIndexChanged += delegate
+            {
+                LangOption o2 = _cmbChatOtherLang.SelectedItem as LangOption;
+                if (o2 != null && _cmbChatOtherLang.Visible)
+                {
+                    _selectedChatLang = o2.Code;
+                    PopulateSetupLanguageCombos();
+                }
+            };
+
             // Install path
-            Label lblDir = new Label();
-            lblDir.Text = "Kurulum Klasörü (Sıfır Kayıt Defteri, tüm veriler bu klasörde tutulur):";
-            lblDir.ForeColor = TextColor;
-            lblDir.Location = new Point(24, 158);
-            lblDir.AutoSize = true;
-            Controls.Add(lblDir);
+            _lblDir = new Label();
+            _lblDir.ForeColor = TextColor;
+            _lblDir.Location = new Point(24, 236);
+            _lblDir.AutoSize = true;
+            Controls.Add(_lblDir);
 
             _txtPath = new TextBox();
             _txtPath.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HeyST-Studio");
             _txtPath.BackColor = PanelColor;
             _txtPath.ForeColor = TextColor;
             _txtPath.BorderStyle = BorderStyle.FixedSingle;
-            _txtPath.Location = new Point(24, 182);
+            _txtPath.Location = new Point(24, 260);
             _txtPath.Size = new Size(396, 26);
             Controls.Add(_txtPath);
 
             _btnBrowse = new Button();
-            _btnBrowse.Text = "Seç...";
             _btnBrowse.BackColor = PanelColor;
             _btnBrowse.ForeColor = TextColor;
             _btnBrowse.FlatStyle = FlatStyle.Flat;
             _btnBrowse.FlatAppearance.BorderColor = BorderColor;
-            _btnBrowse.Location = new Point(428, 181);
+            _btnBrowse.Location = new Point(428, 259);
             _btnBrowse.Size = new Size(88, 27);
             _btnBrowse.Click += delegate
             {
                 using (FolderBrowserDialog fbd = new FolderBrowserDialog())
                 {
-                    fbd.Description = "HeyST Studio kurulum klasörünü seçin";
                     fbd.SelectedPath = _txtPath.Text;
                     if (fbd.ShowDialog(this) == DialogResult.OK)
                     {
@@ -338,59 +504,205 @@ namespace HeySTSetup
 
             // Options
             _chkDesktop = new CheckBox();
-            _chkDesktop.Text = "Masaüstü kısayolu oluştur (HeyST Studio)";
             _chkDesktop.Checked = true;
             _chkDesktop.ForeColor = TextColor;
-            _chkDesktop.Location = new Point(24, 222);
+            _chkDesktop.Location = new Point(24, 298);
             _chkDesktop.AutoSize = true;
             Controls.Add(_chkDesktop);
 
             _chkLaunch = new CheckBox();
-            _chkLaunch.Text = "Kurulum bitince HeyST Studio'yu başlat";
             _chkLaunch.Checked = true;
             _chkLaunch.ForeColor = TextColor;
-            _chkLaunch.Location = new Point(24, 248);
+            _chkLaunch.Location = new Point(24, 324);
             _chkLaunch.AutoSize = true;
             Controls.Add(_chkLaunch);
 
             // Progress
             _progress = new ProgressBar();
-            _progress.Location = new Point(24, 286);
+            _progress.Location = new Point(24, 360);
             _progress.Size = new Size(492, 20);
             _progress.Minimum = 0;
             _progress.Maximum = 100;
             Controls.Add(_progress);
 
             _lblStatus = new Label();
-            _lblStatus.Text = "Kuruluma hazır.";
             _lblStatus.ForeColor = MutedColor;
-            _lblStatus.Location = new Point(24, 312);
+            _lblStatus.Location = new Point(24, 386);
             _lblStatus.Size = new Size(492, 22);
             Controls.Add(_lblStatus);
 
             // Buttons
             _btnClose = new Button();
-            _btnClose.Text = "Kapat";
             _btnClose.BackColor = PanelColor;
             _btnClose.ForeColor = TextColor;
             _btnClose.FlatStyle = FlatStyle.Flat;
             _btnClose.FlatAppearance.BorderColor = BorderColor;
-            _btnClose.Location = new Point(270, 344);
+            _btnClose.Location = new Point(270, 418);
             _btnClose.Size = new Size(100, 34);
             _btnClose.Click += delegate { if (!_working) Close(); };
             Controls.Add(_btnClose);
 
             _btnInstall = new Button();
-            _btnInstall.Text = "Kur";
             _btnInstall.BackColor = AccentColor;
             _btnInstall.ForeColor = Color.White;
             _btnInstall.FlatStyle = FlatStyle.Flat;
             _btnInstall.FlatAppearance.BorderSize = 0;
             _btnInstall.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            _btnInstall.Location = new Point(380, 344);
+            _btnInstall.Location = new Point(380, 418);
             _btnInstall.Size = new Size(136, 34);
             _btnInstall.Click += OnInstallClick;
             Controls.Add(_btnInstall);
+
+            ApplySetupLanguage();
+        }
+
+        private bool _populatingCombos;
+
+        private void PopulateSetupLanguageCombos()
+        {
+            if (_populatingCombos || _cmbAppLang == null || _cmbChatLang == null) return;
+            _populatingCombos = true;
+            try
+            {
+                SetupLangMeta curMeta = GetLangMeta(_currentAppLang);
+                SetupLangMeta sysMeta = GetLangMeta(_systemLang);
+
+                _cmbAppLang.Items.Clear();
+                List<SetupLangMeta> ordered = new List<SetupLangMeta>();
+                ordered.Add(sysMeta);
+                foreach (SetupLangMeta m in AppLangs)
+                {
+                    if (!string.Equals(m.Code, _systemLang, StringComparison.OrdinalIgnoreCase))
+                        ordered.Add(m);
+                }
+                int appSelIdx = 0;
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    SetupLangMeta m = ordered[i];
+                    string label = string.Equals(m.Code, _systemLang, StringComparison.OrdinalIgnoreCase)
+                        ? string.Format("{0} ({1})", m.Name, m.Rec)
+                        : m.Name;
+                    _cmbAppLang.Items.Add(new LangOption { Code = m.Code, Label = label });
+                    if (string.Equals(m.Code, _currentAppLang, StringComparison.OrdinalIgnoreCase))
+                        appSelIdx = i;
+                }
+                _cmbAppLang.SelectedIndex = appSelIdx;
+
+                _cmbChatLang.Items.Clear();
+                string enLabel = string.Equals(_systemLang, "en", StringComparison.OrdinalIgnoreCase)
+                    ? string.Format("English ({0} · {1})", sysMeta.Native, sysMeta.Rec)
+                    : string.Format("English ({0})", curMeta.Native);
+                _cmbChatLang.Items.Add(new LangOption { Code = "en", Label = enLabel });
+
+                List<int> ooOrder = new List<int>();
+                for (int i = 0; i < ChatOOMeta.GetLength(0); i++)
+                {
+                    if (string.Equals(ChatOOMeta[i, 0], _systemLang, StringComparison.OrdinalIgnoreCase))
+                        ooOrder.Insert(0, i);
+                    else
+                        ooOrder.Add(i);
+                }
+                bool isOther = !string.Equals(_selectedChatLang, "en", StringComparison.OrdinalIgnoreCase);
+                int chatSelIdx = 0;
+                foreach (int idx in ooOrder)
+                {
+                    string c = ChatOOMeta[idx, 0];
+                    string sh = ChatOOMeta[idx, 1];
+                    string nm = ChatOOMeta[idx, 2];
+                    SetupLangMeta itemMeta = GetLangMeta(c);
+                    string lbl = string.Equals(c, _systemLang, StringComparison.OrdinalIgnoreCase)
+                        ? string.Format("{0} (EN → {1} · Online + Offline · {2})", nm, sh, itemMeta.Rec)
+                        : string.Format("{0} (EN → {1} · Online + Offline)", nm, sh);
+                    int pos = _cmbChatLang.Items.Add(new LangOption { Code = c, Label = lbl });
+                    if (string.Equals(c, _selectedChatLang, StringComparison.OrdinalIgnoreCase))
+                    {
+                        chatSelIdx = pos;
+                        isOther = false;
+                    }
+                }
+
+                string otherShort = "";
+                for (int i = 0; i < ChatOtherMeta.GetLength(0); i++)
+                {
+                    if (string.Equals(ChatOtherMeta[i, 0], _selectedChatLang, StringComparison.OrdinalIgnoreCase))
+                        otherShort = ChatOtherMeta[i, 1];
+                }
+                string otherLbl = (isOther && !string.IsNullOrEmpty(otherShort))
+                    ? string.Format("{0} (EN → {1} · Online)", curMeta.Other, otherShort)
+                    : string.Format("{0} (Online)", curMeta.Other);
+                int otherPos = _cmbChatLang.Items.Add(new LangOption { Code = "other", Label = otherLbl });
+                if (isOther) chatSelIdx = otherPos;
+                _cmbChatLang.SelectedIndex = chatSelIdx;
+
+                _cmbChatOtherLang.Items.Clear();
+                int oSelIdx = 0;
+                for (int i = 0; i < ChatOtherMeta.GetLength(0); i++)
+                {
+                    string c = ChatOtherMeta[i, 0];
+                    string sh = ChatOtherMeta[i, 1];
+                    string nm = ChatOtherMeta[i, 2];
+                    int pos = _cmbChatOtherLang.Items.Add(new LangOption { Code = c, Label = string.Format("{0} (EN → {1} · Online)", nm, sh) });
+                    if (string.Equals(c, _selectedChatLang, StringComparison.OrdinalIgnoreCase))
+                        oSelIdx = pos;
+                }
+                if (_cmbChatOtherLang.Items.Count > 0) _cmbChatOtherLang.SelectedIndex = oSelIdx;
+                _cmbChatOtherLang.Visible = isOther;
+            }
+            finally
+            {
+                _populatingCombos = false;
+            }
+        }
+
+        private void ApplySetupLanguage()
+        {
+            SetupLangMeta lm = GetLangMeta(_currentAppLang);
+            Text = lm.Title;
+            if (_lblHeaderSub != null) _lblHeaderSub.Text = lm.Sub;
+            if (_lblGpuTitle != null) _lblGpuTitle.Text = lm.GpuTitle;
+            if (_lblAppLang != null) _lblAppLang.Text = lm.AppLang;
+            if (_lblChatLang != null) _lblChatLang.Text = lm.ChatLang;
+            if (_lblDir != null) _lblDir.Text = lm.DirLabel;
+            if (_btnBrowse != null) _btnBrowse.Text = lm.Browse;
+            if (_chkDesktop != null) _chkDesktop.Text = lm.Desktop;
+            if (_chkLaunch != null) _chkLaunch.Text = lm.Launch;
+            if (_lblStatus != null && !_working && !_completed) _lblStatus.Text = lm.Ready;
+            if (_btnClose != null) _btnClose.Text = lm.Close;
+            if (_btnInstall != null && !_completed) _btnInstall.Text = lm.Install;
+        }
+
+        private static void WriteInitialLanguageConfig(string targetDir, string appLang, string chatLang)
+        {
+            try
+            {
+                string dataDir = Path.Combine(targetDir, "data");
+                Directory.CreateDirectory(dataDir);
+                string cfgPath = Path.Combine(dataDir, "config.json");
+                if (File.Exists(cfgPath)) return;
+
+                string trMode = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "off" : "both";
+                string userLang = string.Equals(chatLang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : chatLang;
+                string json =
+                    "{\r\n" +
+                    "  \"schemaVersion\": 4,\r\n" +
+                    "  \"general\": {\r\n" +
+                    "    \"autoStart\": true,\r\n" +
+                    "    \"llmPort\": 8080,\r\n" +
+                    "    \"modelsDir\": \"models\",\r\n" +
+                    "    \"userName\": \"User\",\r\n" +
+                    "    \"appLang\": \"" + appLang + "\",\r\n" +
+                    "    \"chatLang\": \"" + chatLang + "\"\r\n" +
+                    "  },\r\n" +
+                    "  \"translation\": {\r\n" +
+                    "    \"mode\": \"" + trMode + "\",\r\n" +
+                    "    \"provider\": \"google\",\r\n" +
+                    "    \"userLang\": \"" + userLang + "\",\r\n" +
+                    "    \"modelLang\": \"en\"\r\n" +
+                    "  }\r\n" +
+                    "}\r\n";
+                File.WriteAllText(cfgPath, json, Encoding.UTF8);
+            }
+            catch { }
         }
 
         private void DetectGpuAsync()
@@ -520,6 +832,7 @@ namespace HeySTSetup
                     Directory.CreateDirectory(backupsDir);
                     ApplyNotIndexed(dataDir);
                     ApplyNotIndexed(backupsDir);
+                    WriteInitialLanguageConfig(targetDir, _currentAppLang, _selectedChatLang);
 
                     if (createDesktop)
                     {
@@ -529,12 +842,13 @@ namespace HeySTSetup
 
                     SafeInvoke(delegate
                     {
+                        SetupLangMeta doneMeta = GetLangMeta(_currentAppLang);
                         _working = false;
                         _completed = true;
                         _progress.Value = 100;
-                        _lblStatus.Text = "Kurulum başarıyla tamamlandı!";
+                        _lblStatus.Text = doneMeta.Done;
                         _lblStatus.ForeColor = GreenColor;
-                        _btnInstall.Text = _chkLaunch.Checked ? "Başlat ve Kapat" : "Tamam";
+                        _btnInstall.Text = _chkLaunch.Checked ? doneMeta.LaunchClose : "OK";
                         _btnInstall.BackColor = GreenColor;
                         _btnInstall.Enabled = true;
                         _btnClose.Enabled = true;

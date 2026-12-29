@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("heyst", {
   listChats: (charId) => ipcRenderer.invoke("store:list-chats", charId),
   getChat: (chatId) => ipcRenderer.invoke("store:get-chat", chatId),
   createChat: (charId) => ipcRenderer.invoke("store:create-chat", charId),
+  createGroupChat: (opts) => ipcRenderer.invoke("store:create-group-chat", opts),
+  updateGroupChat: (chatId, patch) => ipcRenderer.invoke("store:update-group-chat", chatId, patch),
   saveChat: (chat) => ipcRenderer.invoke("store:save-chat", chat),
   deleteChat: (chatId) => ipcRenderer.invoke("store:delete-chat", chatId),
   branchChat: (chatId, upToIndex) => ipcRenderer.invoke("store:branch-chat", chatId, upToIndex),
@@ -72,9 +74,9 @@ contextBridge.exposeInMainWorld("heyst", {
 
   // Ceviri
   translateText: (opts) => ipcRenderer.invoke("translate:text", opts),
-  getLocalTranslatorStatus: () => ipcRenderer.invoke("translate:local-status"),
-  downloadLocalTranslator: () => ipcRenderer.invoke("translate:local-download"),
-  deleteLocalTranslator: () => ipcRenderer.invoke("translate:local-delete"),
+  getLocalTranslatorStatus: (lang) => ipcRenderer.invoke("translate:local-status", lang),
+  downloadLocalTranslator: (lang) => ipcRenderer.invoke("translate:local-download", lang),
+  deleteLocalTranslator: (lang) => ipcRenderer.invoke("translate:local-delete", lang),
   onTranslateLocalProgress: (cb) => listen("translate:local-progress", cb),
 
   // Canli sohbet akisi

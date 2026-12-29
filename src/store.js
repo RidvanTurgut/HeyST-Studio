@@ -68,6 +68,32 @@ function defaultAuthorsNote() {
   };
 }
 
+function defaultGroupSettings() {
+  return {
+    turnOrder: "natural", // "natural" | "sequential" | "manual" | "random"
+    repliesPerTurn: "smart", // "smart" | "one" | "all"
+    nextIndex: 0,
+    scenario: "",
+  };
+}
+
+function sanitizeGroupSettings(raw, count = 0) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const allowed = new Set(["natural", "sequential", "manual", "random"]);
+  const turnOrder = allowed.has(src.turnOrder) ? src.turnOrder : "natural";
+  const allowedReplies = new Set(["smart", "one", "all"]);
+  const repliesPerTurn = allowedReplies.has(src.repliesPerTurn) ? src.repliesPerTurn : "smart";
+  const rawIdx = Number.parseInt(src.nextIndex, 10);
+  const maxIdx = Math.max(0, count - 1);
+  const nextIndex = Number.isFinite(rawIdx) ? Math.max(0, Math.min(maxIdx, rawIdx)) : 0;
+  return {
+    turnOrder,
+    repliesPerTurn,
+    nextIndex,
+    scenario: String(src.scenario || "").trim(),
+  };
+}
+
 function defaultMemorySummary() {
   return {
     text: "",
@@ -422,6 +448,12 @@ class Store {
         : idx >= 0
         ? Boolean(list[idx].savedToLibraryExplicitly)
         : false;
+    const nextEnCache =
+      input && input.enCache !== undefined
+        ? (input.enCache && typeof input.enCache === "object" ? input.enCache : null)
+        : idx >= 0
+        ? (list[idx].enCache || null)
+        : null;
 
     if (idx >= 0) {
       const prev = list[idx];
@@ -457,6 +489,7 @@ class Store {
         sourceLang: nextSourceLang,
         isPackInstance: nextIsPackInstance,
         savedToLibraryExplicitly: nextSavedExplicitly,
+        enCache: nextEnCache,
         updatedAt: now,
       };
       list[idx] = charObj;
@@ -490,6 +523,7 @@ class Store {
         sourceLang: nextSourceLang,
         isPackInstance: nextIsPackInstance,
         savedToLibraryExplicitly: nextSavedExplicitly,
+        enCache: nextEnCache,
         createdAt: now,
         updatedAt: now,
       };
@@ -507,6 +541,19 @@ class Store {
       this._deleteUnusedBackground(oldBgFile);
     }
     return this._hydrateCharacter(charObj);
+  }
+
+  saveCharacterEnCache(charId, enCache) {
+    if (!charId) return null;
+    const list = this._readCharactersRaw();
+    const idx = list.findIndex((c) => c && c.id === charId);
+    if (idx < 0) return null;
+    list[idx] = {
+      ...list[idx],
+      enCache: enCache && typeof enCache === "object" ? enCache : null,
+    };
+    this._writeCharactersRaw(list);
+    return this._hydrateCharacter(list[idx]);
   }
 
   cleanupLegacyPackCopies() {
@@ -797,8 +844,15 @@ class Store {
     const an = chat.authorsNote && typeof chat.authorsNote === "object" ? chat.authorsNote : {};
     const depthNum = Number.parseInt(an.depth, 10);
     const mem = chat.memorySummary && typeof chat.memorySummary === "object" ? chat.memorySummary : {};
+    const rawIds = Array.isArray(chat.characterIds)
+      ? [...new Set(chat.characterIds.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 4)
+      : [];
+    const isGroup = Boolean(chat.isGroup && rawIds.length >= 2);
     return {
       ...chat,
+      isGroup,
+      characterIds: isGroup ? rawIds : [],
+      groupSettings: isGroup ? sanitizeGroupSettings(chat.groupSettings, rawIds.length) : undefined,
       authorsNote: {
         text: String(an.text || ""),
         depth: Number.isFinite(depthNum) ? Math.max(0, Math.min(20, depthNum)) : 2,
@@ -821,10 +875,22 @@ class Store {
       try {
         const data = JSON.parse(fs.readFileSync(path.join(this.paths.chatsDir, entry.name), "utf-8"));
         if (!data || !data.id) continue;
-        if (characterId && data.characterId !== characterId) continue;
+        const charIds = Array.isArray(data.characterIds)
+          ? [...new Set(data.characterIds.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 4)
+          : [];
+        const isGroup = Boolean(data.isGroup && charIds.length >= 2);
+        if (characterId) {
+          if (isGroup) {
+            if (!charIds.includes(characterId)) continue;
+          } else if (data.characterId !== characterId) {
+            continue;
+          }
+        }
         results.push({
           id: data.id,
           characterId: data.characterId,
+          isGroup,
+          characterIds: isGroup ? charIds : [],
           title: data.title || "Yeni Sohbet",
           messageCount: Array.isArray(data.messages) ? data.messages.length : 0,
           updatedAt: data.updatedAt || data.createdAt || 0,
@@ -847,6 +913,60 @@ class Store {
     }
   }
 
+  _buildGreetingMessage(char, userName = "Kullanici", opts = {}, includeCharacterId = false) {
+    if (!char || !char.firstMessage) return null;
+    const now = Date.now();
+    const replaceVars = (txt) =>
+      String(txt || "")
+        .replace(/\{\{char\}\}/gi, char.name || "Karakter")
+        .replace(/\{\{user\}\}/gi, userName);
+
+    const trCfg = (opts && opts.translation) || {};
+    const sourceLang = String(char.sourceLang || "en").toLowerCase();
+    const autoShowTr =
+      (trCfg.mode === "both" || trCfg.mode === "incoming") &&
+      String(trCfg.userLang || "tr").toLowerCase() === "tr" &&
+      sourceLang !== "tr";
+    const greetingTranslations = Array.isArray(char.greetingTranslations)
+      ? char.greetingTranslations
+      : [];
+
+    const rawGreetings = [char.firstMessage];
+    if (Array.isArray(char.alternateGreetings)) {
+      for (const alt of char.alternateGreetings) {
+        if (String(alt || "").trim()) rawGreetings.push(alt);
+      }
+    }
+
+    const swipes = rawGreetings.map((raw, idx) => {
+      const origText = replaceVars(raw);
+      const trRaw = greetingTranslations[idx];
+      if (trRaw && String(trRaw).trim()) {
+        return {
+          original: origText,
+          translated: replaceVars(trRaw),
+          showTranslated: autoShowTr,
+          originalLang: sourceLang || "en",
+          translatedLang: "tr",
+        };
+      }
+      return origText;
+    });
+
+    const msg = {
+      id: newId("msg"),
+      role: "assistant",
+      swipes,
+      activeSwipe: 0,
+      createdAt: now,
+      meta: {},
+    };
+    if (includeCharacterId && char.id) {
+      msg.characterId = char.id;
+    }
+    return msg;
+  }
+
   createChat(characterId, userName = "Kullanici", opts = {}) {
     const char = this.getCharacter(characterId) || this.listCharacters()[0];
     const now = Date.now();
@@ -856,48 +976,8 @@ class Store {
         .replace(/\{\{char\}\}/gi, char ? char.name : "Karakter")
         .replace(/\{\{user\}\}/gi, userName);
 
-    if (char && char.firstMessage) {
-      const trCfg = (opts && opts.translation) || {};
-      const sourceLang = String(char.sourceLang || "en").toLowerCase();
-      const autoShowTr =
-        (trCfg.mode === "both" || trCfg.mode === "incoming") &&
-        String(trCfg.userLang || "tr").toLowerCase() === "tr" &&
-        sourceLang !== "tr";
-      const greetingTranslations = Array.isArray(char.greetingTranslations)
-        ? char.greetingTranslations
-        : [];
-
-      const rawGreetings = [char.firstMessage];
-      if (Array.isArray(char.alternateGreetings)) {
-        for (const alt of char.alternateGreetings) {
-          if (String(alt || "").trim()) rawGreetings.push(alt);
-        }
-      }
-
-      const swipes = rawGreetings.map((raw, idx) => {
-        const origText = replaceVars(raw);
-        const trRaw = greetingTranslations[idx];
-        if (trRaw && String(trRaw).trim()) {
-          return {
-            original: origText,
-            translated: replaceVars(trRaw),
-            showTranslated: autoShowTr,
-            originalLang: sourceLang || "en",
-            translatedLang: "tr",
-          };
-        }
-        return origText;
-      });
-
-      messages.push({
-        id: newId("msg"),
-        role: "assistant",
-        swipes,
-        activeSwipe: 0,
-        createdAt: now,
-        meta: {},
-      });
-    }
+    const greetingMsg = this._buildGreetingMessage(char, userName, opts, false);
+    if (greetingMsg) messages.push(greetingMsg);
 
     const defAn = char && char.defaultAuthorsNote ? sanitizeDefaultAuthorsNote(char.defaultAuthorsNote) : defaultAuthorsNote();
     const chatAuthorsNote =
@@ -912,6 +992,8 @@ class Store {
     const chat = {
       id: newId("chat"),
       characterId: char ? char.id : "",
+      isGroup: false,
+      characterIds: [],
       title: char ? `${char.name} — Yeni Sohbet` : "Yeni Sohbet",
       authorsNote: chatAuthorsNote,
       memorySummary: defaultMemorySummary(),
@@ -922,6 +1004,96 @@ class Store {
 
     writeJsonAtomic(this._chatPath(chat.id), chat);
     return chat;
+  }
+
+  createGroupChat(input = {}, userName = "Kullanici", opts = {}) {
+    const rawIds = Array.isArray(input.characterIds)
+      ? [...new Set(input.characterIds.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 4)
+      : [];
+    const chars = rawIds.map((id) => this.getCharacter(id)).filter(Boolean);
+    if (chars.length < 2) {
+      throw new Error("Grup sohbeti için en az 2 geçerli karakter seçmelisiniz.");
+    }
+    if (chars.length > 4) {
+      throw new Error("Grup sohbeti için en fazla 4 karakter seçebilirsiniz.");
+    }
+
+    const firstChar = chars[0];
+    const names = chars.map((c) => c.name || "Karakter");
+    const title = String(input.title || "").trim() || `${names.join(", ")} — Grup Sohbeti`;
+    const groupSettings = sanitizeGroupSettings(
+      {
+        turnOrder: input.turnOrder || "natural",
+        repliesPerTurn: input.repliesPerTurn || "smart",
+        nextIndex: chars.length > 1 ? 1 : 0,
+        scenario: input.scenario || "",
+      },
+      chars.length
+    );
+
+    const now = Date.now();
+    const messages = [];
+    const greetingMsg = this._buildGreetingMessage(firstChar, userName, opts, true);
+    if (greetingMsg) messages.push(greetingMsg);
+
+    const chat = {
+      id: newId("chat"),
+      characterId: firstChar.id,
+      isGroup: true,
+      characterIds: chars.map((c) => c.id),
+      groupSettings,
+      title,
+      authorsNote: defaultAuthorsNote(),
+      memorySummary: defaultMemorySummary(),
+      messages,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    writeJsonAtomic(this._chatPath(chat.id), chat);
+    return this._normalizeChat(chat);
+  }
+
+  updateGroupChat(chatId, patch = {}) {
+    const src = this.getChat(chatId);
+    if (!src || !src.isGroup) {
+      throw new Error("Düzenlenecek grup sohbeti bulunamadı.");
+    }
+
+    let nextIds = src.characterIds;
+    if (patch.characterIds !== undefined) {
+      const rawIds = Array.isArray(patch.characterIds)
+        ? [...new Set(patch.characterIds.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 4)
+        : [];
+      const validChars = rawIds.map((id) => this.getCharacter(id)).filter(Boolean);
+      if (validChars.length < 2) {
+        throw new Error("Grup sohbetinde en az 2 geçerli karakter bulunmalıdır.");
+      }
+      nextIds = validChars.map((c) => c.id);
+    }
+
+    const nextSettings = sanitizeGroupSettings(
+      {
+        ...(src.groupSettings || defaultGroupSettings()),
+        ...(patch.groupSettings || {}),
+        ...(patch.turnOrder !== undefined ? { turnOrder: patch.turnOrder } : {}),
+        ...(patch.repliesPerTurn !== undefined ? { repliesPerTurn: patch.repliesPerTurn } : {}),
+        ...(patch.scenario !== undefined ? { scenario: patch.scenario } : {}),
+        ...(patch.nextIndex !== undefined ? { nextIndex: patch.nextIndex } : {}),
+      },
+      nextIds.length
+    );
+
+    const updated = {
+      ...src,
+      characterId: nextIds[0],
+      isGroup: true,
+      characterIds: nextIds,
+      groupSettings: nextSettings,
+      title: patch.title !== undefined ? (String(patch.title || "").trim() || src.title) : src.title,
+    };
+
+    return this.saveChat(updated);
   }
 
   branchChat(chatId, upToIndex) {
@@ -938,6 +1110,9 @@ class Store {
     const branched = {
       id: newId("chat"),
       characterId: src.characterId,
+      isGroup: Boolean(src.isGroup),
+      characterIds: src.isGroup ? [...(src.characterIds || [])] : [],
+      groupSettings: src.isGroup ? { ...(src.groupSettings || defaultGroupSettings()) } : undefined,
       title: `${baseTitle} (Dal)`,
       branchedFrom: src.id,
       authorsNote: { ...(src.authorsNote || defaultAuthorsNote()) },
@@ -948,7 +1123,7 @@ class Store {
     };
 
     writeJsonAtomic(this._chatPath(branched.id), branched);
-    return branched;
+    return this._normalizeChat(branched);
   }
 
   saveChat(chat) {
