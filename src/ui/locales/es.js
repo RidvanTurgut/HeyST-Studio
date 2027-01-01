@@ -853,6 +853,9 @@ return {
   "stop_ram_title": "Detener modelo y liberar RAM",
   "tray_stop_ram": "Detener LLM (Liberar RAM)",
   "toast_backend_reloading": "Motor cambiado: liberando memoria y recargando con el nuevo motor...",
-  "engine_cpu_perf_warn": "⚠ El modo CPU es mucho más lento que la GPU (especialmente en modelos 7B+). Se recomiendan modelos pequeños (3B–4B) para mayor fluidez."
+  "engine_cpu_perf_warn": "⚠ El modo CPU es mucho más lento que la GPU (especialmente en modelos 7B+). Se recomiendan modelos pequeños (3B–4B) para mayor fluidez.",
+  "group_parallel_label": "Respuestas paralelas simultáneas (Modelo único)",
+  "group_parallel_hint": "Los personajes seleccionados reaccionan a tu mensaje a la vez en paralelo (sin VRAM extra). No verán las respuestas de los demás en ese turno; déjalo desactivado para diálogo cruzado.",
+  "backend_pill_title": "Motor (Backend) — haz clic para cambiar"
 };
 });

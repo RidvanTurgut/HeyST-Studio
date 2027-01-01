@@ -853,6 +853,9 @@ return {
   "stop_ram_title": "Modell stoppen und RAM freigeben",
   "tray_stop_ram": "LLM stoppen (RAM leeren)",
   "toast_backend_reloading": "Backend geändert: Speicher wird geleert und mit dem neuen Backend neu geladen...",
-  "engine_cpu_perf_warn": "⚠ Der CPU-Modus ist deutlich langsamer als eine GPU (besonders bei 7B+-Modellen). Für flüssigere Geschwindigkeit werden kleinere Modelle (3B–4B) empfohlen."
+  "engine_cpu_perf_warn": "⚠ Der CPU-Modus ist deutlich langsamer als eine GPU (besonders bei 7B+-Modellen). Für flüssigere Geschwindigkeit werden kleinere Modelle (3B–4B) empfohlen.",
+  "group_parallel_label": "Gleichzeitige parallele Antworten (Einzelmodell)",
+  "group_parallel_hint": "Ausgewählte Charaktere reagieren gleichzeitig auf deine Nachricht (kein zusätzlicher VRAM). Sie sehen die Antworten der anderen in dieser Runde nicht; für direkten Schlagabtausch deaktiviert lassen.",
+  "backend_pill_title": "Engine-Backend — zum Ändern klicken"
 };
 });

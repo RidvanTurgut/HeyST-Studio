@@ -19,7 +19,7 @@
 - `src/card-io.js` — SillyTavern V2/V3 `.png` ve `.json` karakter kartı ile Lorebook içe/dışa aktarma.
 - `src/translator.js` — Online çeviri (18 dil), 7 çift yönlü yerel 0 VRAM CPU çeviri modeli (`en↔tr/de/es/fr/it/ru/zh`), otomatik çevrimiçi → yerel yedekleme, `«...»` tırnak segmentasyonu ve kullanıcı/karakter adı koruması (`protectedNames`).
 - `src/i18n-main.js` — Ana süreç ve motor mesajları için 11 dilli paylaşımlı yerelleştirme yükleyicisi.
-- `src/llm-host.js` — Çoklu motor (`CUDA` / `Vulkan` / `CPU`) `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği, bağlam pencereleme (sliding window), RP rol koruma, grup kök promptu + lazy karakter özeti, saf EN dil kuralı, OOC/meta-not sızıntı temizliği (`stripLeakedMetaNotes`), Gemma grup ardışık rol koruması, boş yanıt kurtarma, CUDA/Vulkan OOM tanılama, DRY/ceza örnekleyicileri, otomatik özetleme ve SSE streaming.
+- `src/llm-host.js` — Çoklu motor (`CUDA` / `Vulkan` / `CPU`) `llama-server` yaşam döngüsü, port seçimi, akıllı sohbet şablonu + topluluk RP Jinja desteği, bağlam pencereleme (sliding window), RP rol koruma, sabit KV cache önekli grup promptu (`cache_prompt: true`), tek modelde eşzamanlı paralel akış (`activeAbortControllers`), saf EN dil kuralı, OOC/meta-not sızıntı temizliği (`stripLeakedMetaNotes`), Gemma grup ardışık rol koruması, boş yanıt kurtarma, CUDA/Vulkan OOM tanılama, DRY/ceza örnekleyicileri, otomatik özetleme ve SSE streaming.
 - `src/gguf-meta.js` — Yalnızca başlık/KV alanlarını (şablon, mimari, `context_length`) okuyan, dosya imzasıyla önbellekli hafif GGUF metadata okuyucu.
 - `src/model-downloader.js` — Kuyruklu Hugging Face GGUF indirici (duraklat/devam/iptal, SHA-256, `nvidia-smi` + `llama-server --list-devices` ile çoklu GPU/VRAM ölçümü: CUDA/Vulkan/CPU).
 - `src/recommended-models.js` — RTX VRAM katmanlarına (8 GB / 12 GB / 16+ GB) göre önerilen GGUF model kataloğu ve sürüm çözümleyici.
@@ -30,11 +30,11 @@
 - `src/supervisor.js` — Alt süreç gözetmeni (`llama-server` ve Win32 Job Guard yaşam döngüsü yönetimi).
 - `src/updater.js` — GitHub Releases üzerinden arka plan sürüm kontrolü, indirme ve sessiz güncelleme başlatıcı.
 - `src/native/st-job-guard.cs` — Win32 Job Object kaynak kodu (`bin/st-job-guard.exe` olarak derlenir).
-- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, CUDA/Vulkan/CPU donanım kontrollü, UAC sonrası dil taşıyan (`--lang-changed`), BOM'suz UTF-8 `config.json` üreten, gömülü ZIP'li çevrimdışı kurulum ve 11 dilli sessiz güncelleme sihirbazı.
+- `src/native/heyst-setup.cs` — Sıfır Kayıt Defteri, 11 dilli otomatik sistem dili algılamalı, CUDA/Vulkan/CPU donanım kontrollü, UAC sonrası dil taşıyan (`--lang-changed`), BOM'suz UTF-8 `config.json` üreten, güncelleme sonrası eski düz motor DLL artıklarını temizleyen, gömülü ZIP'li çevrimdışı kurulum ve 11 dilli sessiz güncelleme sihirbazı.
 - `src/native/heyst-uninstall.cs` — Yönetici izni (UAC) destekli, 11 dilli (`data/config.json` `appLang` + sistem dili algılamalı), verileri koru / her şeyi sil seçenekli, kendini temizleyen kaldırıcı (`Uninstall.exe`).
 - `scripts/build-setup.js` — `dist/win-unpacked` + `Uninstall.exe` paketini tek dosya `dist/HeyST-Studio-Setup.exe` haline getiren derleme betiği.
 - `scripts/check-i18n.js` — 11 dil anahtar/`{placeholder}` eşitliği ve HTML/JS yerelleştirme doğrulama betiği.
-- `src/ui/` — `index.html`, `styles.css`, `app.js`, `i18n.js`, `locales/` (11 dil dosyası, 845 anahtar: `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko`), `icons.js`, `presets.js` (8 koyu tema paleti — 4 göz yormayan mat tema dahil, *Gece Yarısı* varsayılan), `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS; biçimlendirme rehberi baloncuğu ve özelleştirilebilir yazı renkleri dahil).
+- `src/ui/` — `index.html`, `styles.css`, `app.js`, `i18n.js`, `locales/` (11 dil dosyası, 848 anahtar: `tr`, `en`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `zh-CN`, `ja`, `ko`), `icons.js`, `presets.js` (8 koyu tema paleti — 4 göz yormayan mat tema dahil, *Gece Yarısı* varsayılan), `cropper.js`, `logs.html` ve optimize `assets/` (`icon.png`, `icon.ico`, `avatars/`, `backgrounds/`) klasörleri (harici framework yok, saf modern JS/CSS; biçimlendirme rehberi baloncuğu ve özelleştirilebilir yazı renkleri dahil).
 
 ## Çalışma ve Doğrulama Kuralları
 1. **Sohbet Başlangıcı:** Her yeni sohbet başında `AGENTS.md` ve `ROADMAP.md` dosyalarını oku.

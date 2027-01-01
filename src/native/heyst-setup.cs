@@ -1194,6 +1194,7 @@ namespace HeySTSetup
                     Directory.CreateDirectory(targetDir);
                     GrantUsersModifyPermission(targetDir);
                     ExtractEmbeddedArchive(targetDir, false);
+                    CleanLegacyFlatEngineFiles(targetDir);
 
                     string dataDir = Path.Combine(targetDir, "data");
                     string modelsDir = Path.Combine(targetDir, "models");
@@ -1264,6 +1265,7 @@ namespace HeySTSetup
 
                     SetStatus(lm.UpdExtract);
                     ExtractEmbeddedArchive(_updateDir, true);
+                    CleanLegacyFlatEngineFiles(_updateDir);
 
                     string dataDir = Path.Combine(_updateDir, "data");
                     string backupsDir = Path.Combine(_updateDir, "backups");
@@ -1298,6 +1300,28 @@ namespace HeySTSetup
                     });
                 }
             });
+        }
+
+        private static void CleanLegacyFlatEngineFiles(string targetDir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(targetDir)) return;
+                string engineDir = Path.Combine(targetDir, "resources", "engine");
+                string newCudaExe = Path.Combine(engineDir, "cuda", "llama-server.exe");
+                if (!Directory.Exists(engineDir) || !File.Exists(newCudaExe)) return;
+
+                foreach (string f in Directory.GetFiles(engineDir))
+                {
+                    string ext = Path.GetExtension(f);
+                    if (string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(ext, ".dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(f); } catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private void ExtractEmbeddedArchive(string targetDir, bool preserveUserData)

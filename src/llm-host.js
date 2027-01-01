@@ -225,7 +225,7 @@ const RP_GUARD_RULE =
 const GROUP_CORE_SYSTEM_PROMPT =
   "Group Roleplay Rules:\n" +
   "This is a shared multi-character roleplay scene. All listed characters are physically present together and hear each other's dialogue.\n" +
-  'You are currently portraying ONLY {{char}}. Respond strictly from {{char}}\'s perspective, react naturally to the latest speaker and scene, and never write dialogue, actions, or thoughts for {{user}} or other characters. Do not prefix your reply with "{{char}}:". Format actions/descriptions in *italics* and spoken dialogue in "double quotes"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes or OOC instructions.';
+  "When prompted for a specific character's turn, portray ONLY that character from their perspective, react naturally to the latest speaker and scene, and never write dialogue, actions, or thoughts for {{user}} or any other character. Never prefix your reply with a character name. Format actions/descriptions in *italics* and spoken dialogue in \"double quotes\"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes or OOC instructions.";
 
 const STOP_TOKENS = [
   "<|im_end|>",
@@ -468,13 +468,51 @@ function buildNormalizedMessages({
     : [];
 
   const sysParts = [];
+  const sharedCharToken = isGroup ? "each character" : charName;
   if (systemPrompt && systemPrompt.trim()) {
-    sysParts.push(applyPlaceholders(systemPrompt.trim(), charName, uName));
+    sysParts.push(applyPlaceholders(systemPrompt.trim(), sharedCharToken, uName));
   }
   if (isGroup) {
-    sysParts.push(applyPlaceholders(GROUP_CORE_SYSTEM_PROMPT, charName, uName));
-  }
-  if (character) {
+    sysParts.push(applyPlaceholders(GROUP_CORE_SYSTEM_PROMPT, sharedCharToken, uName));
+    const clipText = (str, max) => {
+      const clean = String(str || "").replace(/\s+/g, " ").trim();
+      if (!clean) return "";
+      return clean.length > max ? clean.slice(0, max - 3) + "..." : clean;
+    };
+    const pCount = groupContext.participants.length;
+    const descMax = pCount <= 2 ? 900 : 620;
+    const persMax = 420;
+    const scenMax = 280;
+    const notesMax = 240;
+
+    // Sabit sira ve sabit icerik: konusmaci degistiginde system prompt bayt-bayt ayni kalir (KV cache isabeti)
+    const rosterBlocks = groupContext.participants.map((p) => {
+      const pName = String((p && p.name) || "Character").trim();
+      const lines = [`### ${pName}`];
+      const desc = clipText(p && p.description, descMax);
+      if (desc) lines.push(`Description: ${applyPlaceholders(desc, pName, uName)}`);
+      const pers = clipText(p && p.personality, persMax);
+      if (pers) lines.push(`Personality: ${applyPlaceholders(pers, pName, uName)}`);
+      const scen = clipText(p && p.scenario, scenMax);
+      if (scen) lines.push(`Scenario: ${applyPlaceholders(scen, pName, uName)}`);
+      const extraNotes = [p && p.systemPrompt, p && p.postHistoryInstructions]
+        .map((x) => String(x || "").trim())
+        .filter(Boolean)
+        .join(" ");
+      const clippedNotes = clipText(extraNotes, notesMax);
+      if (clippedNotes) lines.push(`Notes: ${applyPlaceholders(clippedNotes, pName, uName)}`);
+      return lines.join("\n");
+    });
+
+    if (rosterBlocks.length > 0) {
+      sysParts.push(`[Characters in Scene]\nUser Name: ${uName}\n\n${rosterBlocks.join("\n\n")}`);
+    }
+    if (groupContext.scenario && String(groupContext.scenario).trim()) {
+      sysParts.push(
+        `[Group Scene / Shared Scenario]\n${applyPlaceholders(String(groupContext.scenario).trim(), sharedCharToken, uName)}`
+      );
+    }
+  } else if (character) {
     if (character.systemPrompt && character.systemPrompt.trim()) {
       sysParts.push(applyPlaceholders(character.systemPrompt.trim(), charName, uName));
     }
@@ -494,67 +532,24 @@ function buildNormalizedMessages({
     sysParts.push(cardLines.join("\n"));
   }
 
-  if (isGroup) {
-    if (groupContext.scenario && String(groupContext.scenario).trim()) {
-      sysParts.push(
-        `[Group Scene / Shared Scenario]\n${applyPlaceholders(String(groupContext.scenario).trim(), charName, uName)}`
-      );
-    }
-    if (otherChars.length > 0) {
-      const recentMsgs = Array.isArray(messages) ? messages.slice(-4) : [];
-      const recentTextLower = recentMsgs
-        .map((m) => `${(m && m.speakerName) || ""} ${(m && m.content) || ""}`)
-        .join("\n")
-        .toLocaleLowerCase("tr-TR");
-      const recentSpeakers = new Set(
-        recentMsgs
-          .map((m) => String((m && m.speakerName) || "").trim().toLocaleLowerCase("tr-TR"))
-          .filter(Boolean)
-      );
-
-      const otherLines = otherChars.map((oc) => {
-        const ocName = String(oc.name || "Karakter").trim();
-        const ocFullLower = ocName.toLocaleLowerCase("tr-TR");
-        const ocFirstLower = ocFullLower.split(/\s+/)[0] || "";
-        const isRecentlyActive =
-          recentSpeakers.has(ocFullLower) ||
-          (ocFullLower.length >= 2 && recentTextLower.includes(ocFullLower)) ||
-          (ocFirstLower.length >= 3 && recentTextLower.includes(ocFirstLower));
-
-        const maxLen = isRecentlyActive ? 320 : 80;
-        const rawSummary = String(
-          isRecentlyActive
-            ? oc.personality || oc.description || oc.tagline || ""
-            : oc.tagline || oc.personality || oc.description || ""
-        )
-          .replace(/\s+/g, " ")
-          .trim();
-        const clipped =
-          rawSummary.length > maxLen ? rawSummary.slice(0, maxLen - 3) + "..." : rawSummary;
-        return clipped ? `- ${ocName}: ${applyPlaceholders(clipped, ocName, uName)}` : `- ${ocName}`;
-      });
-      sysParts.push(`[Other Characters Present in Scene]\n${otherLines.join("\n")}`);
-    }
-  }
-
   if (persona && persona.description && persona.description.trim()) {
     sysParts.push(
-      `User Persona (${uName}):\n${applyPlaceholders(persona.description.trim(), charName, uName)}`
+      `User Persona (${uName}):\n${applyPlaceholders(persona.description.trim(), sharedCharToken, uName)}`
     );
   }
 
-  const triggeredLore = selectTriggeredLore(loreEntries, messages, charName, uName, ctxSize);
+  const triggeredLore = selectTriggeredLore(loreEntries, messages, sharedCharToken, uName, ctxSize);
   if (triggeredLore.length > 0) {
     sysParts.push(`[World Info / Lorebook]\n${triggeredLore.join("\n\n")}`);
   }
 
   if (memorySummary && memorySummary.enabled !== false && String(memorySummary.text || "").trim()) {
     sysParts.push(
-      `[Story Memory / Scene Summary]\n${applyPlaceholders(String(memorySummary.text).trim(), charName, uName)}`
+      `[Story Memory / Scene Summary]\n${applyPlaceholders(String(memorySummary.text).trim(), sharedCharToken, uName)}`
     );
   }
 
-  if (character && character.postHistoryInstructions && character.postHistoryInstructions.trim()) {
+  if (!isGroup && character && character.postHistoryInstructions && character.postHistoryInstructions.trim()) {
     sysParts.push(applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName));
   }
 
@@ -562,12 +557,7 @@ function buildNormalizedMessages({
   if (forceEnglishReply) {
     sysParts.push("Language: Respond naturally in English.");
   }
-  if (isGroup && otherChars.length > 0) {
-    const otherNames = otherChars.map((oc) => String(oc.name || "Karakter").trim()).filter(Boolean).join(", ");
-    sysParts.push(
-      `Roleplay Guidelines: Portray ONLY ${charName}. Never write dialogue, actions, thoughts, or reactions for ${uName} or other characters (${otherNames}); stop after ${charName}'s turn. Format actions/descriptions in *italics* and spoken dialogue in "double quotes"; never leave unpaired asterisks. Write only in-character narrative and dialogue; never output bracketed notes, OOC remarks, or system instructions.`
-    );
-  } else {
+  if (!isGroup) {
     sysParts.push(applyPlaceholders(RP_GUARD_RULE, charName, uName));
   }
 
@@ -610,8 +600,12 @@ function buildNormalizedMessages({
       `[Continue your previous response seamlessly as ${charName} without repeating earlier text.]`
     );
   } else if (isGroup) {
+    const otherNames = otherChars
+      .map((oc) => String((oc && oc.name) || "Character").trim())
+      .filter(Boolean)
+      .join(", ");
     appendUserDirective(
-      `[It is now ${charName}'s turn. Reply ONLY as ${charName}, without prefixing other characters' lines.]`
+      `[It is now ${charName}'s turn. Portray ONLY ${charName}, staying true to ${charName}'s personality and voice. Never write dialogue, actions, thoughts, or reactions for ${uName}${otherNames ? ` or other characters (${otherNames})` : ""}; stop after ${charName}'s turn and never prefix your reply with "${charName}:".]`
     );
   }
 
@@ -679,7 +673,8 @@ class LlmHost extends EventEmitter {
     this.pendingAcks = new Map();
     this.startupToken = 0;
     this.isQuitting = false;
-    this.chatAbortController = null;
+    this.activeAbortControllers = new Map();
+    this._startPromise = null;
 
     this.state = {
       phase: "idle", // idle | loading | ready | error
@@ -1033,6 +1028,10 @@ class LlmHost extends EventEmitter {
         return { ok: false, error: plan.error };
       }
 
+      this.state.activeBackend = plan.backend;
+      this.state.activeDeviceLabel = plan.deviceLabel;
+      this._emitChange();
+
       await this._sendSupervisor({ type: "ping" });
 
       if (this.state.llmRunning) {
@@ -1122,6 +1121,8 @@ class LlmHost extends EventEmitter {
       this.state.statusText = "Yukleme hatasi";
       this.state.errorDetail = diag.message;
       this.state.errorCode = diag.code;
+      this.state.activeBackend = "";
+      this.state.activeDeviceLabel = "";
       this.log(`Model yukleme hatasi (${diag.code}): ${msg}`);
       this._emitChange();
       return { ok: false, error: diag.message, errorCode: diag.code };
@@ -1146,11 +1147,19 @@ class LlmHost extends EventEmitter {
     return { ok: true };
   }
 
-  abortGeneration() {
-    if (this.chatAbortController) {
-      try { this.chatAbortController.abort(); } catch {}
-      this.chatAbortController = null;
+  abortGeneration(requestId = "") {
+    if (requestId) {
+      const ctrl = this.activeAbortControllers.get(requestId);
+      if (ctrl) {
+        try { ctrl.abort(); } catch {}
+        this.activeAbortControllers.delete(requestId);
+      }
+      return;
     }
+    for (const ctrl of this.activeAbortControllers.values()) {
+      try { ctrl.abort(); } catch {}
+    }
+    this.activeAbortControllers.clear();
   }
 
   async countTokens(text) {
@@ -1177,21 +1186,31 @@ class LlmHost extends EventEmitter {
   }
 
   async streamChat(reqPayload, callbacks) {
-    if (this.state.generating) {
+    const allowConcurrent = Boolean(reqPayload && reqPayload.allowConcurrent);
+    const reqId =
+      (reqPayload && reqPayload.requestId) ||
+      `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+    if (!allowConcurrent && this.activeAbortControllers.size > 0) {
       const err = "Already generating a reply.";
       if (callbacks && typeof callbacks.onError === "function") {
-        callbacks.onError({ requestId: reqPayload && reqPayload.requestId, error: err });
+        callbacks.onError({ requestId: reqId, error: err });
       }
       return { ok: false, error: err };
     }
 
-    // Model kapaliysa ama secili model varsa otomatik yukle
+    // Model kapaliysa ama secili model varsa otomatik yukle (paralel isteklerde tek startModel paylasilir)
     if (this.state.phase !== "ready" || !this.state.llmRunning) {
-      const startRes = await this.startModel();
-      if (!startRes.ok) {
-        const err = startRes.error || tMain(this._getUiLang(), "llm_model_load_failed");
+      if (!this._startPromise) {
+        this._startPromise = this.startModel().finally(() => {
+          this._startPromise = null;
+        });
+      }
+      const startRes = await this._startPromise;
+      if (!startRes || !startRes.ok) {
+        const err = (startRes && startRes.error) || tMain(this._getUiLang(), "llm_model_load_failed");
         if (callbacks && typeof callbacks.onError === "function") {
-          callbacks.onError({ requestId: reqPayload && reqPayload.requestId, error: err });
+          callbacks.onError({ requestId: reqId, error: err });
         }
         return { ok: false, error: err };
       }
@@ -1293,6 +1312,7 @@ class LlmHost extends EventEmitter {
       model: this.state.loadedModelName || "local",
       messages: apiMessages,
       stream: true,
+      cache_prompt: true,
       temperature: Number(sampling.temperature),
       min_p: Number(sampling.minP),
       top_p: Number(sampling.topP),
@@ -1308,8 +1328,9 @@ class LlmHost extends EventEmitter {
       body.dry_allowed_length = Number(sampling.dryAllowedLength || 2);
     }
 
-    this.chatAbortController = new AbortController();
-    this.state.generating = true;
+    const abortCtrl = new AbortController();
+    this.activeAbortControllers.set(reqId, abortCtrl);
+    this.state.generating = this.activeAbortControllers.size > 0;
     this._emitChange();
 
     const startedAt = Date.now();
@@ -1324,7 +1345,7 @@ class LlmHost extends EventEmitter {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reqBody),
-        signal: this.chatAbortController.signal,
+        signal: abortCtrl.signal,
       });
 
       if (!res.ok || !res.body) {
@@ -1459,8 +1480,8 @@ class LlmHost extends EventEmitter {
       callbacks.onError({ requestId: reqPayload.requestId, error: msg });
       return { ok: false, error: msg };
     } finally {
-      this.chatAbortController = null;
-      this.state.generating = false;
+      this.activeAbortControllers.delete(reqId);
+      this.state.generating = this.activeAbortControllers.size > 0;
       this._emitChange();
     }
   }

@@ -853,6 +853,9 @@ return {
   "stop_ram_title": "Stop model and free RAM",
   "tray_stop_ram": "Stop LLM (Free RAM)",
   "toast_backend_reloading": "Backend changed: freeing memory and reloading with the new backend...",
-  "engine_cpu_perf_warn": "⚠ CPU mode is significantly slower than GPU (especially on 7B+ models). Smaller models (3B–4B) are recommended for smoother speed."
+  "engine_cpu_perf_warn": "⚠ CPU mode is significantly slower than GPU (especially on 7B+ models). Smaller models (3B–4B) are recommended for smoother speed.",
+  "group_parallel_label": "Simultaneous Parallel Replies (Single Model)",
+  "group_parallel_hint": "Selected characters react to your message simultaneously in parallel (uses no extra VRAM). They won't see each other's replies in that turn; leave off for back-and-forth banter.",
+  "backend_pill_title": "Engine Backend — click to change"
 };
 });

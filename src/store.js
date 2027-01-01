@@ -73,6 +73,7 @@ function defaultGroupSettings() {
   return {
     turnOrder: "natural", // "natural" | "sequential" | "manual" | "random"
     repliesPerTurn: "smart", // "smart" | "one" | "all"
+    parallelReplies: false,
     nextIndex: 0,
     scenario: "",
   };
@@ -90,6 +91,7 @@ function sanitizeGroupSettings(raw, count = 0) {
   return {
     turnOrder,
     repliesPerTurn,
+    parallelReplies: Boolean(src.parallelReplies),
     nextIndex,
     scenario: String(src.scenario || "").trim(),
   };
@@ -1041,6 +1043,7 @@ class Store {
       {
         turnOrder: input.turnOrder || "natural",
         repliesPerTurn: input.repliesPerTurn || "smart",
+        parallelReplies: Boolean(input.parallelReplies),
         nextIndex: chars.length > 1 ? 1 : 0,
         scenario: input.scenario || "",
       },
@@ -1094,6 +1097,7 @@ class Store {
         ...(patch.groupSettings || {}),
         ...(patch.turnOrder !== undefined ? { turnOrder: patch.turnOrder } : {}),
         ...(patch.repliesPerTurn !== undefined ? { repliesPerTurn: patch.repliesPerTurn } : {}),
+        ...(patch.parallelReplies !== undefined ? { parallelReplies: Boolean(patch.parallelReplies) } : {}),
         ...(patch.scenario !== undefined ? { scenario: patch.scenario } : {}),
         ...(patch.nextIndex !== undefined ? { nextIndex: patch.nextIndex } : {}),
       },

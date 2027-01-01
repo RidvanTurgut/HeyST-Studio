@@ -304,6 +304,19 @@ html, body {
 #modelPillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill-caret { color: var(--muted); display: inline-flex; align-items: center; }
 
+.backend-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; padding: 0 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; cursor: pointer; flex-shrink: 0;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  transition: background .15s, border-color .15s, color .15s;
+}
+.backend-pill:hover { filter: brightness(1.12); }
+.backend-pill.cuda { color: #4ade80; border-color: rgba(74,222,128,.35); background: rgba(74,222,128,.10); }
+.backend-pill.vulkan { color: #93c5fd; border-color: rgba(147,197,253,.35); background: rgba(147,197,253,.10); }
+.backend-pill.cpu { color: var(--warn); border-color: rgba(241,196,15,.38); background: rgba(241,196,15,.10); }
+
 .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .status-dot.ready { background: var(--ok); box-shadow: 0 0 6px rgba(46,204,113,.6); }
 .status-dot.loading { background: var(--warn); animation: pulse 1s infinite; }

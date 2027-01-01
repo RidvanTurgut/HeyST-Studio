@@ -51,11 +51,28 @@ let resolvingRecIds = new Set();
 let gpuInfo = null;
 let inspectedBackup = null;
 
-let activeRequest = null; // { requestId, msgId, swipeIndex, mode, baseText }
+const activeRequests = new Map(); // requestId -> { requestId, msgId, swipeIndex, mode, baseText }
+let chatSaveChain = Promise.resolve();
+function saveChatSerialized(chatObj) {
+  const snapshot = chatObj;
+  chatSaveChain = chatSaveChain
+    .then(() => (snapshot ? window.heyst.saveChat(snapshot) : null))
+    .catch(() => null);
+  return chatSaveChain;
+}
+function hasActiveRequests() {
+  return activeRequests.size > 0;
+}
+function isMsgStreaming(msgId) {
+  for (const r of activeRequests.values()) {
+    if (r.msgId === msgId) return true;
+  }
+  return false;
+}
 let isSendingMessage = false;
 let isPostReplyBusy = false;
 function isChatBusy() {
-  return Boolean(activeRequest || isSendingMessage || isPostReplyBusy);
+  return Boolean(activeRequests.size > 0 || isSendingMessage || isPostReplyBusy);
 }
 function resetTransientChatUi() {
   editingMsgId = null;
@@ -654,6 +671,7 @@ function rerenderAllLocalizedUi() {
     renderActiveModelProfile(appState);
   }
   renderGpuFooter();
+  renderBackendPill();
   renderPersonaPanel();
   renderLoreList();
   fillAppearanceForm();
@@ -1863,10 +1881,11 @@ function renderAppState(st) {
     $("modelPillText").textContent = T("model_none_selected", "Model seçilmedi");
   }
 
+  const showStopBtn = Boolean(st.llmRunning && st.phase === "ready");
   const isCpuActive = st.activeBackend === "cpu";
   $("btnStopVram").textContent = isCpuActive ? T("stop_ram_btn") : T("ui_0068");
   $("btnStopVram").title = isCpuActive ? T("stop_ram_title") : T("ui_0003");
-  $("btnStopVram").classList.toggle("hidden", !st.llmRunning);
+  $("btnStopVram").classList.toggle("hidden", !showStopBtn);
   $("btnSend").classList.toggle("hidden", Boolean(st.generating));
   $("btnAbort").classList.toggle("hidden", !st.generating);
   $("btnContinue").disabled = Boolean(st.generating);
@@ -1916,6 +1935,7 @@ function renderAppState(st) {
   }
   renderActiveModelProfile(st);
   renderGpuFooter();
+  renderBackendPill();
   updateContextMeter();
 }
 
@@ -1924,6 +1944,30 @@ function formatBackendName(code) {
   if (code === "vulkan") return "Vulkan";
   if (code === "cpu") return "CPU";
   return String(code || "").toUpperCase();
+}
+
+function renderBackendPill() {
+  const pill = $("backendPill");
+  if (!pill) return;
+  let eff = "";
+  if (appState && (appState.llmRunning || appState.phase === "loading") && appState.activeBackend) {
+    eff = appState.activeBackend;
+  } else {
+    const cfgBackend =
+      (appState && appState.config && appState.config.runtime && appState.config.runtime.engineBackend) ||
+      "auto";
+    eff = cfgBackend === "auto" ? ((gpuInfo && gpuInfo.recommendedBackend) || "") : cfgBackend;
+  }
+  if (!eff) {
+    pill.classList.add("hidden");
+    pill.classList.remove("cuda", "vulkan", "cpu");
+    pill.textContent = "";
+    return;
+  }
+  pill.classList.remove("hidden", "cuda", "vulkan", "cpu");
+  pill.classList.add(eff);
+  pill.textContent = eff.toUpperCase();
+  pill.title = `${formatBackendName(eff)} — ${T("backend_pill_title")}`;
 }
 
 function renderGpuFooter() {
@@ -2002,6 +2046,7 @@ function syncEngineBackendUI() {
       hint.classList.add("muted");
     }
   }
+  renderBackendPill();
 }
 
 function renderActiveModelProfile(st) {
@@ -2215,6 +2260,18 @@ function fillSettingsForm(cfg) {
   $("cfgTopP").value = cfg.sampling.topP;
   $("cfgSysPrompt").value = cfg.sampling.systemPrompt || "";
 
+  if ($("backendPill")) {
+    $("backendPill").onclick = () => {
+      if ($("rightDrawer")) $("rightDrawer").classList.remove("collapsed");
+      switchDrawerTab("settings");
+      const sel = $("cfgEngineBackend");
+      if (sel) {
+        sel.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => { try { sel.focus(); } catch {} }, 120);
+      }
+    };
+  }
+
   if ($("cfgEngineBackend")) {
     $("cfgEngineBackend").value = cfg.runtime.engineBackend || "auto";
     syncEngineBackendUI();
@@ -2422,7 +2479,7 @@ async function ensureGreetingTranslated(chat) {
         showTranslated: true,
       };
       await window.heyst.saveChat(activeChat);
-      if (!activeRequest) renderMessages(false);
+      if (!hasActiveRequests()) renderMessages(false);
     }
   } catch {
   } finally {
@@ -2509,7 +2566,7 @@ async function saveMemorySummary(showNotification = true) {
 }
 
 async function autoSummarizeActiveChat() {
-  if (activeRequest || isSendingMessage) {
+  if (hasActiveRequests() || isSendingMessage) {
     showToast("warn", T("js_0037"));
     return;
   }
@@ -3086,9 +3143,9 @@ async function dispatchSendChat(payload) {
     }
     if (!res || !res.ok) {
       const errMsg = (res && res.error) || T("js_0160");
-      if (activeRequest && activeRequest.requestId === payload.requestId) {
-        const req = activeRequest;
-        activeRequest = null;
+      const req = activeRequests.get(payload.requestId);
+      if (req) {
+        activeRequests.delete(payload.requestId);
         pendingGroupQueue = [];
         if (activeChat) {
           const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
@@ -3101,7 +3158,7 @@ async function dispatchSendChat(payload) {
               !String((msg.swipes[0] && msg.swipes[0].original) || "").trim()
             ) {
               activeChat.messages.splice(msgIdx, 1);
-              await window.heyst.saveChat(activeChat);
+              await saveChatSerialized(activeChat);
             } else {
               cleanupEmptySwipe(msg, req.swipeIndex);
             }
@@ -3113,9 +3170,9 @@ async function dispatchSendChat(payload) {
     }
   } catch (err) {
     const errMsg = String((err && err.message) || err || T("js_0160"));
-    if (activeRequest && activeRequest.requestId === payload.requestId) {
-      const req = activeRequest;
-      activeRequest = null;
+    const req = activeRequests.get(payload.requestId);
+    if (req) {
+      activeRequests.delete(payload.requestId);
       pendingGroupQueue = [];
       if (activeChat) {
         const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
@@ -3128,7 +3185,7 @@ async function dispatchSendChat(payload) {
             !String((msg.swipes[0] && msg.swipes[0].original) || "").trim()
           ) {
             activeChat.messages.splice(msgIdx, 1);
-            await window.heyst.saveChat(activeChat);
+            await saveChatSerialized(activeChat);
           } else {
             cleanupEmptySwipe(msg, req.swipeIndex);
           }
@@ -3180,8 +3237,8 @@ async function triggerGroupSpeaker(characterId) {
   await window.heyst.saveChat(activeChat);
   renderGroupSpeakerBar();
 
-  const requestId = `req_${Date.now()}`;
-  activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
+  const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  activeRequests.set(requestId, { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" });
   renderMessages(true);
 
   await dispatchSendChat({
@@ -3504,6 +3561,13 @@ async function confirmStartNewChat() {
   }
 }
 
+function syncGroupParallelCheckbox() {
+  const chk = $("gmParallelReplies");
+  const rpt = $("gmRepliesPerTurn");
+  if (!chk || !rpt) return;
+  chk.disabled = rpt.value === "one";
+}
+
 async function openGroupChatModal(editChat = null) {
   editingGroupChatId = editChat && editChat.isGroup ? editChat.id : "";
   groupModalPackLang = getEffectiveAppLang() === "tr" ? "tr" : "en";
@@ -3515,6 +3579,9 @@ async function openGroupChatModal(editChat = null) {
     if ($("gmRepliesPerTurn")) {
       $("gmRepliesPerTurn").value = (editChat.groupSettings && editChat.groupSettings.repliesPerTurn) || "smart";
     }
+    if ($("gmParallelReplies")) {
+      $("gmParallelReplies").checked = Boolean(editChat.groupSettings && editChat.groupSettings.parallelReplies);
+    }
     $("gmScenario").value = (editChat.groupSettings && editChat.groupSettings.scenario) || "";
     groupModalSelectedIds = [...(editChat.characterIds || [])];
     groupModalTab = "mine";
@@ -3525,10 +3592,12 @@ async function openGroupChatModal(editChat = null) {
     $("gmTitle").value = "";
     $("gmTurnOrder").value = "natural";
     if ($("gmRepliesPerTurn")) $("gmRepliesPerTurn").value = "smart";
+    if ($("gmParallelReplies")) $("gmParallelReplies").checked = false;
     $("gmScenario").value = "";
     groupModalSelectedIds = activeCharacter && !activeCharacter.isPackInstance ? [activeCharacter.id] : [];
     groupModalTab = userChars.length >= 2 ? "mine" : "packs";
   }
+  syncGroupParallelCheckbox();
   renderGroupModalCharList();
   $("groupChatModal").classList.remove("hidden");
 
@@ -3965,7 +4034,7 @@ async function translateSingleMessage(msg) {
     }
   } finally {
     translatingMsgIds.delete(msg.id);
-    if (!activeRequest && activeChat && activeChat.id === targetChatId) {
+    if (!hasActiveRequests() && activeChat && activeChat.id === targetChatId) {
       renderMessages(false);
     }
   }
@@ -3984,7 +4053,7 @@ function renderMessages(scrollBottom = true) {
 
   activeChat.messages.forEach((msg, idx) => {
     const isLast = idx === activeChat.messages.length - 1;
-    const isStreamingThis = Boolean(activeRequest && activeRequest.msgId === msg.id);
+    const isStreamingThis = isMsgStreaming(msg.id);
     const isTranslatingThis = translatingMsgIds.has(msg.id);
     const sw = getActiveSwipe(msg);
 
@@ -4042,7 +4111,7 @@ function renderMessages(scrollBottom = true) {
       const prev = document.createElement("button");
       prev.className = "swipe-btn";
       prev.innerHTML = Icons ? Icons.svg("chevronLeft", 12) : "◀";
-      prev.disabled = msg.activeSwipe <= 0 || Boolean(activeRequest);
+      prev.disabled = msg.activeSwipe <= 0 || hasActiveRequests();
       prev.onclick = async () => {
         msg.activeSwipe = Math.max(0, msg.activeSwipe - 1);
         await window.heyst.saveChat(activeChat);
@@ -4054,7 +4123,7 @@ function renderMessages(scrollBottom = true) {
       const next = document.createElement("button");
       next.className = "swipe-btn";
       next.innerHTML = Icons ? Icons.svg("chevronRight", 12) : "▶";
-      next.disabled = msg.activeSwipe >= msg.swipes.length - 1 || Boolean(activeRequest);
+      next.disabled = msg.activeSwipe >= msg.swipes.length - 1 || hasActiveRequests();
       next.onclick = async () => {
         msg.activeSwipe = Math.min(msg.swipes.length - 1, msg.activeSwipe + 1);
         await window.heyst.saveChat(activeChat);
@@ -4261,9 +4330,12 @@ async function updateContextMeter() {
 }
 
 // --- Mesaj Gonderme, Yeniden Uretme, Devam Et ---
-function buildHistoryPayload(excludeLastAssistant = false) {
+function buildHistoryPayload(excludeLastAssistant = false, excludeMsgIds = null) {
   const msgs = activeChat ? activeChat.messages : [];
-  const slice = excludeLastAssistant ? msgs.slice(0, -1) : msgs;
+  let slice = excludeLastAssistant ? msgs.slice(0, -1) : msgs;
+  if (excludeMsgIds && excludeMsgIds.size > 0) {
+    slice = slice.filter((m) => m && !excludeMsgIds.has(m.id));
+  }
   const isGrp = isActiveGroupChat();
   const userName =
     (activePersona && activePersona.name) ||
@@ -4381,6 +4453,72 @@ async function sendUserMessage() {
     const speakerIds = isGrp
       ? pickGroupSpeakersForMessage(text, userSwipe.translated || "", true)
       : [activeCharacter ? activeCharacter.id : ""];
+    const useParallel = Boolean(
+      isGrp &&
+        activeChat.groupSettings &&
+        activeChat.groupSettings.parallelReplies &&
+        speakerIds.length > 1
+    );
+
+    if (useParallel) {
+      pendingGroupQueue = [];
+      const now = Date.now();
+      const parts = getGroupParticipants(activeChat);
+      const aiMsgs = [];
+      const jobs = [];
+      speakerIds.forEach((sid, idx) => {
+        const spChar = parts.find((p) => p.id === sid) || activeCharacter;
+        const aiMsg = {
+          id: `m_${now}_a_${idx}`,
+          role: "assistant",
+          characterId: spChar ? spChar.id : undefined,
+          swipes: [
+            {
+              original: "",
+              translated: "",
+              showTranslated: false,
+              originalLang: tr.mode === "both" || tr.mode === "incoming" ? tr.modelLang : "",
+              translatedLang: "",
+            },
+          ],
+          activeSwipe: 0,
+          createdAt: now + idx,
+          meta: {},
+        };
+        const reqId = `req_${now}_${idx}`;
+        aiMsgs.push(aiMsg);
+        activeRequests.set(reqId, { requestId: reqId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" });
+        jobs.push({ reqId, speakerChar: spChar });
+      });
+
+      activeChat.messages.push(userMsg, ...aiMsgs);
+      await saveChatSerialized(activeChat);
+      chats = await window.heyst.listChats("");
+      renderChatList();
+      renderGroupSpeakerBar();
+      renderMessages(true);
+
+      const excludeSet = new Set(aiMsgs.map((m) => m.id));
+      const sharedHistory = buildHistoryPayload(false, excludeSet);
+
+      await Promise.all(
+        jobs.map(({ reqId, speakerChar }) =>
+          dispatchSendChat({
+            requestId: reqId,
+            chatId: activeChat.id,
+            character: speakerChar,
+            characterId: speakerChar ? speakerChar.id : "",
+            messages: sharedHistory,
+            authorsNote: activeChat.authorsNote,
+            memorySummary: activeChat.memorySummary,
+            mode: "chat",
+            allowConcurrent: true,
+          })
+        )
+      );
+      return;
+    }
+
     const firstSpeakerId = speakerIds[0] || (activeCharacter ? activeCharacter.id : "");
     pendingGroupQueue = isGrp ? speakerIds.slice(1) : [];
 
@@ -4407,13 +4545,13 @@ async function sendUserMessage() {
     };
 
     activeChat.messages.push(userMsg, aiMsg);
-    await window.heyst.saveChat(activeChat);
+    await saveChatSerialized(activeChat);
     chats = await window.heyst.listChats("");
     renderChatList();
     if (isGrp) renderGroupSpeakerBar();
 
     const requestId = `req_${Date.now()}`;
-    activeRequest = { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" };
+    activeRequests.set(requestId, { requestId, msgId: aiMsg.id, swipeIndex: 0, mode: "chat", baseText: "" });
     renderMessages(true);
 
     await dispatchSendChat({
@@ -4428,7 +4566,7 @@ async function sendUserMessage() {
     });
   } finally {
     isSendingMessage = false;
-    if (!activeRequest && $("speedMeter") && $("speedMeter").textContent === T("js_0069")) {
+    if (!hasActiveRequests() && $("speedMeter") && $("speedMeter").textContent === T("js_0069")) {
       $("speedMeter").textContent = "";
     }
   }
@@ -4452,13 +4590,13 @@ async function regenerateLast() {
   last.activeSwipe = last.swipes.length - 1;
 
   const requestId = `req_${Date.now()}`;
-  activeRequest = {
+  activeRequests.set(requestId, {
     requestId,
     msgId: last.id,
     swipeIndex: last.activeSwipe,
     mode: "chat",
     baseText: "",
-  };
+  });
   renderMessages(true);
 
   const speakerChar = isActiveGroupChat() ? getSpeakerCharForMessage(last) : activeCharacter;
@@ -4514,13 +4652,13 @@ async function continueLast() {
   const reqMode = wasNewAssistant ? "chat" : "continue";
   const baseText = wasNewAssistant ? "" : getActiveSwipe(last).original;
   const requestId = `req_${Date.now()}`;
-  activeRequest = {
+  activeRequests.set(requestId, {
     requestId,
     msgId: last.id,
     swipeIndex: last.activeSwipe || 0,
     mode: reqMode,
     baseText,
-  };
+  });
   renderMessages(true);
 
   await dispatchSendChat({
@@ -6228,6 +6366,7 @@ function bindEvents() {
   };
   if ($("btnCloseGroupModal")) $("btnCloseGroupModal").onclick = closeGroupModal;
   if ($("btnCancelGroupModal")) $("btnCancelGroupModal").onclick = closeGroupModal;
+  if ($("gmRepliesPerTurn")) $("gmRepliesPerTurn").onchange = () => syncGroupParallelCheckbox();
   if ($("btnSaveGroupModal")) {
     $("btnSaveGroupModal").onclick = async () => {
       if (groupModalSelectedIds.length < 2) {
@@ -6272,6 +6411,11 @@ function bindEvents() {
           characterIds: uniqueIds,
           turnOrder: $("gmTurnOrder").value || "natural",
           repliesPerTurn: ($("gmRepliesPerTurn") && $("gmRepliesPerTurn").value) || "smart",
+          parallelReplies: Boolean(
+            $("gmParallelReplies") &&
+              $("gmParallelReplies").checked &&
+              (!$("gmRepliesPerTurn") || $("gmRepliesPerTurn").value !== "one")
+          ),
           scenario: $("gmScenario").value.trim(),
         };
         if (editingGroupChatId) {
@@ -6719,6 +6863,18 @@ function bindEvents() {
   if ($("cfgDryMult")) $("cfgDryMult").oninput = () => { $("valDryMult").textContent = Number($("cfgDryMult").value).toFixed(2); };
   if ($("cfgDryBase")) $("cfgDryBase").oninput = () => { $("valDryBase").textContent = Number($("cfgDryBase").value).toFixed(2); };
 
+  if ($("backendPill")) {
+    $("backendPill").onclick = () => {
+      if ($("rightDrawer")) $("rightDrawer").classList.remove("collapsed");
+      switchDrawerTab("settings");
+      const sel = $("cfgEngineBackend");
+      if (sel) {
+        sel.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => { try { sel.focus(); } catch {} }, 120);
+      }
+    };
+  }
+
   if ($("cfgEngineBackend")) {
     $("cfgEngineBackend").onchange = () => syncEngineBackendUI();
   }
@@ -6806,13 +6962,16 @@ function bindEvents() {
     renderMessages(false);
 
     const nextBackendCfg = (form.runtime && form.runtime.engineBackend) || "auto";
+    const prevEffective =
+      prevActiveBackend ||
+      (prevBackendCfg === "auto"
+        ? (gpuInfo && gpuInfo.recommendedBackend) || "cpu"
+        : prevBackendCfg);
     const nextEffective =
       nextBackendCfg === "auto"
         ? (gpuInfo && gpuInfo.recommendedBackend) || "cpu"
         : nextBackendCfg;
-    const backendChanged =
-      prevBackendCfg !== nextBackendCfg ||
-      (Boolean(prevActiveBackend) && prevActiveBackend !== nextEffective);
+    const backendChanged = prevEffective !== nextEffective;
 
     if (backendChanged && wasActive) {
       await window.heyst.stopModel();
@@ -6868,25 +7027,85 @@ function bindEvents() {
     }
   });
 
+  const translateCompletedMessageBg = async (targetChatId, msgId, swipeIndex, finalOriginal, tokPerSec) => {
+    const tr = getTranslationConfig();
+    if (
+      !finalOriginal ||
+      !finalOriginal.trim() ||
+      !(tr.mode === "both" || tr.mode === "incoming") ||
+      tr.userLang === tr.modelLang
+    ) {
+      return;
+    }
+    translatingMsgIds.add(msgId);
+    if (!hasActiveRequests()) $("speedMeter").textContent = T("js_0157");
+    try {
+      const res = await window.heyst.translateText({
+        text: finalOriginal,
+        sourceLang: tr.provider === "local" ? tr.modelLang : "auto",
+        targetLang: tr.userLang,
+        protectedNames: getActiveProtectedNames(activeChat),
+      });
+      if (!activeChat || activeChat.id !== targetChatId) return;
+      const liveMsg = activeChat.messages.find((m) => m && m.id === msgId);
+      if (!liveMsg) return;
+      if (res && res.ok && res.text) {
+        if (Array.isArray(liveMsg.swipes) && liveMsg.swipes[swipeIndex]) {
+          const cur = normalizeSwipe(liveMsg.swipes[swipeIndex]);
+          if (cur.original === finalOriginal) {
+            liveMsg.swipes[swipeIndex] = {
+              ...cur,
+              originalLang: tr.modelLang,
+              translatedLang: tr.userLang,
+              translated: res.text,
+              showTranslated: true,
+            };
+            await saveChatSerialized(activeChat);
+            if (hasActiveRequests()) {
+              const cardEl = document.querySelector(`.msg[data-msg-id="${msgId}"]`);
+              const bodyEl = cardEl && cardEl.querySelector(".msg-body");
+              if (bodyEl && !isMsgStreaming(msgId)) {
+                bodyEl.innerHTML = formatRoleplayText(res.text, false);
+              }
+            }
+          }
+        }
+      } else {
+        showToast("warn", T("js_0158", { v0: (res && res.error) || "" }), 3800);
+      }
+    } catch (err) {
+      if (activeChat && activeChat.id === targetChatId) {
+        showToast("warn", T("js_0159", { v0: err.message || err }), 3800);
+      }
+    } finally {
+      translatingMsgIds.delete(msgId);
+      if (!hasActiveRequests() && activeChat && activeChat.id === targetChatId) {
+        $("speedMeter").textContent = tokPerSec ? T("speed_last_reply", { tps: tokPerSec }) : "";
+        renderMessages(false);
+      }
+    }
+  };
+
   window.heyst.onChatDelta((d) => {
-    if (!activeRequest || d.requestId !== activeRequest.requestId || !activeChat) return;
-    const msg = activeChat.messages.find((m) => m.id === activeRequest.msgId);
+    const req = activeRequests.get(d.requestId);
+    if (!req || !activeChat) return;
+    const msg = activeChat.messages.find((m) => m.id === req.msgId);
     if (!msg) return;
 
     let combined =
-      activeRequest.mode === "continue" && activeRequest.baseText
-        ? activeRequest.baseText + (d.fullText.startsWith(" ") ? "" : " ") + d.fullText
+      req.mode === "continue" && req.baseText
+        ? req.baseText + (d.fullText.startsWith(" ") ? "" : " ") + d.fullText
         : d.fullText;
 
-    if (isActiveGroupChat() && activeRequest.mode !== "continue") {
+    if (isActiveGroupChat() && req.mode !== "continue") {
       const sp = getSpeakerCharForMessage(msg);
       if (sp && sp.name) {
         combined = stripLeadingSpeakerPrefixUi(combined, sp.name);
       }
     }
 
-    const prev = normalizeSwipe(msg.swipes[activeRequest.swipeIndex]);
-    msg.swipes[activeRequest.swipeIndex] = {
+    const prev = normalizeSwipe(msg.swipes[req.swipeIndex]);
+    msg.swipes[req.swipeIndex] = {
       ...prev,
       original: combined,
       showTranslated: false,
@@ -6902,8 +7121,8 @@ function bindEvents() {
   });
 
   window.heyst.onChatDone(async (d) => {
-    if (!activeRequest || d.requestId !== activeRequest.requestId || !activeChat) return;
-    const req = activeRequest;
+    const req = activeRequests.get(d.requestId);
+    if (!req || !activeChat) return;
     const targetChatId = activeChat.id;
     const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
     let msg = msgIdx >= 0 ? activeChat.messages[msgIdx] : null;
@@ -6938,67 +7157,31 @@ function bindEvents() {
     }
 
     isPostReplyBusy = true;
-    activeRequest = null;
+    activeRequests.delete(d.requestId);
     lastContextTrimmedCount = Number(d.contextTrimmedCount) || 0;
     $("speedMeter").textContent = d.tokPerSec ? T("speed_last_reply", { tps: d.tokPerSec }) : "";
     try {
-      await window.heyst.saveChat(activeChat);
-      renderMessages(true);
-      updateContextMeter();
-
-      // Otomatik gelen yanit cevirisi (both veya incoming)
-      const tr = getTranslationConfig();
-      if (
-        msg &&
-        finalOriginal.trim() &&
-        (tr.mode === "both" || tr.mode === "incoming") &&
-        tr.userLang !== tr.modelLang
-      ) {
-        translatingMsgIds.add(msg.id);
-        $("speedMeter").textContent = T("js_0157");
-        renderMessages(false);
-        try {
-          const res = await window.heyst.translateText({
-            text: finalOriginal,
-            sourceLang: tr.provider === "local" ? tr.modelLang : "auto",
-            targetLang: tr.userLang,
-            protectedNames: getActiveProtectedNames(activeChat),
-          });
-          if (!activeChat || activeChat.id !== targetChatId) return;
-          if (res && res.ok && res.text) {
-            if (Array.isArray(msg.swipes) && msg.swipes[req.swipeIndex]) {
-              const cur = normalizeSwipe(msg.swipes[req.swipeIndex]);
-              if (cur.original === finalOriginal) {
-                msg.swipes[req.swipeIndex] = {
-                  ...cur,
-                  originalLang: tr.modelLang,
-                  translatedLang: tr.userLang,
-                  translated: res.text,
-                  showTranslated: true,
-                };
-                await window.heyst.saveChat(activeChat);
-              }
-            }
-          } else {
-            showToast("warn", T("js_0158", { v0: (res && res.error) || "" }), 3800);
-          }
-        } catch (err) {
-          if (activeChat && activeChat.id === targetChatId) {
-            showToast("warn", T("js_0159", { v0: err.message || err }), 3800);
-          }
-        } finally {
-          translatingMsgIds.delete(msg.id);
-          if (!activeRequest && activeChat && activeChat.id === targetChatId) {
-            $("speedMeter").textContent = d.tokPerSec ? T("speed_last_reply", { tps: d.tokPerSec }) : "";
-            renderMessages(false);
-          }
+      await saveChatSerialized(activeChat);
+      if (hasActiveRequests()) {
+        // Diger paralel balonlar hala yazarken sadece biten balonu guncelle (titremeden)
+        if (msg) {
+          const bodyEl = document.querySelector(`.msg[data-msg-id="${msg.id}"] .msg-body`);
+          if (bodyEl) bodyEl.innerHTML = formatRoleplayText(finalOriginal, false);
         }
+      } else {
+        renderMessages(true);
       }
+      updateContextMeter();
     } finally {
       isPostReplyBusy = false;
     }
 
-    // Grup sohbetinde sirada bekleyen baska konusmacilar varsa otomatik zincirle
+    // Otomatik gelen yanit cevirisini arka planda baslat (siradaki grup karakterini bekletmez!)
+    if (msg && finalOriginal.trim()) {
+      translateCompletedMessageBg(targetChatId, msg.id, req.swipeIndex, finalOriginal, d.tokPerSec);
+    }
+
+    // Grup sohbetinde sirada bekleyen baska konusmacilar varsa aninda zincirle
     if (
       !d.aborted &&
       activeChat &&
@@ -7012,15 +7195,15 @@ function bindEvents() {
         if (!isChatBusy() && activeChat && activeChat.id === targetChatId && nextSpeakerId) {
           triggerGroupSpeaker(nextSpeakerId);
         }
-      }, 250);
+      }, 40);
     }
   });
 
   window.heyst.onChatError(async (e) => {
-    if (!activeRequest || e.requestId !== activeRequest.requestId) return;
+    const req = activeRequests.get(e.requestId);
+    if (!req) return;
     pendingGroupQueue = [];
-    const req = activeRequest;
-    activeRequest = null;
+    activeRequests.delete(e.requestId);
     if (activeChat && req) {
       const msgIdx = activeChat.messages.findIndex((m) => m.id === req.msgId);
       if (msgIdx >= 0) {
@@ -7185,5 +7368,6 @@ function bindUpdaterUi() {
 
   gpuInfo = gpu;
   renderGpuFooter();
+  renderBackendPill();
   syncEngineBackendUI();
 })();
