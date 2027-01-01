@@ -554,6 +554,8 @@ function applyBgLayers(containerEl, imgEl, dimEl, bg, charInfo = null) {
     containerEl.style.background = Presets ? Presets.getSolidToneCss(eff.solidTone) : "var(--bg)";
     imgEl.style.opacity = "0";
     imgEl.style.backgroundImage = "none";
+    imgEl.style.transformOrigin = "center center";
+    delete imgEl.dataset.bgUrl;
     dimEl.style.background = "transparent";
     return;
   }
@@ -564,7 +566,9 @@ function applyBgLayers(containerEl, imgEl, dimEl, bg, charInfo = null) {
     if (avUrl) {
       containerEl.style.background = "var(--bg)";
       imgEl.style.backgroundImage = `url("${avUrl.replace(/"/g, '\\"')}")`;
+      imgEl.dataset.bgUrl = avUrl;
       imgEl.style.backgroundPosition = "50% 30%";
+      imgEl.style.transformOrigin = "center center";
       imgEl.style.transform = "scale(1.22)";
       imgEl.style.filter = "blur(38px) saturate(1.25)";
       imgEl.style.opacity = "0.55";
@@ -573,6 +577,8 @@ function applyBgLayers(containerEl, imgEl, dimEl, bg, charInfo = null) {
       containerEl.style.background = `radial-gradient(ellipse at 20% 20%, ${col}33, transparent 55%), radial-gradient(ellipse at 80% 80%, ${col}22, transparent 55%), var(--bg)`;
       imgEl.style.opacity = "0";
       imgEl.style.backgroundImage = "none";
+      imgEl.style.transformOrigin = "center center";
+      delete imgEl.dataset.bgUrl;
       dimEl.style.background = "transparent";
     }
     return;
@@ -589,13 +595,19 @@ function applyBgLayers(containerEl, imgEl, dimEl, bg, charInfo = null) {
     containerEl.style.background = "var(--bg)";
     imgEl.style.opacity = "0";
     imgEl.style.backgroundImage = "none";
+    imgEl.style.transformOrigin = "center center";
+    delete imgEl.dataset.bgUrl;
     dimEl.style.background = "transparent";
     return;
   }
 
   containerEl.style.background = "var(--bg)";
-  imgEl.style.backgroundImage = `url("${String(imageUrl).replace(/"/g, '\\"')}")`;
+  if (imgEl.dataset.bgUrl !== imageUrl) {
+    imgEl.style.backgroundImage = `url("${String(imageUrl).replace(/"/g, '\\"')}")`;
+    imgEl.dataset.bgUrl = imageUrl;
+  }
   imgEl.style.backgroundPosition = `${eff.focusX}% ${eff.focusY}%`;
+  imgEl.style.transformOrigin = `${eff.focusX}% ${eff.focusY}%`;
   imgEl.style.transform = `scale(${eff.zoom || 1})`;
   imgEl.style.filter = eff.blur > 0 ? `blur(${eff.blur}px)` : "none";
   imgEl.style.opacity = "1";

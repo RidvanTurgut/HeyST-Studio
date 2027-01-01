@@ -1064,7 +1064,7 @@ body.zen-mode .zen-exit-btn { display: inline-flex !important; }
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
 }
 .pack-preview-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.pack-preview-tagline { font-size: 13.5px; color: var(--text); font-weight: 600; line-height: 1.4; }
+.pack-preview-tagline { font-size: 13.5px; color: var(--text); font-weight: 600; line-height: 1.4; white-space: pre-line; max-height: 96px; overflow-y: auto; }
 .pack-installed-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .pack-en-note {
   display: flex; align-items: center; gap: 7px;
@@ -1264,6 +1264,7 @@ input[type="text"], input[type="number"], input[type="password"], select, textar
   width: 100%; background: var(--surface-deep); color: var(--text); border: 1px solid var(--border);
   border-radius: 8px; padding: 7px 10px; font-size: 12.5px; outline: none; font-family: inherit;
 }
+textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 
 .btn {

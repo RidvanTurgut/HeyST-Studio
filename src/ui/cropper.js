@@ -242,20 +242,58 @@
     });
   }
 
+  const bgImgRatioCache = new Map();
+
+  function resolveBgImageRatio(imgEl) {
+    if (!imgEl) return 0;
+    let url = imgEl.dataset && imgEl.dataset.bgUrl ? imgEl.dataset.bgUrl : "";
+    if (!url && imgEl.style && imgEl.style.backgroundImage) {
+      const m = imgEl.style.backgroundImage.match(/url\(["']?(.+?)["']?\)/i);
+      if (m && m[1]) url = m[1];
+    }
+    if (!url || url === "none") return 0;
+    if (bgImgRatioCache.has(url)) {
+      return bgImgRatioCache.get(url) || 0;
+    }
+    bgImgRatioCache.set(url, 0);
+    const probe = new Image();
+    probe.onload = () => {
+      if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+        bgImgRatioCache.set(url, probe.naturalWidth / probe.naturalHeight);
+      }
+    };
+    probe.onerror = () => {
+      bgImgRatioCache.delete(url);
+    };
+    probe.src = url;
+    return 0;
+  }
+
   function bindBgStagePreview({ boxEl, getBg, onUpdate }) {
     if (!boxEl) return;
+    const imgEl = boxEl.querySelector(".bg-preview-img") || boxEl;
     let dragging = false;
+    let activePointerId = null;
     let startX = 0;
     let startY = 0;
     let baseFx = 50;
     let baseFy = 50;
+
+    boxEl.addEventListener("pointerenter", () => {
+      resolveBgImageRatio(imgEl);
+    });
 
     boxEl.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       const bg = getBg();
       if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
       e.preventDefault();
+      resolveBgImageRatio(imgEl);
       dragging = true;
+      activePointerId = e.pointerId;
+      try {
+        boxEl.setPointerCapture(e.pointerId);
+      } catch {}
       startX = e.clientX;
       startY = e.clientY;
       baseFx = Number.isFinite(Number(bg.focusX)) ? Number(bg.focusX) : 50;
@@ -264,18 +302,43 @@
 
     window.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      const w = Math.max(1, boxEl.clientWidth);
-      const h = Math.max(1, boxEl.clientHeight);
-      const dx = ((e.clientX - startX) / w) * 100;
-      const dy = ((e.clientY - startY) / h) * 100;
+      const bg = getBg();
+      if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
+      const w = Math.max(1, imgEl.clientWidth);
+      const h = Math.max(1, imgEl.clientHeight);
+      const zoom = Math.max(1, Number(bg.zoom) || 1);
+      const boxRatio = w / h;
+      const imgRatio = resolveBgImageRatio(imgEl) || boxRatio;
+      let baseW = w;
+      let baseH = h;
+      if (imgRatio > boxRatio) {
+        baseW = h * imgRatio;
+        baseH = h;
+      } else {
+        baseW = w;
+        baseH = w / imgRatio;
+      }
+      const rangeX = Math.max(0, baseW * zoom - w);
+      const rangeY = Math.max(0, baseH * zoom - h);
+      const moveX = e.clientX - startX;
+      const moveY = e.clientY - startY;
+
+      const nextFx = rangeX >= 2 ? clamp(baseFx - (moveX / rangeX) * 100, 0, 100) : baseFx;
+      const nextFy = rangeY >= 2 ? clamp(baseFy - (moveY / rangeY) * 100, 0, 100) : baseFy;
       onUpdate({
-        focusX: Number(clamp(baseFx - dx, 0, 100).toFixed(1)),
-        focusY: Number(clamp(baseFy - dy, 0, 100).toFixed(1)),
+        focusX: Number(nextFx.toFixed(1)),
+        focusY: Number(nextFy.toFixed(1)),
       });
     });
 
     const endDrag = () => {
       dragging = false;
+      if (activePointerId !== null) {
+        try {
+          boxEl.releasePointerCapture(activePointerId);
+        } catch {}
+        activePointerId = null;
+      }
     };
     window.addEventListener("pointerup", endDrag);
     window.addEventListener("pointercancel", endDrag);
@@ -287,7 +350,7 @@
         if (!bg || (bg.mode !== "preset" && bg.mode !== "custom")) return;
         e.preventDefault();
         const curZoom = Number.isFinite(Number(bg.zoom)) ? Number(bg.zoom) : 1;
-        const nextZoom = clamp(Number((curZoom + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2)), 1, 2.5);
+        const nextZoom = clamp(Number((curZoom + (e.deltaY < 0 ? 0.1 : -0.1)).toFixed(2)), 1, 2.5);
         onUpdate({ zoom: nextZoom });
       },
       { passive: false }

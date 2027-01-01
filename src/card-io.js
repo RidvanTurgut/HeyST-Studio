@@ -223,7 +223,7 @@ function normalizeImportedCard(rawObj) {
   const tags = Array.isArray(d.tags) ? d.tags.map((t) => String(t).trim()).filter(Boolean) : [];
   let tagline = String(d.tagline || "").trim();
   if (!tagline && creatorNotes) {
-    tagline = creatorNotes.split(/\r?\n/)[0].trim().slice(0, 96);
+    tagline = creatorNotes.length > 600 ? creatorNotes.slice(0, 600).trim() : creatorNotes;
   }
   if (!tagline && tags.length > 0) {
     tagline = tags.slice(0, 4).join(" · ");
