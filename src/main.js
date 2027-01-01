@@ -20,6 +20,7 @@ const { loadConfig, toStorablePath, resolveStoredPath, sanitizeBackgroundSetting
 const { tMain } = require("./i18n-main");
 const { Store } = require("./store");
 const { LlmHost } = require("./llm-host");
+const { DirectorService, computeDirectorRecommendation } = require("./director");
 const { readGgufChatMeta } = require("./gguf-meta");
 const {
   isPngBuffer,
@@ -40,6 +41,7 @@ const {
 } = require("./model-downloader");
 const {
   getRecommendedModels,
+  getDirectorRecommendedModels,
   resolveRecommendedDownload,
 } = require("./recommended-models");
 const {
@@ -96,6 +98,7 @@ let tray = null;
 let store = null;
 let profileStore = null;
 let llm = null;
+let director = null;
 let downloader = null;
 let translator = null;
 let gpuInfoCache = null;
@@ -417,6 +420,10 @@ function mergeConfig(partial) {
         ...(curApp.textColors || {}),
         ...(pApp.textColors || {}),
       },
+    },
+    director: {
+      ...(cur.director || {}),
+      ...((partial && partial.director) || {}),
     },
   };
 }
@@ -1629,7 +1636,82 @@ function cleanupOldOverrideMedia(oldOv) {
   }));
   ipcMain.handle("chat:summarize", guard(async (payload) => {
     const persona = getActivePersona();
+    if (director && director.isReady()) {
+      const dirRes = await director.summarizeScene({
+        ...payload,
+        persona,
+        background: false,
+      });
+      if (dirRes && dirRes.ok) return dirRes;
+    }
     return llm.summarizeChat({ ...payload, persona });
+  }));
+
+  // CPU Yonetmen (Director) Modeli
+  ipcMain.handle("director:start", guard(async (opts = {}) => {
+    const safeOpts = opts && typeof opts === "object" ? opts : {};
+    const dirPatch = {};
+    if (safeOpts.modelPath !== undefined) {
+      dirPatch.modelPath = safeOpts.modelPath
+        ? toStorablePath(resolveStoredPath(safeOpts.modelPath, paths.appRoot), paths.appRoot)
+        : "";
+    }
+    if (safeOpts.threads !== undefined) {
+      dirPatch.threads = Math.min(32, Math.max(1, Number.parseInt(safeOpts.threads, 10) || 4));
+    }
+    if (Object.keys(dirPatch).length > 0) {
+      llm.updateConfig(mergeConfig({ director: { ...dirPatch, enabled: true } }));
+    }
+    return llm.startDirectorSlot(safeOpts);
+  }));
+
+  ipcMain.handle("director:stop", guard(() => llm.stopDirectorSlot()));
+
+  ipcMain.handle("director:recommended-models", guard(() => {
+    const rec = getDirectorRecommendedModels();
+    const dir = resolveStoredPath(llm.config.general.modelsDir, paths.appRoot, "models");
+    const localItems = listLocalModels(dir, paths.appRoot);
+    const items = rec.items.map((item) => {
+      const hints = Array.isArray(item.fileHints) ? item.fileHints : [];
+      const match = localItems.find((lm) => {
+        const lower = String(lm.name || "").toLowerCase();
+        return hints.some((h) => lower.includes(String(h).toLowerCase()));
+      });
+      return {
+        ...item,
+        isLocal: Boolean(match),
+        localPath: match ? match.path : "",
+        localSize: match ? Number(match.size || 0) : 0,
+      };
+    });
+    return { ok: true, items };
+  }));
+
+  ipcMain.handle("director:recommend-settings", guard((modelPath = "") => {
+    const targetPath = modelPath || (llm.config.director && llm.config.director.modelPath) || "";
+    return computeDirectorRecommendation({
+      modelPath: targetPath,
+      appRoot: paths.appRoot,
+    });
+  }));
+
+  ipcMain.handle("director:route-group", guard((payload) => {
+    if (!director) return { ok: false, fallback: true };
+    return director.routeGroupSpeakers(payload || {});
+  }));
+
+  ipcMain.handle("director:auto-summarize", guard((payload) => {
+    if (!director) return { ok: false, skipped: true };
+    return director.summarizeScene({
+      ...(payload || {}),
+      persona: getActivePersona(),
+      background: true,
+    });
+  }));
+
+  ipcMain.handle("director:scene-cue", guard((payload) => {
+    if (!director) return { ok: false, skipped: true };
+    return director.generateSceneCue(payload || {});
   }));
 
   // GPU, Modeller & HF
@@ -2010,6 +2092,7 @@ app.whenReady().then(() => {
   store.cleanupLegacyPackCopies();
   profileStore = new ModelProfileStore(paths.modelProfilesPath);
   llm = new LlmHost(paths, initialConfig, profileStore, ensureGpuInfo);
+  director = new DirectorService({ llmHost: llm, paths, getUiLang });
   translator = new TranslatorService(paths, (m) => llm.log(m), () => getUiLang());
 
   // Ilk acilista aktif persona yoksa varsayilan personayi sec
@@ -2059,5 +2142,14 @@ app.whenReady().then(() => {
   const snap = llm.getSnapshot();
   if (initialConfig.general.autoStart && snap.engineReady && snap.modelExists) {
     llm.startModel();
+  }
+  if (
+    initialConfig.general.autoStart &&
+    initialConfig.director &&
+    initialConfig.director.enabled &&
+    initialConfig.director.modelPath &&
+    snap.engineReady
+  ) {
+    llm.startDirectorSlot().catch(() => {});
   }
 });

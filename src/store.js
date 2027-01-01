@@ -896,6 +896,11 @@ class Store {
         enabled: mem.enabled !== undefined ? Boolean(mem.enabled) : true,
         updatedAt: Number(mem.updatedAt || 0),
       },
+      directorSceneCue: {
+        text: String((chat.directorSceneCue && chat.directorSceneCue.text) || ""),
+        updatedAt: Number((chat.directorSceneCue && chat.directorSceneCue.updatedAt) || 0),
+      },
+      directorLastSummaryCount: Number(chat.directorLastSummaryCount || 0),
       messages: Array.isArray(chat.messages) ? chat.messages : [],
     };
   }

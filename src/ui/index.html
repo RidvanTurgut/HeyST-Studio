@@ -631,6 +631,58 @@
             <button id="btnApplyReload" class="btn full" data-i18n="ui_0156">Kaydet ve Motoru Yenile</button>
           </div>
         </div>
+
+        <div class="drawer-block" id="directorSettingsBlock">
+          <div class="sec-head">
+            <span data-i18n="dir_section_title">CPU YÖNETMEN MODELİ</span>
+            <span class="tag dir-exp-tag" data-i18n="dir_experimental_badge">Deneysel</span>
+          </div>
+          <div class="local-tr-card">
+            <div class="local-tr-row">
+              <span id="directorStatusBadge" class="tag">Kapalı</span>
+              <button id="btnDirectorToggle" class="btn sm" data-i18n="dir_btn_start">Başlat</button>
+            </div>
+            <div id="directorStatusInfo" class="local-tr-info muted">
+              0 VRAM · ayrı CPU slotu. Grup yönlendirme, otomatik özet ve sahne ipucu sağlar.
+            </div>
+            <label class="check-line" style="margin-top:8px">
+              <input type="checkbox" id="cfgDirectorEnabled" />
+              <span data-i18n="dir_enable_label">Yönetmen modelini etkinleştir</span>
+            </label>
+          </div>
+          <button id="btnApplyDirectorRecommended" class="btn sm full" style="margin:8px 0 4px" data-i18n="dir_btn_recommend">CPU &amp; RAM İçin Önerilen Yönetmen Ayarlarını Uygula</button>
+          <div id="directorRecNote" class="small-note muted" style="margin-bottom:8px"></div>
+          <label for="cfgDirectorModel" data-i18n="dir_model_label">Yönetmen Modeli (GGUF)</label>
+          <div class="dir-model-row">
+            <select id="cfgDirectorModel"></select>
+            <button id="btnPickDirectorModel" class="btn sm" data-i18n="dir_btn_browse">Seç</button>
+          </div>
+          <div id="directorHeavyWarn" class="dir-warn-box hidden" data-i18n="dir_heavy_warn">⚠ Seçili model 3 GB üstünde. CPU üzerinde yavaş çalışabilir; 0.5B–1.5B modeller önerilir.</div>
+          <div class="small-note muted" style="margin-top:8px;margin-bottom:4px" data-i18n="dir_rec_models_title">Önerilen Hafif Modeller</div>
+          <div id="directorRecModels" class="dir-rec-list"></div>
+          <div class="two-col" style="margin-top:8px">
+            <div>
+              <label for="cfgDirectorThreads" data-i18n="dir_threads_label">CPU Çekirdek (-t)</label>
+              <input type="number" id="cfgDirectorThreads" min="1" max="32" />
+            </div>
+            <div>
+              <label for="cfgDirectorSummarizeEvery" data-i18n="dir_sum_every_label">Özet Aralığı (mesaj)</label>
+              <input type="number" id="cfgDirectorSummarizeEvery" min="4" max="50" />
+            </div>
+          </div>
+          <label class="check-line" style="margin-top:8px">
+            <input type="checkbox" id="cfgDirectorRouteGroup" />
+            <span data-i18n="dir_task_route_group">Akıllı grup konuşmacı yönlendirme</span>
+          </label>
+          <label class="check-line">
+            <input type="checkbox" id="cfgDirectorAutoSummarize" />
+            <span data-i18n="dir_task_auto_sum">Arka planda otomatik sahne özeti</span>
+          </label>
+          <label class="check-line">
+            <input type="checkbox" id="cfgDirectorSceneCue" />
+            <span data-i18n="dir_task_scene_cue">Yanıt sonrası sahne devamlılık ipucu</span>
+          </label>
+        </div>
       </div>
 
       <!-- Sekme 3: Roleplay (Persona, Author's Note, Lorebook) -->

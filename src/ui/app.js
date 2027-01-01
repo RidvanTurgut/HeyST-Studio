@@ -40,6 +40,52 @@ let avatarGalleryCallback = null;
 
 let downloadQueue = [];
 let localModels = [];
+let directorRecItems = [];
+let directorPostBusy = false;
+let lastQueueStructKey = "";
+
+function getQueueStructKey(queue) {
+  return (Array.isArray(queue) ? queue : [])
+    .map((q) => `${q.id}:${q.status}:${q.queueIndex || 0}`)
+    .join("|");
+}
+
+function updateDownloadProgressInPlace() {
+  renderTitlebarDownloadBadge();
+  const byId = new Map((Array.isArray(downloadQueue) ? downloadQueue : []).map((q) => [q.id, q]));
+
+  document.querySelectorAll("[data-dl-ring-id]").forEach((wrap) => {
+    const q = byId.get(wrap.dataset.dlRingId);
+    if (!q) return;
+    const pct = Math.max(0, Math.min(100, Math.round(q.percent || 0)));
+    const fg = wrap.querySelector(".ring-fg");
+    if (fg) fg.setAttribute("stroke-dashoffset", String(RING_CIRC * (1 - pct / 100)));
+    const lbl = wrap.querySelector(".ring-label");
+    if (lbl) lbl.textContent = q.status === "verifying" ? "✓" : `${pct}%`;
+  });
+
+  document.querySelectorAll("[data-dl-meta-id]").forEach((meta) => {
+    const q = byId.get(meta.dataset.dlMetaId);
+    if (!q || q.status !== "downloading") return;
+    const sp = fmtSpeed(q.speedBps);
+    if (meta.dataset.dlMetaKind === "queue") {
+      meta.textContent = T("js_0092", {
+        v0: fmtSize(q.downloaded),
+        v1: fmtSize(q.total),
+        v2: sp ? " · " + sp : "",
+      });
+    } else if (meta.dataset.dlMetaKind === "file") {
+      meta.textContent = `${fmtSize(q.downloaded)} / ${fmtSize(q.total)}${sp ? " · " + sp : ""}`;
+    }
+  });
+
+  document.querySelectorAll("[data-dl-dir-id]").forEach((btn) => {
+    const q = byId.get(btn.dataset.dlDirId);
+    if (!q || q.status !== "downloading") return;
+    const pct = Math.max(0, Math.min(100, Math.round(q.percent || 0)));
+    btn.textContent = T("dir_btn_downloading", { pct });
+  });
+}
 let localModelsByName = new Map();
 let currentHfRepos = [];
 let currentHfFiles = [];
@@ -1804,11 +1850,12 @@ function getModelText(msg) {
   return sw.original;
 }
 
-function createProgressRing(percent, mode = "downloading", mini = false) {
+function createProgressRing(percent, mode = "downloading", mini = false, dlId = "") {
   const pct = Math.max(0, Math.min(100, Math.round(percent || 0)));
   const offset = RING_CIRC * (1 - pct / 100);
   const wrap = document.createElement("div");
   wrap.className = "ring-wrap" + (mini ? " mini" : "");
+  if (dlId) wrap.dataset.dlRingId = dlId;
 
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -1963,6 +2010,7 @@ function renderAppState(st) {
     fillAppearanceForm();
   }
   renderActiveModelProfile(st);
+  renderDirectorState(st);
   renderGpuFooter();
   renderBackendPill();
   updateContextMeter();
@@ -2336,6 +2384,16 @@ function fillSettingsForm(cfg) {
   }
   if ($("cfgCustomTemplate")) $("cfgCustomTemplate").value = cfg.runtime.customChatTemplate || "";
   $("cfgExtraArgs").value = cfg.runtime.extraArgs || "";
+
+  const dir = cfg.director || {};
+  if ($("cfgDirectorEnabled")) $("cfgDirectorEnabled").checked = Boolean(dir.enabled);
+  if ($("cfgDirectorThreads")) $("cfgDirectorThreads").value = dir.threads || 4;
+  if ($("cfgDirectorSummarizeEvery")) $("cfgDirectorSummarizeEvery").value = dir.summarizeEvery || 10;
+  if ($("cfgDirectorRouteGroup")) $("cfgDirectorRouteGroup").checked = dir.routeGroupSpeakers !== false;
+  if ($("cfgDirectorAutoSummarize")) $("cfgDirectorAutoSummarize").checked = dir.autoSummarize !== false;
+  if ($("cfgDirectorSceneCue")) $("cfgDirectorSceneCue").checked = dir.sceneCue !== false;
+  renderDirectorModelSelect();
+  updateDirectorHeavyWarning();
 }
 
 function readSettingsForm() {
@@ -2368,6 +2426,15 @@ function readSettingsForm() {
       chatTemplate: $("cfgChatTemplate") ? $("cfgChatTemplate").value : "",
       customChatTemplate: $("cfgCustomTemplate") ? $("cfgCustomTemplate").value : "",
       extraArgs: $("cfgExtraArgs").value.trim(),
+    },
+    director: {
+      enabled: $("cfgDirectorEnabled") ? $("cfgDirectorEnabled").checked : false,
+      modelPath: $("cfgDirectorModel") ? $("cfgDirectorModel").value : "",
+      threads: $("cfgDirectorThreads") ? Number($("cfgDirectorThreads").value) || 4 : 4,
+      routeGroupSpeakers: $("cfgDirectorRouteGroup") ? $("cfgDirectorRouteGroup").checked : true,
+      autoSummarize: $("cfgDirectorAutoSummarize") ? $("cfgDirectorAutoSummarize").checked : true,
+      summarizeEvery: $("cfgDirectorSummarizeEvery") ? Number($("cfgDirectorSummarizeEvery").value) || 10 : 10,
+      sceneCue: $("cfgDirectorSceneCue") ? $("cfgDirectorSceneCue").checked : true,
     },
   };
 }
@@ -3189,9 +3256,304 @@ function applyModelEnUpdates(chatObj, updates) {
   }
 }
 
+function isDirectorReadyFor(taskKey) {
+  const dirCfg = (appState && appState.config && appState.config.director) || {};
+  const slot = (appState && appState.director) || {};
+  if (!dirCfg.enabled) return false;
+  if (taskKey && dirCfg[taskKey] === false) return false;
+  return Boolean(slot.phase === "ready" && slot.running && Number(slot.port) > 0);
+}
+
+function getDirectorModelSizeBytes(modelPath) {
+  if (!modelPath) return 0;
+  const targetLower = String(modelPath).replace(/\\/g, "/").toLowerCase();
+  const match = localModels.find((m) => String(m.path || "").replace(/\\/g, "/").toLowerCase() === targetLower);
+  return match ? Number(match.size || 0) : 0;
+}
+
+function updateDirectorHeavyWarning() {
+  const warnEl = $("directorHeavyWarn");
+  if (!warnEl) return;
+  const selPath =
+    ($("cfgDirectorModel") && $("cfgDirectorModel").value) ||
+    (appState && appState.config && appState.config.director && appState.config.director.modelPath) ||
+    "";
+  const bytes = getDirectorModelSizeBytes(selPath);
+  warnEl.classList.toggle("hidden", !(bytes > 3 * 1024 * 1024 * 1024));
+}
+
+function renderDirectorModelSelect() {
+  const sel = $("cfgDirectorModel");
+  if (!sel) return;
+  const savedPath =
+    (appState && appState.config && appState.config.director && appState.config.director.modelPath) || "";
+  const curVal = sel.value || savedPath;
+  sel.innerHTML = "";
+  const emptyOpt = document.createElement("option");
+  emptyOpt.value = "";
+  emptyOpt.textContent = T("dir_model_none");
+  sel.appendChild(emptyOpt);
+
+  let foundSaved = false;
+  for (const m of localModels) {
+    const opt = document.createElement("option");
+    opt.value = m.path;
+    const gb = m.size ? (m.size / 1073741824).toFixed(2) : "?";
+    opt.textContent = `${m.name} (${gb} GB)`;
+    if (savedPath && m.path.toLowerCase() === savedPath.toLowerCase()) foundSaved = true;
+    sel.appendChild(opt);
+  }
+  if (savedPath && !foundSaved) {
+    const opt = document.createElement("option");
+    opt.value = savedPath;
+    opt.textContent = savedPath.split(/[\\/]/).pop() || savedPath;
+    sel.appendChild(opt);
+  }
+  sel.value = savedPath || curVal || "";
+  updateDirectorHeavyWarning();
+}
+
+function renderDirectorState(st) {
+  const badge = $("directorStatusBadge");
+  const info = $("directorStatusInfo");
+  const btn = $("btnDirectorToggle");
+  if (!badge || !info || !btn) return;
+  const slot = (st && st.director) || {};
+  const phase = slot.phase || "idle";
+
+  if (phase === "ready" && slot.running) {
+    badge.textContent = T("dir_status_ready");
+    badge.className = "tag ok";
+    info.textContent = T("dir_info_ready", { name: slot.modelName || "model", port: slot.port || "-" });
+    btn.textContent = T("dir_btn_stop");
+    btn.disabled = false;
+  } else if (phase === "loading") {
+    badge.textContent = T("dir_status_loading");
+    badge.className = "tag warn";
+    info.textContent = T("dir_info_loading", { name: slot.modelName || "model" });
+    btn.textContent = T("dir_btn_stop");
+    btn.disabled = false;
+  } else if (phase === "error") {
+    badge.textContent = T("dir_status_error");
+    badge.className = "tag err";
+    info.textContent = slot.errorDetail || T("dir_info_idle");
+    btn.textContent = T("dir_btn_start");
+    btn.disabled = false;
+  } else {
+    badge.textContent = T("dir_status_idle");
+    badge.className = "tag";
+    info.textContent = T("dir_info_idle");
+    btn.textContent = T("dir_btn_start");
+    btn.disabled = false;
+  }
+}
+
+async function refreshDirectorRecommendedModels() {
+  if (!window.heyst || typeof window.heyst.getDirectorRecommendedModels !== "function") return;
+  try {
+    const res = await window.heyst.getDirectorRecommendedModels();
+    if (res && res.ok && Array.isArray(res.items)) {
+      directorRecItems = res.items;
+      renderDirectorRecommendedModels();
+    }
+  } catch {}
+}
+
+function renderDirectorRecommendedModels() {
+  const box = $("directorRecModels");
+  if (!box) return;
+  box.innerHTML = "";
+  const selectedPath =
+    (appState && appState.config && appState.config.director && appState.config.director.modelPath) || "";
+
+  for (const item of directorRecItems) {
+    const card = document.createElement("div");
+    card.className = "dir-rec-card";
+    const gb = item.approxBytes ? (item.approxBytes / 1000000000).toFixed(1) : "?";
+    const isSelected = Boolean(
+      item.isLocal &&
+      item.localPath &&
+      selectedPath &&
+      item.localPath.toLowerCase() === selectedPath.toLowerCase()
+    );
+    const activeDl = downloadQueue.find(
+      (q) =>
+        (q.repoId === item.repoId || (q.fileName && (item.fileHints || []).some((h) => q.fileName.toLowerCase().includes(h)))) &&
+        (q.status === "downloading" || q.status === "verifying" || q.status === "queued" || q.status === "paused")
+    );
+
+    const top = document.createElement("div");
+    top.className = "dir-rec-top";
+    const nameEl = document.createElement("span");
+    nameEl.className = "dir-rec-name";
+    nameEl.textContent = item.name;
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "tag";
+    badgeEl.textContent = T(item.badgeKey);
+    top.appendChild(nameEl);
+    top.appendChild(badgeEl);
+
+    const descEl = document.createElement("div");
+    descEl.className = "dir-rec-desc";
+    descEl.textContent = T(item.descKey);
+
+    const meta = document.createElement("div");
+    meta.className = "dir-rec-meta";
+    const sizeSpan = document.createElement("span");
+    sizeSpan.textContent = `${item.preferredQuant} · ~${gb} GB`;
+    const actBtn = document.createElement("button");
+    actBtn.type = "button";
+    actBtn.className = "btn sm";
+
+    if (activeDl) {
+      if (activeDl.status === "queued") {
+        actBtn.textContent = T("js_0089", { v0: activeDl.queueIndex || 1 });
+      } else if (activeDl.status === "paused") {
+        actBtn.textContent = T("js_0087");
+      } else if (activeDl.status === "verifying") {
+        actBtn.textContent = T("js_0093");
+      } else {
+        const pct = Math.max(0, Math.min(100, Math.round(activeDl.percent || 0)));
+        actBtn.textContent = T("dir_btn_downloading", { pct });
+        actBtn.dataset.dlDirId = activeDl.id;
+      }
+      actBtn.disabled = true;
+    } else if (item.isLocal && item.localPath) {
+      if (isSelected) {
+        actBtn.textContent = T("dir_btn_selected");
+        actBtn.disabled = true;
+      } else {
+        actBtn.textContent = T("dir_btn_select");
+        actBtn.onclick = async () => {
+          const next = await window.heyst.saveConfig({
+            director: { modelPath: item.localPath },
+          });
+          renderAppState(next);
+          renderDirectorRecommendedModels();
+          showToast("ok", T("dir_toast_model_selected", { name: item.name }));
+        };
+      }
+    } else {
+      const isResolving = resolvingRecIds.has(item.id);
+      actBtn.textContent = isResolving
+        ? T("js_0084")
+        : downloadQueue.length > 0
+        ? T("js_0085")
+        : T("dir_btn_download");
+      actBtn.disabled = isResolving;
+      if (!isResolving) actBtn.classList.add("primary");
+      actBtn.onclick = async () => {
+        if (resolvingRecIds.has(item.id)) return;
+        resolvingRecIds.add(item.id);
+        actBtn.disabled = true;
+        actBtn.textContent = T("js_0084");
+        try {
+          const res = await window.heyst.downloadRecommendedModel({
+            itemId: item.id,
+            modelsDir: ($("modelsDirInput") && $("modelsDirInput").value.trim()) || "models",
+          });
+          if (!res || !res.ok) {
+            showToast("err", (res && res.error) || T("js_0160"), 3800);
+            return;
+          }
+          if (res.enqueueResult && res.enqueueResult.alreadyExists) {
+            await refreshLocalModels();
+            showToast("ok", T("model_already_exists", { name: res.enqueueResult.fileName }));
+          } else {
+            showToast("ok", T("dir_toast_dl_queued", { name: item.name }));
+          }
+        } catch (err) {
+          showToast("err", String(err.message || err), 3800);
+        } finally {
+          resolvingRecIds.delete(item.id);
+          renderDirectorRecommendedModels();
+        }
+      };
+    }
+
+    meta.appendChild(sizeSpan);
+    meta.appendChild(actBtn);
+    card.appendChild(top);
+    card.appendChild(descEl);
+    card.appendChild(meta);
+    box.appendChild(card);
+  }
+}
+
+async function runDirectorPostReplyBg(targetChatId) {
+  if (directorPostBusy || !activeChat || activeChat.id !== targetChatId) return;
+  if (!isDirectorReadyFor("autoSummarize") && !isDirectorReadyFor("sceneCue")) return;
+  const dirCfg = (appState && appState.config && appState.config.director) || {};
+  const msgCount = Array.isArray(activeChat.messages) ? activeChat.messages.length : 0;
+  const summarizeEvery = Math.max(4, Number.parseInt(dirCfg.summarizeEvery, 10) || 10);
+  const lastSumCount = Number(activeChat.directorLastSummaryCount || 0);
+
+  directorPostBusy = true;
+  try {
+    // 1) Otomatik arka plan sahne ozeti
+    if (
+      isDirectorReadyFor("autoSummarize") &&
+      msgCount >= summarizeEvery &&
+      msgCount - lastSumCount >= summarizeEvery
+    ) {
+      const sumRes = await window.heyst.autoSummarizeDirector({
+        character: activeCharacter,
+        existingSummary: activeChat.memorySummary ? activeChat.memorySummary.text : "",
+        messages: buildHistoryPayload(false),
+      });
+      if (sumRes && sumRes.ok && sumRes.summary && activeChat && activeChat.id === targetChatId) {
+        activeChat.memorySummary = {
+          enabled: activeChat.memorySummary ? activeChat.memorySummary.enabled !== false : true,
+          text: sumRes.summary,
+          updatedAt: Date.now(),
+        };
+        activeChat.directorLastSummaryCount = msgCount;
+        await saveChatSerialized(activeChat);
+        fillMemorySummaryForm();
+        updateContextMeter();
+      }
+    }
+
+    // 2) Sahne devamlilik ipucu (sonraki tur icin 1 cumle)
+    if (isDirectorReadyFor("sceneCue") && activeChat && activeChat.id === targetChatId && msgCount >= 2) {
+      const isGrp = isActiveGroupChat();
+      const parts = isGrp ? getGroupParticipants(activeChat) : [];
+      const cueRes = await window.heyst.generateSceneCueDirector({
+        character: activeCharacter,
+        participants: parts,
+        recentMessages: buildHistoryPayload(false).slice(-4),
+        userName: (activePersona && activePersona.name) || (appState.config && appState.config.general && appState.config.general.userName) || "User",
+        memorySummary: (activeChat.memorySummary && activeChat.memorySummary.text) || "",
+      });
+      if (cueRes && cueRes.ok && cueRes.cue && activeChat && activeChat.id === targetChatId) {
+        activeChat.directorSceneCue = {
+          text: cueRes.cue,
+          updatedAt: Date.now(),
+        };
+        await saveChatSerialized(activeChat);
+      }
+    }
+  } catch {} finally {
+    directorPostBusy = false;
+  }
+}
+
 async function dispatchSendChat(payload) {
   try {
-    const res = await window.heyst.sendChat(payload);
+    const useCue = Boolean(
+      appState &&
+      appState.config &&
+      appState.config.director &&
+      appState.config.director.enabled &&
+      appState.config.director.sceneCue !== false &&
+      activeChat &&
+      activeChat.directorSceneCue &&
+      activeChat.directorSceneCue.text
+    );
+    const enrichedPayload = useCue
+      ? { ...payload, directorSceneCue: activeChat.directorSceneCue.text }
+      : payload;
+    const res = await window.heyst.sendChat(enrichedPayload);
     if (
       res &&
       res.ok &&
@@ -4694,9 +5056,40 @@ async function sendUserMessage() {
       return;
     }
 
-    const speakerIds = isGrp
-      ? pickGroupSpeakersForMessage(text, userSwipe.translated || "", true)
-      : [activeCharacter ? activeCharacter.id : ""];
+    let speakerIds;
+    if (isGrp) {
+      const gs = activeChat.groupSettings || {};
+      const repliesMode = gs.repliesPerTurn || "smart";
+      let routedByDirector = null;
+      if (isDirectorReadyFor("routeGroupSpeakers")) {
+        const recentHistory = [
+          ...buildHistoryPayload(false),
+          {
+            role: "user",
+            speakerName: (activePersona && activePersona.name) || (appState.config && appState.config.general && appState.config.general.userName) || "User",
+            content: userSwipe.translated || text,
+          },
+        ].slice(-4);
+        const dirRoute = await window.heyst.routeGroupSpeakersDirector({
+          participants: getGroupParticipants(activeChat),
+          recentMessages: recentHistory,
+          repliesMode,
+          userName: (activePersona && activePersona.name) || (appState.config && appState.config.general && appState.config.general.userName) || "User",
+          scenario: gs.scenario || "",
+        });
+        if (dirRoute && dirRoute.ok && Array.isArray(dirRoute.speakerIds) && dirRoute.speakerIds.length > 0) {
+          routedByDirector = dirRoute.speakerIds;
+          const parts = getGroupParticipants(activeChat);
+          const lastIdx = parts.findIndex((p) => p.id === routedByDirector[routedByDirector.length - 1]);
+          if (lastIdx >= 0 && activeChat.groupSettings) {
+            activeChat.groupSettings.nextIndex = (lastIdx + 1) % parts.length;
+          }
+        }
+      }
+      speakerIds = routedByDirector || pickGroupSpeakersForMessage(text, userSwipe.translated || "", true);
+    } else {
+      speakerIds = [activeCharacter ? activeCharacter.id : ""];
+    }
     const useParallel = Boolean(
       isGrp &&
         activeChat.groupSettings &&
@@ -5123,7 +5516,7 @@ function renderRecommendedModels() {
 
     if (q) {
       if (q.status === "downloading" || q.status === "verifying" || q.status === "paused") {
-        actions.appendChild(createProgressRing(q.percent, q.status, true));
+        actions.appendChild(createProgressRing(q.percent, q.status, true, q.id));
       }
       appendQueueControls(actions, q);
     } else if (local) {
@@ -5282,7 +5675,7 @@ function renderQueueBox() {
     const left = document.createElement("div");
     left.className = "list-left";
     if (q.status === "downloading" || q.status === "verifying" || q.status === "paused") {
-      left.appendChild(createProgressRing(q.percent, q.status));
+      left.appendChild(createProgressRing(q.percent, q.status, false, q.id));
     }
     const text = document.createElement("div");
     text.className = "list-text";
@@ -5292,6 +5685,8 @@ function renderQueueBox() {
     const meta = document.createElement("div");
     meta.className = "list-meta";
     if (q.status === "downloading") {
+      meta.dataset.dlMetaId = q.id;
+      meta.dataset.dlMetaKind = "queue";
       const sp = fmtSpeed(q.speedBps);
       meta.textContent = T("js_0092", { v0: fmtSize(q.downloaded), v1: fmtSize(q.total), v2: sp ? " · " + sp : "" });
     } else if (q.status === "verifying") {
@@ -5404,7 +5799,7 @@ function renderHfRepos() {
     const left = document.createElement("div");
     left.className = "list-left";
     if (qState && (qState.status === "downloading" || qState.status === "verifying" || qState.status === "paused")) {
-      left.appendChild(createProgressRing(qState.percent, qState.status));
+      left.appendChild(createProgressRing(qState.percent, qState.status, false, qState.id));
     }
     const text = document.createElement("div");
     text.className = "list-text";
@@ -5467,7 +5862,7 @@ function renderFileList(container, files) {
     left.className = "list-left";
 
     if (q && (q.status === "downloading" || q.status === "verifying" || q.status === "paused")) {
-      left.appendChild(createProgressRing(q.percent, q.status));
+      left.appendChild(createProgressRing(q.percent, q.status, false, q.id));
     }
 
     const text = document.createElement("div");
@@ -5479,6 +5874,8 @@ function renderFileList(container, files) {
     meta.className = "list-meta";
 
     if (q && q.status === "downloading") {
+      meta.dataset.dlMetaId = q.id;
+      meta.dataset.dlMetaKind = "file";
       const sp = fmtSpeed(q.speedBps);
       meta.textContent = `${fmtSize(q.downloaded)} / ${fmtSize(q.total || f.size)}${sp ? " · " + sp : ""}`;
     } else if (q && q.status === "paused") {
@@ -5531,6 +5928,8 @@ function renderFileList(container, files) {
 function rerenderModelViews() {
   renderQueueBox();
   renderLocalModelsList();
+  renderDirectorModelSelect();
+  renderDirectorRecommendedModels();
   if (!$("mpane_recommended").classList.contains("hidden")) renderRecommendedModels();
   if (currentHfRepos.length && !$("hfResults").classList.contains("hidden")) renderHfRepos();
   if (currentHfFiles.length && !$("hfFiles").classList.contains("hidden")) renderFileList($("hfFiles"), currentHfFiles);
@@ -5542,6 +5941,7 @@ async function refreshLocalModels() {
   localModels = res.items || [];
   localModelsByName = new Map(localModels.map((m) => [m.name.toLowerCase(), m]));
   $("modelsDirInput").value = res.modelsDir || "models";
+  await refreshDirectorRecommendedModels();
   rerenderModelViews();
 }
 
@@ -5597,6 +5997,8 @@ async function enqueueModel(f) {
   if (res.alreadyExists) {
     await refreshLocalModels();
     showModalNotice("ok", T("model_already_exists", { name: res.fileName }));
+  } else {
+    showToast("ok", T("js_0079", { v0: res.fileName || f.fileName || "" }));
   }
 }
 
@@ -7270,6 +7672,82 @@ function bindEvents() {
     await window.heyst.startModel();
   };
 
+  // CPU Yonetmen (Director) kontrolleri
+  if ($("btnDirectorToggle")) {
+    $("btnDirectorToggle").onclick = async () => {
+      const slot = (appState && appState.director) || {};
+      if (slot.running || slot.phase === "loading") {
+        await window.heyst.stopDirector();
+        showToast("ok", T("dir_toast_stopped"));
+        return;
+      }
+      const modelPath = ($("cfgDirectorModel") && $("cfgDirectorModel").value) || "";
+      if (!modelPath) {
+        showToast("warn", T("dir_toast_pick_model"));
+        return;
+      }
+      const threads = ($("cfgDirectorThreads") && Number($("cfgDirectorThreads").value)) || 4;
+      const res = await window.heyst.startDirector({ modelPath, threads });
+      if (!res || !res.ok) {
+        showToast("err", (res && res.error) || T("js_0160"), 4000);
+      } else {
+        showToast("ok", T("dir_toast_started", { name: res.modelName || "" }));
+      }
+    };
+  }
+  if ($("cfgDirectorEnabled")) {
+    $("cfgDirectorEnabled").onchange = async () => {
+      const enabled = $("cfgDirectorEnabled").checked;
+      const next = await window.heyst.saveConfig({ director: { enabled } });
+      renderAppState(next);
+      if (!enabled && appState && appState.director && appState.director.running) {
+        await window.heyst.stopDirector();
+      }
+    };
+  }
+  if ($("cfgDirectorModel")) {
+    $("cfgDirectorModel").onchange = async () => {
+      const modelPath = $("cfgDirectorModel").value || "";
+      const next = await window.heyst.saveConfig({ director: { modelPath } });
+      renderAppState(next);
+      updateDirectorHeavyWarning();
+      renderDirectorRecommendedModels();
+    };
+  }
+  if ($("btnPickDirectorModel")) {
+    $("btnPickDirectorModel").onclick = async () => {
+      const picked = await window.heyst.pickModelFile();
+      if (!picked) return;
+      const next = await window.heyst.saveConfig({ director: { modelPath: picked } });
+      renderAppState(next);
+      updateDirectorHeavyWarning();
+      renderDirectorRecommendedModels();
+    };
+  }
+  if ($("btnApplyDirectorRecommended")) {
+    $("btnApplyDirectorRecommended").onclick = async () => {
+      const modelPath = ($("cfgDirectorModel") && $("cfgDirectorModel").value) || "";
+      const rec = await window.heyst.recommendDirectorSettings(modelPath);
+      if (!rec || !rec.ok) return;
+      if ($("cfgDirectorThreads")) $("cfgDirectorThreads").value = rec.threads;
+      if ($("cfgDirectorSummarizeEvery")) $("cfgDirectorSummarizeEvery").value = rec.summarizeEvery;
+      const note = $("directorRecNote");
+      if (note) {
+        note.textContent = T("dir_rec_note", {
+          cores: rec.physicalCores,
+          ram: rec.totalRamGb,
+          threads: rec.threads,
+          every: rec.summarizeEvery,
+        });
+      }
+      const next = await window.heyst.saveConfig({
+        director: { threads: rec.threads, summarizeEvery: rec.summarizeEvery },
+      });
+      renderAppState(next);
+      showToast("ok", T("dir_toast_rec_applied"));
+    };
+  }
+
   // Canli IPC olaylari
   window.heyst.onStateChange((st) => {
     renderAppState(st);
@@ -7278,7 +7756,13 @@ function bindEvents() {
 
   window.heyst.onDownloadQueue((q) => {
     downloadQueue = Array.isArray(q) ? q : [];
-    rerenderModelViews();
+    const nextKey = getQueueStructKey(downloadQueue);
+    if (nextKey === lastQueueStructKey) {
+      updateDownloadProgressInPlace();
+    } else {
+      lastQueueStructKey = nextKey;
+      rerenderModelViews();
+    }
   });
 
   window.heyst.onDownloadComplete(async (info) => {
@@ -7458,6 +7942,8 @@ function bindEvents() {
           triggerGroupSpeaker(nextSpeakerId);
         }
       }, 40);
+    } else if (!d.aborted && !hasActiveRequests() && pendingGroupQueue.length === 0) {
+      runDirectorPostReplyBg(targetChatId);
     }
   });
 

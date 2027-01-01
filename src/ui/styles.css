@@ -1943,3 +1943,70 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   border: 1px dashed var(--border);
   border-radius: 10px;
 }
+
+/* CPU Director (Experimental) */
+.dir-exp-tag {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f5b942;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.dir-model-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.dir-model-row select {
+  flex: 1;
+  min-width: 0;
+}
+.dir-warn-box {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fcd37d;
+}
+.dir-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dir-rec-card {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-deep);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dir-rec-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dir-rec-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dir-rec-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.dir-rec-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}

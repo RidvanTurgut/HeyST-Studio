@@ -8,7 +8,7 @@ const net = require("net");
 const path = require("path");
 
 const { isFile } = require("./paths");
-const { resolveStoredPath, loadConfig, saveConfig } = require("./config");
+const { resolveStoredPath, toStorablePath, loadConfig, saveConfig } = require("./config");
 const { readGgufChatMeta } = require("./gguf-meta");
 const { tMain } = require("./i18n-main");
 
@@ -285,7 +285,7 @@ function stripTrailingStopTokens(text, extraStops = []) {
 }
 
 const LEAKED_META_LINE_RE =
-  /^\s*\[(?:Author'?s?\s*Note|Roleplay\s*(?:Rule|Guidelines?)|Language(?:\s*Rule)?|System\s*(?:Note|Rule|Prompt|Instruction)?|OOC|Note|Reminder|Rule|Instruction|Reply\s+naturally\s+in\s+English|Never\s+(?:decide|write|speak|act|control)|Do\s+not\s+(?:decide|write|speak|act|control|prefix)|Portray\s+ONLY|Stay\s+strictly\s+SFW|It\s+is\s+now\s+.+?'s\s+turn|Continue\s+your\s+previous\s+response|Begin\s+the\s+scene)[^\]]*\]\s*$/i;
+  /^\s*\[(?:Author'?s?\s*Note|Scene\s*(?:Continuity\s*)?Cue|Roleplay\s*(?:Rule|Guidelines?)|Language(?:\s*Rule)?|System\s*(?:Note|Rule|Prompt|Instruction)?|OOC|Note|Reminder|Rule|Instruction|Reply\s+naturally\s+in\s+English|Never\s+(?:decide|write|speak|act|control)|Do\s+not\s+(?:decide|write|speak|act|control|prefix)|Portray\s+ONLY|Stay\s+strictly\s+SFW|It\s+is\s+now\s+.+?'s\s+turn|Continue\s+your\s+previous\s+response|Begin\s+the\s+scene)[^\]]*\]\s*$/i;
 
 function stripLeakedMetaNotes(text) {
   const input = String(text || "");
@@ -448,6 +448,7 @@ function buildNormalizedMessages({
   mode,
   authorsNote,
   memorySummary = null,
+  directorSceneCue = "",
   loreEntries,
   groupContext = null,
   forceEnglishReply = false,
@@ -646,6 +647,20 @@ function buildNormalizedMessages({
     }
   }
 
+  // Director sahne devamlılık ipucu: sistem promptu KV cache'ini bozmadan son user turuna ekle
+  const cleanCue = String(directorSceneCue || "").trim();
+  if (cleanCue && finalTurns.length > 0) {
+    const cueBlock = `Scene Cue (subtle pacing/continuity hint, do not echo): ${cleanCue}`;
+    const lastIdx = finalTurns.length - 1;
+    if (finalTurns[lastIdx].role === "user") {
+      finalTurns[lastIdx].content = `${finalTurns[lastIdx].content}\n\n${cueBlock}`;
+    } else if (lastIdx > 0 && finalTurns[lastIdx - 1].role === "user") {
+      finalTurns[lastIdx - 1].content = `${finalTurns[lastIdx - 1].content}\n\n${cueBlock}`;
+    } else {
+      finalTurns.push({ role: "user", content: cueBlock });
+    }
+  }
+
   const finalMessages = [...out, ...finalTurns];
   if (returnMeta) {
     const estimatedTokens = finalMessages.reduce((s, m) => s + estimateMessageTokens(m), 0);
@@ -678,6 +693,17 @@ class LlmHost extends EventEmitter {
     this.extraSlots = new Map(); // slotId -> slot state
     this.slotStates = {};
     this.extraSlotSeq = 1;
+    this.directorStartupToken = 0;
+    this.directorSlot = {
+      phase: "idle", // idle | loading | ready | error
+      running: false,
+      pid: 0,
+      port: 0,
+      modelPath: "",
+      modelName: "",
+      threads: (initialConfig.director && initialConfig.director.threads) || 4,
+      errorDetail: "",
+    };
 
     this.state = {
       phase: "idle", // idle | loading | ready | error
@@ -1185,6 +1211,7 @@ class LlmHost extends EventEmitter {
       modelResolved,
       hasJobGuardBinary: Boolean(this.paths.jobGuardPath),
       appRoot: this.paths.appRoot,
+      director: { ...this.directorSlot },
       ...profileMeta,
       ...this.state,
     };
@@ -1201,6 +1228,7 @@ class LlmHost extends EventEmitter {
     return {
       app: tailFile(this.paths.appLogPath, maxLines),
       llama: tailFile(this.paths.llamaLogPath, maxLines),
+      director: tailFile(this.paths.directorLogPath, maxLines),
     };
   }
 
@@ -1247,6 +1275,15 @@ class LlmHost extends EventEmitter {
           this.state.loadedModelPath = "";
           this.state.loadedModelName = "";
         }
+        const dst = this.slotStates["director"];
+        this.directorSlot.running = Boolean(dst && dst.running);
+        this.directorSlot.pid = dst ? Number(dst.pid || 0) : 0;
+        if (!this.directorSlot.running && this.directorSlot.phase === "ready") {
+          this.directorSlot.phase = "idle";
+          this.directorSlot.port = 0;
+          this.directorSlot.modelName = "";
+          this.directorSlot.modelPath = "";
+        }
         this._emitChange();
       } else if (msg.type === "exit") {
         this.log(`llama-server kapandi (code=${msg.code}, signal=${msg.signal || "-"}, err=${msg.error || "-"})`);
@@ -1265,6 +1302,14 @@ class LlmHost extends EventEmitter {
       this.state.activeBackend = "";
       this.state.activeDeviceLabel = "";
       this.state.jobGuardActive = false;
+      this.directorSlot.running = false;
+      this.directorSlot.pid = 0;
+      if (this.directorSlot.phase === "ready") {
+        this.directorSlot.phase = "idle";
+        this.directorSlot.port = 0;
+        this.directorSlot.modelName = "";
+        this.directorSlot.modelPath = "";
+      }
       for (const [, fn] of this.pendingAcks) fn({ ok: false, error: "Gozetmen surec kapandi." });
       this.pendingAcks.clear();
       this._emitChange();
@@ -1492,8 +1537,19 @@ class LlmHost extends EventEmitter {
   async stopModel() {
     this.abortGeneration();
     this.startupToken++;
+    this.directorStartupToken++;
     await this._sendSupervisor({ type: "stop-all-llm" });
     this.extraSlots.clear();
+    this.directorSlot = {
+      phase: "idle",
+      running: false,
+      pid: 0,
+      port: 0,
+      modelPath: "",
+      modelName: "",
+      threads: (this.config && this.config.director && this.config.director.threads) || 4,
+      errorDetail: "",
+    };
     const wasCpu = this.state.activeBackend === "cpu";
     this.state.phase = "idle";
     this.state.statusText = wasCpu ? "LLM durduruldu (RAM bosaltildi)" : "LLM durduruldu (VRAM bosaltildi)";
@@ -1504,6 +1560,161 @@ class LlmHost extends EventEmitter {
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
     this.log("Tum LLM surecleri durduruldu.");
+    this._emitChange();
+    return { ok: true };
+  }
+
+  async startDirectorSlot(overrideOpts = {}) {
+    const lang = this._getUiLang();
+    const dirCfg = (this.config && this.config.director) || {};
+    const rawModel =
+      overrideOpts && overrideOpts.modelPath !== undefined
+        ? String(overrideOpts.modelPath || "").trim()
+        : String(dirCfg.modelPath || "").trim();
+    const resolvedModel = rawModel ? resolveStoredPath(rawModel, this.paths.appRoot) : "";
+    if (!isFile(resolvedModel)) {
+      const err = tMain(lang, "llm_model_file_missing");
+      this.directorSlot.phase = "error";
+      this.directorSlot.errorDetail = err;
+      this._emitChange();
+      return { ok: false, error: err };
+    }
+
+    const plan = this._resolveBackendPlan(null, "cpu");
+    if (!plan.ok) {
+      this.directorSlot.phase = "error";
+      this.directorSlot.errorDetail = plan.error;
+      this._emitChange();
+      return { ok: false, error: plan.error };
+    }
+
+    const rawThreads =
+      overrideOpts && overrideOpts.threads !== undefined ? overrideOpts.threads : dirCfg.threads;
+    const threads = Math.min(32, Math.max(1, Number.parseInt(rawThreads, 10) || 4));
+    const modelName = path.basename(resolvedModel);
+    const token = ++this.directorStartupToken;
+
+    this.directorSlot = {
+      phase: "loading",
+      running: false,
+      pid: 0,
+      port: 0,
+      modelPath: toStorablePath(resolvedModel, this.paths.appRoot),
+      modelName,
+      threads,
+      errorDetail: "",
+    };
+    this._emitChange();
+
+    try {
+      await this._sendSupervisor({ type: "ping" });
+      if (this.slotStates["director"] && this.slotStates["director"].running) {
+        await this._sendSupervisor({ type: "stop-llm", slotId: "director" });
+        await sleep(250);
+      }
+
+      const usedPorts = new Set();
+      if (this.state.llmRunning && this.state.activePort) usedPorts.add(this.state.activePort);
+      for (const s of this.extraSlots.values()) {
+        if (s.port) usedPorts.add(s.port);
+      }
+      const port = await this._findFreePortExcluding(
+        (Number(this.config.general.llmPort) || 8080) + 10,
+        usedPorts
+      );
+
+      const { tplArgs, jinjaEnabled, tplLogLabel } = resolveTemplateCliArgs({
+        runtime: { chatTemplate: "", extraArgs: "" },
+        modelName,
+        modelPath: resolvedModel,
+        dataDir: this.paths.dataDir,
+      });
+
+      const args = [
+        "-m", resolvedModel,
+        "--host", "127.0.0.1",
+        "--port", String(port),
+        "--device", "none",
+        "-ngl", "0",
+        "-c", "2048",
+        "-np", "1",
+        "-t", String(threads),
+        "-b", "256",
+        ...tplArgs,
+      ];
+
+      this.log(
+        `Director CPU slotu baslatiliyor: ${modelName} (port=${port}, t=${threads}, c=2048, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`
+      );
+      const started = await this._sendSupervisor({
+        type: "start-llm",
+        payload: {
+          slotId: "director",
+          exe: plan.exe,
+          args,
+          cwd: path.dirname(plan.exe),
+          logPath: this.paths.directorLogPath,
+        },
+      });
+      if (!started.ok) throw new Error(started.error || "llama-server (director) baslatilamadi.");
+
+      this.directorSlot.port = port;
+      this.directorSlot.running = true;
+
+      const deadline = Date.now() + 90000;
+      while (Date.now() < deadline) {
+        if (token !== this.directorStartupToken || this.isQuitting) {
+          return { ok: false, canceled: true };
+        }
+        await sleep(350);
+        if (this.slotStates["director"] && !this.slotStates["director"].running) {
+          throw new Error(
+            `llama-server [director] kapandi.\n\nSon log:\n${tailFile(this.paths.directorLogPath, 25)}`
+          );
+        }
+        if (await waitHealth(port)) {
+          this.directorSlot.phase = "ready";
+          this.directorSlot.running = true;
+          this.directorSlot.port = port;
+          this.directorSlot.errorDetail = "";
+          this.log(`Director CPU slotu hazir: ${modelName} (port=${port})`);
+          this._emitChange();
+          return { ok: true, port, modelName };
+        }
+      }
+      throw new Error(tMain(lang, "llm_load_timeout"));
+    } catch (err) {
+      if (token !== this.directorStartupToken || this.isQuitting) {
+        return { ok: false, canceled: true };
+      }
+      const msg = String((err && err.message) || err);
+      const diag = diagnoseLlmError(msg, tailFile(this.paths.directorLogPath, 40), lang);
+      await this._sendSupervisor({ type: "stop-llm", slotId: "director" }).catch(() => {});
+      this.directorSlot.phase = "error";
+      this.directorSlot.running = false;
+      this.directorSlot.pid = 0;
+      this.directorSlot.port = 0;
+      this.directorSlot.errorDetail = diag.message;
+      this.log(`Director yukleme hatasi (${diag.code}): ${msg}`);
+      this._emitChange();
+      return { ok: false, error: diag.message, errorCode: diag.code };
+    }
+  }
+
+  async stopDirectorSlot() {
+    this.directorStartupToken++;
+    await this._sendSupervisor({ type: "stop-llm", slotId: "director" });
+    this.directorSlot = {
+      phase: "idle",
+      running: false,
+      pid: 0,
+      port: 0,
+      modelPath: "",
+      modelName: "",
+      threads: (this.config && this.config.director && this.config.director.threads) || 4,
+      errorDetail: "",
+    };
+    this.log("Director CPU slotu durduruldu.");
     this._emitChange();
     return { ok: true };
   }
@@ -1600,6 +1811,7 @@ class LlmHost extends EventEmitter {
       mode: reqPayload.mode || "chat",
       authorsNote: reqPayload.authorsNote || null,
       memorySummary: reqPayload.memorySummary || null,
+      directorSceneCue: reqPayload.directorSceneCue || "",
       loreEntries: reqPayload.loreEntries || [],
       groupContext: reqPayload.groupContext || null,
       forceEnglishReply,

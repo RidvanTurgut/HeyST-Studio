@@ -149,6 +149,45 @@ const RECOMMENDED_CATALOG = [
   },
 ];
 
+const DIRECTOR_RECOMMENDED_CATALOG = [
+  {
+    id: "director-qwen25-1.5b-q4km",
+    name: "Qwen 2.5 1.5B Instruct",
+    repoId: "bartowski/Qwen2.5-1.5B-Instruct-GGUF",
+    preferredQuant: "Q4_K_M",
+    approxBytes: 1120000000,
+    badgeKey: "dir_badge_recommended",
+    descKey: "dir_model_qwen15b_desc",
+    fileHints: ["qwen2.5-1.5b", "qwen25-1.5b"],
+  },
+  {
+    id: "director-qwen25-0.5b-q4km",
+    name: "Qwen 2.5 0.5B Instruct",
+    repoId: "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+    preferredQuant: "Q4_K_M",
+    approxBytes: 420000000,
+    badgeKey: "dir_badge_ultralight",
+    descKey: "dir_model_qwen05b_desc",
+    fileHints: ["qwen2.5-0.5b", "qwen25-0.5b"],
+  },
+  {
+    id: "director-llama32-1b-q4km",
+    name: "Llama 3.2 1B Instruct",
+    repoId: "bartowski/Llama-3.2-1B-Instruct-GGUF",
+    preferredQuant: "Q4_K_M",
+    approxBytes: 810000000,
+    badgeKey: "dir_badge_fast_en",
+    descKey: "dir_model_llama1b_desc",
+    fileHints: ["llama-3.2-1b", "llama3.2-1b"],
+  },
+];
+
+function getDirectorRecommendedModels() {
+  return {
+    items: DIRECTOR_RECOMMENDED_CATALOG.map((x) => ({ ...x })),
+  };
+}
+
 function detectVramTier(totalVramMb) {
   const mb = Number(totalVramMb) || 0;
   if (mb >= 15000) return "16gb";
@@ -198,7 +237,7 @@ function pickMatchingQuantFile(files, preferredQuant) {
 }
 
 async function resolveRecommendedDownload(itemId, totalVramMb, listRepoGgufFilesFn, lang = "en") {
-  const item = RECOMMENDED_CATALOG.find((x) => x.id === itemId);
+  const item = [...RECOMMENDED_CATALOG, ...DIRECTOR_RECOMMENDED_CATALOG].find((x) => x.id === itemId);
   if (!item) {
     return { ok: false, error: tMain(lang, "rec_not_found") };
   }
@@ -215,9 +254,11 @@ async function resolveRecommendedDownload(itemId, totalVramMb, listRepoGgufFiles
 
 module.exports = {
   RECOMMENDED_CATALOG,
+  DIRECTOR_RECOMMENDED_CATALOG,
   TIER_LABELS,
   detectVramTier,
   getRecommendedModels,
+  getDirectorRecommendedModels,
   isSplitGguf,
   pickMatchingQuantFile,
   resolveRecommendedDownload,

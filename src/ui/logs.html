@@ -36,6 +36,7 @@
   <div class="tabs">
     <button id="t_app" class="active">app.log</button>
     <button id="t_llama">llama.log</button>
+    <button id="t_director">llama-director.log</button>
   </div>
   <pre id="out"></pre>
 
@@ -106,6 +107,7 @@
     activeTab = name;
     document.getElementById("t_app").classList.toggle("active", name === "app");
     document.getElementById("t_llama").classList.toggle("active", name === "llama");
+    document.getElementById("t_director").classList.toggle("active", name === "director");
     renderOut(true);
   }
 
@@ -124,6 +126,7 @@
 
   document.getElementById("t_app").onclick = () => setTab("app");
   document.getElementById("t_llama").onclick = () => setTab("llama");
+  document.getElementById("t_director").onclick = () => setTab("director");
   document.getElementById("btnRef").onclick = () => refresh(true);
   document.getElementById("btnDir").onclick = () => window.heyst.openLogsFolder();
 

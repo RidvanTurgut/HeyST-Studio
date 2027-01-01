@@ -89,6 +89,15 @@ contextBridge.exposeInMainWorld("heyst", {
   onChatDone: (cb) => listen("chat:done", cb),
   onChatError: (cb) => listen("chat:error", cb),
 
+  // CPU Yonetmen (Director) Modeli
+  startDirector: (opts) => ipcRenderer.invoke("director:start", opts),
+  stopDirector: () => ipcRenderer.invoke("director:stop"),
+  getDirectorRecommendedModels: () => ipcRenderer.invoke("director:recommended-models"),
+  recommendDirectorSettings: (modelPath) => ipcRenderer.invoke("director:recommend-settings", modelPath),
+  routeGroupSpeakersDirector: (payload) => ipcRenderer.invoke("director:route-group", payload),
+  autoSummarizeDirector: (payload) => ipcRenderer.invoke("director:auto-summarize", payload),
+  generateSceneCueDirector: (payload) => ipcRenderer.invoke("director:scene-cue", payload),
+
   // GPU, Yerel Modeller & HF Kuyruk
   getGpuInfo: () => ipcRenderer.invoke("gpu:get-info"),
   listLocalModels: () => ipcRenderer.invoke("models:list-local"),

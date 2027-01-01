@@ -136,6 +136,7 @@ function createPaths(app) {
     logsDir: path.join(dataDir, "logs"),
     appLogPath: path.join(dataDir, "logs", "app.log"),
     llamaLogPath: path.join(dataDir, "logs", "llama.log"),
+    directorLogPath: path.join(dataDir, "logs", "llama-director.log"),
     electronDir,
     electronSessionDir: path.join(electronDir, "session"),
     electronCacheDir: path.join(electronDir, "cache"),

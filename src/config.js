@@ -121,6 +121,15 @@ function buildDefaultConfig() {
       background: sanitizeBackgroundSettings(null, false),
       textColors: sanitizeTextColors(null),
     },
+    director: {
+      enabled: false,
+      modelPath: "",
+      threads: Math.min(4, estimatePhysicalCores()),
+      routeGroupSpeakers: true,
+      autoSummarize: true,
+      summarizeEvery: 10,
+      sceneCue: true,
+    },
   };
 }
 
@@ -167,6 +176,7 @@ function sanitizeConfig(raw) {
   const s = src.sampling && typeof src.sampling === "object" ? src.sampling : {};
   const t = src.translation && typeof src.translation === "object" ? src.translation : {};
   const a = src.appearance && typeof src.appearance === "object" ? src.appearance : {};
+  const d = src.director && typeof src.director === "object" ? src.director : {};
 
   const kvAllowed = new Set(["", "q8_0", "q4_0"]);
   const kv = kvAllowed.has(String(r.kvCacheQuant ?? def.runtime.kvCacheQuant))
@@ -270,6 +280,17 @@ function sanitizeConfig(raw) {
       background: sanitizeBackgroundSettings(a.background, false),
       textColors: sanitizeTextColors(a.textColors),
     },
+    director: {
+      enabled: d.enabled !== undefined ? Boolean(d.enabled) : def.director.enabled,
+      modelPath: String(d.modelPath || "").trim(),
+      threads: clampInt(d.threads, def.director.threads, 1, 32),
+      routeGroupSpeakers:
+        d.routeGroupSpeakers !== undefined ? Boolean(d.routeGroupSpeakers) : def.director.routeGroupSpeakers,
+      autoSummarize:
+        d.autoSummarize !== undefined ? Boolean(d.autoSummarize) : def.director.autoSummarize,
+      summarizeEvery: clampInt(d.summarizeEvery, def.director.summarizeEvery, 4, 50),
+      sceneCue: d.sceneCue !== undefined ? Boolean(d.sceneCue) : def.director.sceneCue,
+    },
   };
 }
 
@@ -295,6 +316,9 @@ function saveConfig(configPath, appRoot, rawCfg) {
   clean.lastModelPath = clean.lastModelPath
     ? toStorablePath(clean.lastModelPath, appRoot)
     : "";
+  clean.director.modelPath = clean.director.modelPath
+    ? toStorablePath(clean.director.modelPath, appRoot)
+    : "";
 
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
   const tmpPath = configPath + ".tmp";
@@ -304,6 +328,7 @@ function saveConfig(configPath, appRoot, rawCfg) {
 }
 
 module.exports = {
+  estimatePhysicalCores,
   buildDefaultConfig,
   sanitizeConfig,
   sanitizeBackgroundSettings,
