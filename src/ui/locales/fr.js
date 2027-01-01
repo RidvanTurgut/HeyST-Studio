@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Veuillez d'abord choisir un modèle réalisateur.",
   "dir_toast_model_selected": "Modèle réalisateur choisi : {name}",
   "dir_toast_dl_queued": "Ajouté à la file : {name}",
-  "dir_toast_rec_applied": "Réglages recommandés appliqués."
+  "dir_toast_rec_applied": "Réglages recommandés appliqués.",
+  "upd_view_github": "Voir tous les changements sur GitHub ↗"
 };
 });

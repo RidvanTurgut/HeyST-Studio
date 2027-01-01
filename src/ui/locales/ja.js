@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "先にディレクターモデルを選択してください。",
   "dir_toast_model_selected": "ディレクターモデル選択: {name}",
   "dir_toast_dl_queued": "ダウンロードに追加: {name}",
-  "dir_toast_rec_applied": "推奨設定を適用しました。"
+  "dir_toast_rec_applied": "推奨設定を適用しました。",
+  "upd_view_github": "GitHub で変更履歴をすべて見る ↗"
 };
 });

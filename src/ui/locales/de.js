@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Bitte zuerst ein Regie-Modell wählen.",
   "dir_toast_model_selected": "Regie-Modell gewählt: {name}",
   "dir_toast_dl_queued": "Zur Download-Warteschlange hinzugefügt: {name}",
-  "dir_toast_rec_applied": "Empfohlene Regie-Einstellungen angewendet."
+  "dir_toast_rec_applied": "Empfohlene Regie-Einstellungen angewendet.",
+  "upd_view_github": "Alle Änderungen auf GitHub ansehen ↗"
 };
 });

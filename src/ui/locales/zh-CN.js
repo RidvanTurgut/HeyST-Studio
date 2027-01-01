@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "请先选择一个导演模型。",
   "dir_toast_model_selected": "已选择导演模型：{name}",
   "dir_toast_dl_queued": "已加入下载队列：{name}",
-  "dir_toast_rec_applied": "已应用推荐导演设置。"
+  "dir_toast_rec_applied": "已应用推荐导演设置。",
+  "upd_view_github": "在 GitHub 查看完整更新日志 ↗"
 };
 });

@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Önce bir yönetmen modeli seçin.",
   "dir_toast_model_selected": "Yönetmen modeli seçildi: {name}",
   "dir_toast_dl_queued": "İndirme kuyruğuna eklendi: {name}",
-  "dir_toast_rec_applied": "Önerilen yönetmen ayarları uygulandı."
+  "dir_toast_rec_applied": "Önerilen yönetmen ayarları uygulandı.",
+  "upd_view_github": "Tüm değişiklikleri GitHub'da gör ↗"
 };
 });

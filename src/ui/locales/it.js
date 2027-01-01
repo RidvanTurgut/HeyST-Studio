@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Seleziona prima un modello regista.",
   "dir_toast_model_selected": "Modello regista selezionato: {name}",
   "dir_toast_dl_queued": "Aggiunto alla coda: {name}",
-  "dir_toast_rec_applied": "Impostazioni consigliate applicate."
+  "dir_toast_rec_applied": "Impostazioni consigliate applicate.",
+  "upd_view_github": "Vedi tutte le modifiche su GitHub ↗"
 };
 });

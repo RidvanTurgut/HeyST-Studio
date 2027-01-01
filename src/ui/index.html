@@ -1616,7 +1616,7 @@
 
   <!-- Guncelleme Modali -->
   <div id="updateModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:460px">
+    <div class="modal" style="max-width:500px">
       <div class="modal-head">
         <h3 id="updModalTitle" data-i18n="ui_0295">Yeni Sürüm Hazır</h3>
         <button id="btnCloseUpdateModal" class="tb-icon-btn" data-icon="close"></button>
@@ -1626,8 +1626,10 @@
           <span id="updCurrentVer" class="tag">v0.1.1</span>
           <span class="muted">→</span>
           <span id="updLatestVer" class="tag tag-ok">v0.1.2</span>
+          <span id="updAssetSize" class="muted update-size-label"></span>
         </div>
         <div id="updNotesBox" class="update-notes-box"></div>
+        <a id="updGithubLink" class="update-github-link hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="upd_view_github">Tüm değişiklikleri GitHub'da gör ↗</a>
         <div id="updProgressWrap" class="hidden" style="margin-top:12px">
           <div class="update-progress-track">
             <div id="updProgressFill" class="update-progress-fill" style="width:0%"></div>

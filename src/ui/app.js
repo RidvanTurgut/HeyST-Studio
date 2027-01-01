@@ -7977,6 +7977,116 @@ function bindEvents() {
 // --- Otomatik Guncelleyici UI ---
 let currentUpdateState = null;
 
+function parseReleaseNotes(rawNotes, releaseName, latestVersion) {
+  const lines = String(rawNotes || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+
+  let headline = "";
+  const bullets = [];
+  const plainLines = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    // GitHub'in otomatik urettigi "Full Changelog" ve ham compare URL satirlarini atla
+    if (/^\*{0,2}Full Changelog\*{0,2}\s*:/i.test(line)) continue;
+    if (/^https?:\/\/github\.com\/[^\s]+\/compare\/[^\s]+$/i.test(line)) continue;
+    if (/^<!--[\s\S]*-->$/.test(line)) continue;
+
+    const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
+    if (headingMatch) {
+      const h = headingMatch[1].replace(/\*\*/g, "").trim();
+      if (!headline && h && !/^v?\d+\.\d+\.\d+/i.test(h)) {
+        headline = h;
+      }
+      continue;
+    }
+
+    const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
+    if (bulletMatch) {
+      const body = bulletMatch[1].trim();
+      const titledMatch = body.match(/^\*\*(.+?)\*\*\s*[:—–-]\s*(.+)$/);
+      if (titledMatch) {
+        bullets.push({
+          title: titledMatch[1].replace(/:\s*$/, "").trim(),
+          desc: titledMatch[2].replace(/\*\*/g, "").trim(),
+        });
+        continue;
+      }
+      const boldOnlyMatch = body.match(/^\*\*(.+?)\*\*$/);
+      if (boldOnlyMatch) {
+        bullets.push({ title: boldOnlyMatch[1].replace(/:\s*$/, "").trim(), desc: "" });
+        continue;
+      }
+      bullets.push({ title: "", desc: body.replace(/\*\*/g, "").trim() });
+      continue;
+    }
+
+    plainLines.push(line.replace(/\*\*/g, "").trim());
+  }
+
+  if (!headline && releaseName) {
+    const cleanRel = String(releaseName).trim();
+    const verClean = String(latestVersion || "").replace(/^v/i, "");
+    const isGeneric =
+      cleanRel === `v${verClean}` ||
+      cleanRel === verClean ||
+      cleanRel.toLowerCase() === `heyst studio v${verClean}`.toLowerCase() ||
+      cleanRel.toLowerCase() === `heyst studio ${verClean}`.toLowerCase();
+    if (!isGeneric) headline = cleanRel;
+  }
+
+  const items = bullets.length > 0
+    ? bullets
+    : plainLines.map((d) => ({ title: "", desc: d }));
+
+  return { headline, items };
+}
+
+function renderUpdateNotes(box, u) {
+  if (!box) return;
+  box.innerHTML = "";
+  const { headline, items } = parseReleaseNotes(u.releaseNotes, u.releaseName, u.latestVersion);
+
+  if (headline) {
+    const hEl = document.createElement("div");
+    hEl.className = "update-headline";
+    hEl.textContent = headline;
+    box.appendChild(hEl);
+  }
+
+  if (items.length > 0) {
+    const ul = document.createElement("ul");
+    ul.className = "update-highlights";
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.className = "update-highlight-item";
+      if (item.title) {
+        const tEl = document.createElement("span");
+        tEl.className = "update-highlight-title";
+        tEl.textContent = item.title;
+        li.appendChild(tEl);
+      }
+      if (item.desc) {
+        const dEl = document.createElement("span");
+        dEl.className = "update-highlight-desc";
+        dEl.textContent = item.desc;
+        li.appendChild(dEl);
+      }
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+
+  if (!headline && items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent = T("js_0164");
+    box.appendChild(empty);
+  }
+}
+
 function renderUpdateState(u) {
   if (!u) return;
   currentUpdateState = u;
@@ -7999,8 +8109,18 @@ function renderUpdateState(u) {
 
   if ($("updCurrentVer")) $("updCurrentVer").textContent = `v${u.currentVersion || "0.1.1"}`;
   if ($("updLatestVer")) $("updLatestVer").textContent = `v${u.latestVersion || u.currentVersion || "0.1.1"}`;
+  if ($("updAssetSize")) {
+    $("updAssetSize").textContent =
+      u.assetSize > 0 ? `~${(u.assetSize / (1024 * 1024)).toFixed(0)} MB` : "";
+  }
   if ($("updNotesBox")) {
-    $("updNotesBox").textContent = (u.releaseNotes || T("js_0164")).trim();
+    renderUpdateNotes($("updNotesBox"), u);
+  }
+  if ($("updGithubLink")) {
+    const link = $("updGithubLink");
+    const hasUrl = /^https?:\/\//i.test(u.releaseUrl || "");
+    link.classList.toggle("hidden", !hasUrl);
+    if (hasUrl) link.href = u.releaseUrl;
   }
 
   const progWrap = $("updProgressWrap");

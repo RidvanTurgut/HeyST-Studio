@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "먼저 디렉터 모델을 선택하세요.",
   "dir_toast_model_selected": "디렉터 모델 선택됨: {name}",
   "dir_toast_dl_queued": "다운로드 대기열에 추가됨: {name}",
-  "dir_toast_rec_applied": "권장 디렉터 설정이 적용되었습니다."
+  "dir_toast_rec_applied": "권장 디렉터 설정이 적용되었습니다.",
+  "upd_view_github": "GitHub에서 전체 변경 내역 보기 ↗"
 };
 });

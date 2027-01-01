@@ -244,7 +244,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $releaseArgs = @("release", "create", $tag, "dist/HeyST-Studio-Setup.exe", "--title", "HeyST Studio $tag", "--generate-notes")
+          $releaseArgs = @("release", "create", $tag, "dist/HeyST-Studio-Setup.exe", "--title", "HeyST Studio $tag")
+          $notesUsed = $false
+          if (Test-Path "RELEASE_NOTES.md") {
+            $rawNotes = [IO.File]::ReadAllText((Resolve-Path "RELEASE_NOTES.md"), [Text.UTF8Encoding]::new($false))
+            $pattern = "(?ms)^##\s+" + [regex]::Escape($tag) + "\s*\r?\n(.*?)(?=^##\s+|\z)"
+            $m = [regex]::Match($rawNotes, $pattern)
+            if ($m.Success -and $m.Groups[1].Value.Trim().Length -gt 0) {
+              $sectionText = $m.Groups[1].Value.Trim()
+              [IO.File]::WriteAllText((Join-Path $PWD "_release_notes.md"), $sectionText, [Text.UTF8Encoding]::new($false))
+              $releaseArgs += @("--notes-file", "_release_notes.md")
+              $notesUsed = $true
+            }
+          }
+          if (-not $notesUsed) {
+            $releaseArgs += "--generate-notes"
+          }
           if ($tag -match "-") {
             $releaseArgs += "--prerelease"
           }

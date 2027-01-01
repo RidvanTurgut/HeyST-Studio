@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Сначала выберите модель-режиссёр.",
   "dir_toast_model_selected": "Выбрана модель-режиссёр: {name}",
   "dir_toast_dl_queued": "Добавлено в очередь: {name}",
-  "dir_toast_rec_applied": "Рекомендуемые настройки применены."
+  "dir_toast_rec_applied": "Рекомендуемые настройки применены.",
+  "upd_view_github": "Все изменения на GitHub ↗"
 };
 });

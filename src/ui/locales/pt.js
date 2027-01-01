@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Selecione um modelo diretor primeiro.",
   "dir_toast_model_selected": "Modelo diretor selecionado: {name}",
   "dir_toast_dl_queued": "Adicionado à fila de downloads: {name}",
-  "dir_toast_rec_applied": "Ajustes recomendados aplicados."
+  "dir_toast_rec_applied": "Ajustes recomendados aplicados.",
+  "upd_view_github": "Ver todas as alterações no GitHub ↗"
 };
 });

@@ -907,6 +907,7 @@ return {
   "dir_toast_pick_model": "Please select a director model first.",
   "dir_toast_model_selected": "Director model selected: {name}",
   "dir_toast_dl_queued": "Added to download queue: {name}",
-  "dir_toast_rec_applied": "Recommended director settings applied."
+  "dir_toast_rec_applied": "Recommended director settings applied.",
+  "upd_view_github": "View full changelog on GitHub ↗"
 };
 });
