@@ -89,6 +89,98 @@ function hasOnnxFiles(modelDir) {
   }
 }
 
+function readJsonFileSafe(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  const tmpPath = `${filePath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data), "utf8");
+  fs.renameSync(tmpPath, filePath);
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+// Bazi Hugging Face opus-mt-tc-big modellerinde tokenizer.json icindeki model.vocab
+// alfabetik siralanmis oluyor; gercek token ID'leri ise vocab.json dosyasindadir.
+function isMarianTokenizerMisaligned(modelDir) {
+  const tjPath = path.join(modelDir, "tokenizer.json");
+  if (!isFile(tjPath)) return false;
+  const tj = readJsonFileSafe(tjPath);
+  if (!tj || !tj.model || tj.model.type !== "Unigram" || !Array.isArray(tj.model.vocab)) {
+    return false;
+  }
+  const vocab = tj.model.vocab;
+  if (Array.isArray(tj.added_tokens)) {
+    for (const entry of tj.added_tokens) {
+      if (!entry || !Number.isInteger(entry.id) || entry.id < 0 || entry.id >= vocab.length) {
+        continue;
+      }
+      const item = vocab[entry.id];
+      if (!Array.isArray(item) || item[0] !== entry.content) {
+        return true;
+      }
+    }
+  }
+  const vjPath = path.join(modelDir, "vocab.json");
+  if (isFile(vjPath)) {
+    const vj = readJsonFileSafe(vjPath);
+    if (isPlainObject(vj)) {
+      if (vocab.length > 0 && Array.isArray(vocab[0]) && vj[vocab[0][0]] !== 0) {
+        return true;
+      }
+      if (typeof vj["<unk>"] === "number" && tj.model.unk_id !== vj["<unk>"]) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function repairMarianTokenizerFromVocab(modelDir) {
+  const tjPath = path.join(modelDir, "tokenizer.json");
+  const vjPath = path.join(modelDir, "vocab.json");
+  if (!isFile(tjPath)) return { ok: false, repaired: false, reason: "tokenizer_missing" };
+  if (!isFile(vjPath)) return { ok: false, repaired: false, reason: "vocab_missing" };
+
+  const tj = readJsonFileSafe(tjPath);
+  const vj = readJsonFileSafe(vjPath);
+  if (!tj || !tj.model || tj.model.type !== "Unigram" || !Array.isArray(tj.model.vocab) || !isPlainObject(vj)) {
+    return { ok: false, repaired: false, reason: "vocab_mismatch" };
+  }
+
+  const vocab = tj.model.vocab;
+  const reordered = new Array(vocab.length);
+  for (let i = 0; i < vocab.length; i++) {
+    const entry = vocab[i];
+    if (!Array.isArray(entry) || typeof entry[0] !== "string") {
+      return { ok: false, repaired: false, reason: "vocab_mismatch" };
+    }
+    const token = entry[0];
+    if (!Object.prototype.hasOwnProperty.call(vj, token)) {
+      return { ok: false, repaired: false, reason: "vocab_mismatch" };
+    }
+    const id = vj[token];
+    if (!Number.isInteger(id) || id < 0 || id >= vocab.length || reordered[id] !== undefined) {
+      return { ok: false, repaired: false, reason: "vocab_mismatch" };
+    }
+    reordered[id] = entry;
+  }
+
+  tj.model.vocab = reordered;
+  if (typeof vj["<unk>"] === "number") {
+    tj.model.unk_id = vj["<unk>"];
+  }
+  writeJsonAtomic(tjPath, tj);
+  return { ok: true, repaired: true };
+}
+
 // Roleplay bicimlerini (*italik*, **kalin**, "diyalog", `kod`) koruyarak boler
 function tokenizeLineSegments(line) {
   const regex = /(`[^`]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|"[^"\n]+?"|“[^”\n]+?”|«[^»\n]+?»)/g;
@@ -251,6 +343,49 @@ class TranslatorService {
     return path.join(this.paths.translatorDir, ...repo.split("/"));
   }
 
+  async _ensureTokenizerAligned(repo, allowRemote = false) {
+    const modelDir = path.join(this.paths.translatorDir, ...repo.split("/"));
+    if (!isMarianTokenizerMisaligned(modelDir)) {
+      return { ok: true, repaired: false };
+    }
+    const vocabPath = path.join(modelDir, "vocab.json");
+    if (!isFile(vocabPath)) {
+      if (!allowRemote) {
+        return { ok: false, repaired: false, reason: "vocab_missing" };
+      }
+      const url = `https://huggingface.co/${repo}/raw/main/vocab.json`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const res = await fetch(url, {
+          headers: { "User-Agent": USER_AGENT },
+          signal: ctrl.signal,
+        });
+        if (!res.ok) {
+          return { ok: false, repaired: false, reason: `vocab_fetch_http_${res.status}` };
+        }
+        const vj = await res.json();
+        if (!isPlainObject(vj)) {
+          return { ok: false, repaired: false, reason: "vocab_invalid_json" };
+        }
+        writeJsonAtomic(vocabPath, vj);
+      } catch (err) {
+        return {
+          ok: false,
+          repaired: false,
+          reason: err && err.name === "AbortError" ? "vocab_fetch_timeout" : "vocab_fetch_failed",
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const res = repairMarianTokenizerFromVocab(modelDir);
+    if (res.repaired) {
+      this.log(`Yerel ceviri tokenizer siralamasi onarildi: ${repo}`);
+    }
+    return res;
+  }
+
   isPairInstalled(pair) {
     return hasOnnxFiles(this._modelDirForPair(pair));
   }
@@ -382,7 +517,17 @@ class TranslatorService {
           },
         });
 
-        this._pipelines.set(item.key, pipe);
+        const alignRes = await this._ensureTokenizerAligned(item.repo, true);
+        if (alignRes.repaired) {
+          if (pipe && typeof pipe.dispose === "function") {
+            try {
+              await pipe.dispose();
+            } catch {}
+          }
+          this._pipelines.delete(item.key);
+        } else {
+          this._pipelines.set(item.key, pipe);
+        }
       }
 
       // Indirme bitince tamamen cevrimdisi moda gec
@@ -446,6 +591,15 @@ class TranslatorService {
     }
     if (this._pipelines.has(pair)) {
       return this._pipelines.get(pair);
+    }
+    let alignRes = await this._ensureTokenizerAligned(LOCAL_MODELS[pair], false);
+    if (!alignRes.ok && alignRes.reason === "vocab_missing") {
+      alignRes = await this._ensureTokenizerAligned(LOCAL_MODELS[pair], true);
+      if (!alignRes.ok) {
+        throw new Error(
+          "Yerel çeviri modelinin sözlük dosyası (tokenizer.json) hatalı sıralanmış ve onarım için internete bağlanılamadı. Lütfen internet bağlantısı varken Çeviri ayarlarından \"Modeli Doğrula / Güncelle\" düğmesine bir kez tıklayın."
+        );
+      }
     }
     // Kesinlikle internetsiz, sadece data/translator icinden yukle
     const mod = await this._loadTransformers(false);
@@ -755,4 +909,6 @@ module.exports = {
   tokenizeLineSegments,
   protectNamesForTranslation,
   restoreProtectedNames,
+  isMarianTokenizerMisaligned,
+  repairMarianTokenizerFromVocab,
 };
