@@ -76,7 +76,7 @@ for (const rel of ["src/ui/index.html", "src/ui/logs.html"]) {
     "localTrBadge", "localTrInfo", "localTrStage", "charModalTitle",
     "charBgCustomName", "personaModalTitle", "loreModalTitle", "ppModelsBadge",
     "cqTitle", "pvTitle",
-    "directorStatusBadge", "directorStatusInfo", "directorRecNote", "directorPillText",
+    "directorStatusBadge", "directorStatusInfo", "directorRecNote", "directorPillText", "parallelSlotsHint", "gmParallelSlotWarnText", "gmParallelCostBadge",
   ]);
   const lines = text.split(/\r?\n/);
   const hits = [];

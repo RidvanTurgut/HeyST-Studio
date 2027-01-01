@@ -82,6 +82,7 @@ function buildDefaultConfig() {
       gpuLayers: 99,
       threads: estimatePhysicalCores(),
       batchSize: 512,
+      parallelSlots: 1,
       flashAttn: true,
       kvCacheQuant: "q8_0", // "" | "q8_0" | "q4_0"
       chatTemplate: "", // "" = otomatik | hazir ad | "custom"
@@ -241,6 +242,7 @@ function sanitizeConfig(raw) {
       gpuLayers: clampInt(r.gpuLayers, def.runtime.gpuLayers, 0, 500),
       threads: clampInt(r.threads, def.runtime.threads, 1, 128),
       batchSize: clampInt(r.batchSize, def.runtime.batchSize, 32, 8192),
+      parallelSlots: clampInt(r.parallelSlots, def.runtime.parallelSlots, 1, 4),
       flashAttn: r.flashAttn !== undefined ? Boolean(r.flashAttn) : def.runtime.flashAttn,
       kvCacheQuant: kv,
       chatTemplate: String(r.chatTemplate || "").trim(),

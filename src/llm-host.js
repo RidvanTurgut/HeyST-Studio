@@ -717,6 +717,7 @@ class LlmHost extends EventEmitter {
       activeDeviceLabel: "",
       loadedModelPath: "",
       loadedModelName: "",
+      loadedParallelSlots: 0,
       jobGuardActive: false,
       generating: false,
     };
@@ -874,6 +875,7 @@ class LlmHost extends EventEmitter {
     this.state.activeDeviceLabel = "";
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
+    this.state.loadedParallelSlots = 0;
     this.state.errorDetail = "";
     this.state.errorCode = "";
     this._emitChange();
@@ -1108,9 +1110,19 @@ class LlmHost extends EventEmitter {
         if (!hasDeviceFlag && plan.deviceArg) {
           args.push("--device", plan.deviceArg);
         }
+        const hasMmapFlag = extra.some((a) => a === "--load-mode" || a === "-lm" || a === "--no-mmap" || a === "--mmap");
+        const useNoMmap = plan.backend !== "cpu" && effectiveNgl > 0 && !hasMmapFlag;
+        if (useNoMmap) {
+          args.push("--load-mode", "none");
+        }
+        const hasParallelFlag = extra.some((a) => a === "-np" || a === "--parallel");
+        const effNp = Math.min(4, Math.max(1, Number(slotRuntime.parallelSlots) || 1));
+        if (!hasParallelFlag) {
+          args.push("-np", String(effNp));
+        }
         args.push(...tplArgs, ...extra);
 
-        this.log(`Ek slot baslatiliyor [${slotId}]: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${slotRuntime.ctxSize}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
+        this.log(`Ek slot baslatiliyor [${slotId}]: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${slotRuntime.ctxSize}, np=${hasParallelFlag ? "extra" : effNp}, nommap=${useNoMmap}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
         const started = await this._sendSupervisor({
           type: "start-llm",
           payload: {
@@ -1274,6 +1286,7 @@ class LlmHost extends EventEmitter {
           this.state.activeDeviceLabel = "";
           this.state.loadedModelPath = "";
           this.state.loadedModelName = "";
+          this.state.loadedParallelSlots = 0;
         }
         const dst = this.slotStates["director"];
         this.directorSlot.running = Boolean(dst && dst.running);
@@ -1438,8 +1451,8 @@ class LlmHost extends EventEmitter {
 
       await this._sendSupervisor({ type: "ping" });
 
-      if (this.state.llmRunning) {
-        await this._sendSupervisor({ type: "stop-llm" });
+      if (this.state.llmRunning || (this.slotStates["primary"] && this.slotStates["primary"].running)) {
+        await this._sendSupervisor({ type: "stop-llm", slotId: "primary" });
         await sleep(300);
       }
 
@@ -1474,9 +1487,19 @@ class LlmHost extends EventEmitter {
       if (!hasDeviceFlag && plan.deviceArg) {
         args.push("--device", plan.deviceArg);
       }
+      const hasMmapFlag = extra.some((a) => a === "--load-mode" || a === "-lm" || a === "--no-mmap" || a === "--mmap");
+      const useNoMmap = plan.backend !== "cpu" && effectiveNgl > 0 && !hasMmapFlag;
+      if (useNoMmap) {
+        args.push("--load-mode", "none");
+      }
+      const hasParallelFlag = extra.some((a) => a === "-np" || a === "--parallel");
+      const effNp = Math.min(4, Math.max(1, Number(rt.parallelSlots) || 1));
+      if (!hasParallelFlag) {
+        args.push("-np", String(effNp));
+      }
       args.push(...tplArgs, ...extra);
 
-      this.log(`llama-server baslatiliyor: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn && plan.backend !== "cpu"}, kv=${rt.kvCacheQuant || "f16"}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
+      this.log(`llama-server baslatiliyor: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${rt.ctxSize}, np=${hasParallelFlag ? "extra" : effNp}, nommap=${useNoMmap}, fa=${rt.flashAttn && plan.backend !== "cpu"}, kv=${rt.kvCacheQuant || "f16"}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
       const started = await this._sendSupervisor({
         type: "start-llm",
         payload: {
@@ -1507,6 +1530,7 @@ class LlmHost extends EventEmitter {
           this.state.activeDeviceLabel = plan.deviceLabel;
           this.state.loadedModelPath = this.config.lastModelPath;
           this.state.loadedModelName = modelName;
+          this.state.loadedParallelSlots = hasParallelFlag ? 0 : effNp;
           this.state.errorDetail = "";
           this.state.errorCode = "";
           this.log(`Model hazir: ${modelName} (backend=${plan.backend}, port=${port}, JobGuard=${this.state.jobGuardActive})`);
@@ -1559,6 +1583,7 @@ class LlmHost extends EventEmitter {
     this.state.activeDeviceLabel = "";
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
+    this.state.loadedParallelSlots = 0;
     this.log("Tum LLM surecleri durduruldu.");
     this._emitChange();
     return { ok: true };

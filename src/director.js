@@ -28,6 +28,22 @@ function normalizeMatchText(str) {
     .toLowerCase();
 }
 
+const NAME_TITLE_STOPWORDS = new Set([
+  "dr", "mr", "mrs", "ms", "prof", "sir", "lady", "lord",
+  "capt", "captain", "inspector", "komiser", "detective", "dedektif",
+  "bay", "bayan",
+]);
+
+function extractNameTokens(name) {
+  const fullNorm = normalizeMatchText(name).trim();
+  const rawTokens = fullNorm
+    .replace(/[().,:;!?"'[\]{}]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const tokens = rawTokens.filter((t) => t.length >= 3 && !NAME_TITLE_STOPWORDS.has(t));
+  return { fullNorm, tokens: [...new Set(tokens)] };
+}
+
 function computeDirectorRecommendation({ modelPath = "", appRoot = "" } = {}) {
   const phys = estimatePhysicalCores();
   const totalRamGb = os.totalmem() / (1024 ** 3);
@@ -143,13 +159,12 @@ class DirectorService {
     if (!list.length) return [];
 
     const byNormName = new Map();
-    const byFirstName = new Map();
+    const byToken = new Map();
     for (const p of list) {
-      const fullNorm = normalizeMatchText(p.name).trim();
+      const { fullNorm, tokens } = extractNameTokens(p.name);
       if (fullNorm) byNormName.set(fullNorm, p.id);
-      const first = fullNorm.split(/\s+/)[0] || "";
-      if (first && first.length >= 2 && !byFirstName.has(first)) {
-        byFirstName.set(first, p.id);
+      for (const tok of tokens) {
+        if (!byToken.has(tok)) byToken.set(tok, p.id);
       }
     }
 
@@ -159,11 +174,12 @@ class DirectorService {
     };
 
     const resolveName = (rawName) => {
-      const clean = normalizeMatchText(rawName).trim();
+      const { fullNorm: clean, tokens } = extractNameTokens(rawName);
       if (!clean) return "";
       if (byNormName.has(clean)) return byNormName.get(clean);
-      const first = clean.split(/\s+/)[0] || "";
-      if (first && byFirstName.has(first)) return byFirstName.get(first);
+      for (const tok of tokens) {
+        if (byToken.has(tok)) return byToken.get(tok);
+      }
       for (const [normFull, id] of byNormName.entries()) {
         if (clean.includes(normFull) || normFull.includes(clean)) return id;
       }
@@ -185,15 +201,14 @@ class DirectorService {
       const normOut = normalizeMatchText(rawText);
       const hits = [];
       for (const p of list) {
-        const fullNorm = normalizeMatchText(p.name).trim();
-        const first = fullNorm.split(/\s+/)[0] || "";
+        const { fullNorm, tokens } = extractNameTokens(p.name);
         let pos = Infinity;
         if (fullNorm) {
           const idx = normOut.indexOf(fullNorm);
           if (idx >= 0) pos = Math.min(pos, idx);
         }
-        if (first && first.length >= 2) {
-          const idx = normOut.indexOf(first);
+        for (const tok of tokens) {
+          const idx = normOut.indexOf(tok);
           if (idx >= 0) pos = Math.min(pos, idx);
         }
         if (pos < Infinity) hits.push({ id: p.id, pos });
@@ -218,11 +233,12 @@ class DirectorService {
     const matched = new Set();
     const escapeRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     for (const p of participants) {
-      const fullName = normalizeMatchText(p.name || "").trim();
-      const firstName = fullName.split(/\s+/)[0] || "";
+      const { fullNorm, tokens } = extractNameTokens(p.name);
       const candidates = [];
-      if (fullName && fullName.length >= 2) candidates.push(fullName);
-      if (firstName && firstName.length >= 3 && firstName !== fullName) candidates.push(firstName);
+      if (fullNorm && fullNorm.length >= 2) candidates.push(fullNorm);
+      for (const tok of tokens) {
+        if (tok !== fullNorm) candidates.push(tok);
+      }
       for (const term of candidates) {
         const re = new RegExp(`(?:^|[^a-z0-9])${escapeRx(term)}(?:$|[^a-z0-9])`, "i");
         if (re.test(hay)) {

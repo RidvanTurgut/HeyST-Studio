@@ -607,6 +607,14 @@
               </select>
             </div>
           </div>
+          <label for="cfgParallelSlots" style="margin-top:8px" data-i18n="parallel_slots_label">Aynı Anda Yanıt Kapasitesi</label>
+          <select id="cfgParallelSlots">
+            <option value="1" data-i18n="parallel_slots_1">1 — Tekli Sohbet (En Az VRAM · Varsayılan)</option>
+            <option value="2" data-i18n="parallel_slots_2">2 — Grup Paralel (2 Karakter Aynı Anda)</option>
+            <option value="3" data-i18n="parallel_slots_3">3 — Grup Paralel (3 Karakter)</option>
+            <option value="4" data-i18n="parallel_slots_4">4 — Maksimum (4 Karakter)</option>
+          </select>
+          <div id="parallelSlotsHint" class="small-note muted" style="margin:4px 0 8px"></div>
           <label class="check-line">
             <input type="checkbox" id="cfgFlashAttn" />
             <span data-i18n="ui_0135">Flash Attention (-fa on)</span>
@@ -1773,8 +1781,13 @@
               <input type="checkbox" id="gmParallelReplies" />
               <span data-i18n="group_parallel_label">Aynı Anda Paralel Yanıt</span>
               <span class="exp-badge" data-i18n="experimental">Deneysel</span>
+              <span id="gmParallelCostBadge" class="tag dir-exp-tag">+1 Slot · Ek VRAM</span>
             </label>
             <p class="small-note" style="margin-top:3px" data-i18n="group_parallel_hint">Seçili karakterler mesajına aynı anda eşzamanlı tepki verir (ek VRAM harcamaz). Birbirlerinin o turdaki yanıtlarını görmezler; karşılıklı atışma için kapalı bırakın.</p>
+            <div id="gmParallelSlotWarn" class="dir-warn-box hidden">
+              <div id="gmParallelSlotWarnText"></div>
+              <button id="btnGmApplyParallelSlot" type="button" class="btn sm primary" style="margin-top:6px"></button>
+            </div>
           </div>
           <label data-i18n-html="ui_0326">Ortak Sahne / Grup Senaryosu <span class="muted">(opsiyonel — tüm katılımcılara eklenir)</span></label>
           <textarea id="gmScenario" rows="3" placeholder="Örn: Yağmurlu bir gecede tüm karakterler eski handa aynı masada buluşur..." data-i18n-placeholder="ui_0066"></textarea>

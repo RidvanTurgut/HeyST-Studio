@@ -101,18 +101,21 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
     gpuLayers: 99,
     threads: def.runtime.threads,
     batchSize: 512,
+    parallelSlots: 1,
     flashAttn: true,
     kvCacheQuant: "q8_0",
     chatTemplate: "",
     extraArgs: def.runtime.extraArgs || "",
   };
   let note = "";
+  let maxSafeParallelSlots = 1;
 
   if (effectiveBackend === "cpu" || vramMb <= 0) {
     runtime.gpuLayers = 0;
     runtime.ctxSize = 4096;
     runtime.kvCacheQuant = "q8_0";
     runtime.flashAttn = false;
+    maxSafeParallelSlots = 1;
     note = effectiveBackend === "cpu" ? tMain(lang, "prof_cpu_mode") : tMain(lang, "prof_no_gpu");
   } else if (fileMb > 0) {
     const availForKvMb = vramMb - fileMb - 600;
@@ -120,21 +123,25 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
       runtime.gpuLayers = 99;
       runtime.ctxSize = 16384;
       runtime.kvCacheQuant = "q8_0";
+      maxSafeParallelSlots = 4;
       note = tMain(lang, "prof_wide_vram");
     } else if (availForKvMb >= 2200) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;
       runtime.kvCacheQuant = "q8_0";
+      maxSafeParallelSlots = 2;
       note = tMain(lang, effectiveBackend === "vulkan" ? "prof_vulkan_balanced" : "prof_balanced");
     } else if (availForKvMb >= 900) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;
       runtime.kvCacheQuant = "q4_0";
+      maxSafeParallelSlots = 1;
       note = tMain(lang, "prof_tight_vram");
     } else if (availForKvMb >= 200) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 4096;
       runtime.kvCacheQuant = "q4_0";
+      maxSafeParallelSlots = 1;
       note = tMain(lang, "prof_border_vram");
     } else {
       const estLayers = Math.max(
@@ -144,6 +151,7 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
       runtime.gpuLayers = estLayers;
       runtime.ctxSize = 4096;
       runtime.kvCacheQuant = "q4_0";
+      maxSafeParallelSlots = 1;
       note = tMain(lang, "prof_over_vram", { layers: estLayers });
     }
   } else {
@@ -170,6 +178,8 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
     note,
     vramMb,
     fileMb: Math.round(fileMb),
+    maxSafeParallelSlots,
+    recommendedParallelSlots: 1,
   };
 }
 

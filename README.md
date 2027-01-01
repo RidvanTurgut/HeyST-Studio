@@ -6,13 +6,13 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)
 ![Motor](https://img.shields.io/badge/Motor-CUDA%20%C2%B7%20Vulkan%20%C2%B7%20CPU-76B900?style=flat-square)
-![Sürüm](https://img.shields.io/badge/S%C3%BCr%C3%BCm-v0.3.1-5865F2?style=flat-square)
+![Sürüm](https://img.shields.io/badge/S%C3%BCr%C3%BCm-v0.3.2-5865F2?style=flat-square)
 ![Dil](https://img.shields.io/badge/Dil-11%20Dil-0EA5E9?style=flat-square)
 ![Kayıt Defteri](https://img.shields.io/badge/Sistem%20Kirlili%C4%9Fi-S%C4%B1f%C4%B1r%20(Ta%C5%9F%C4%B1nabilir)-23A55A?style=flat-square)
 
 **HeyST Studio**, Windows için geliştirilmiş; **kurulumsuz / taşınabilir**, gömülü çoklu motor (**CUDA · Vulkan · CPU**) `llama-server` yapısına sahip, tamamen yerel ve gizlilik odaklı modern bir **roleplay uygulamasıdır**.
 
-> **Sürüm Notu:** HeyST Studio şu anda **v0.3.1** sürümündedir. Hata bildirimleri ve öneriler için GitHub Issues bölümünü kullanabilirsiniz. Öne çıkan değişiklikler için [RELEASE_NOTES.md](RELEASE_NOTES.md) dosyasına göz atabilirsiniz.
+> **Sürüm Notu:** HeyST Studio şu anda **v0.3.2** sürümündedir. Hata bildirimleri ve öneriler için GitHub Issues bölümünü kullanabilirsiniz. Öne çıkan değişiklikler için [RELEASE_NOTES.md](RELEASE_NOTES.md) dosyasına göz atabilirsiniz.
 
 ---
 
@@ -149,4 +149,4 @@ npm run build:setup
 
 Oluşturulan kurulum dosyası `dist/HeyST-Studio-Setup.exe` konumunda hazır olur.
 
-> **Otomatik Release:** `v*` biçiminde bir tag push edildiğinde (ör. `v0.3.1`), GitHub Actions (`windows-latest`) en güncel `CUDA`, `Vulkan` ve `CPU` `llama-server` motorlarını otomatik indirir, `HeyST-Studio-Setup.exe` dosyasını derler ve `RELEASE_NOTES.md` içindeki ilgili bölümle GitHub Release olarak yayınlar.
+> **Otomatik Release:** `v*` biçiminde bir tag push edildiğinde (ör. `v0.3.2`), GitHub Actions (`windows-latest`) en güncel `CUDA`, `Vulkan` ve `CPU` `llama-server` motorlarını otomatik indirir, `HeyST-Studio-Setup.exe` dosyasını derler ve `RELEASE_NOTES.md` içindeki ilgili bölümle GitHub Release olarak yayınlar.

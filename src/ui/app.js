@@ -2011,6 +2011,9 @@ function renderAppState(st) {
   }
   renderActiveModelProfile(st);
   renderDirectorState(st);
+  if ($("groupChatModal") && !$("groupChatModal").classList.contains("hidden")) {
+    syncGroupParallelCheckbox();
+  }
   renderGpuFooter();
   renderBackendPill();
   updateContextMeter();
@@ -2375,6 +2378,10 @@ function fillSettingsForm(cfg) {
   $("cfgNgl").value = cfg.runtime.gpuLayers;
   $("cfgThreads").value = cfg.runtime.threads;
   $("cfgKv").value = cfg.runtime.kvCacheQuant || "";
+  if ($("cfgParallelSlots")) {
+    $("cfgParallelSlots").value = String(cfg.runtime.parallelSlots || 1);
+    updateParallelSlotsHint();
+  }
   $("cfgFlashAttn").checked = Boolean(cfg.runtime.flashAttn);
   if ($("cfgChatTemplate")) {
     $("cfgChatTemplate").value = cfg.runtime.chatTemplate || "";
@@ -2423,6 +2430,7 @@ function readSettingsForm() {
       gpuLayers: Number($("cfgNgl").value),
       threads: Number($("cfgThreads").value),
       kvCacheQuant: $("cfgKv").value,
+      parallelSlots: $("cfgParallelSlots") ? Math.min(4, Math.max(1, Number($("cfgParallelSlots").value) || 1)) : 1,
       flashAttn: $("cfgFlashAttn").checked,
       chatTemplate: $("cfgChatTemplate") ? $("cfgChatTemplate").value : "",
       customChatTemplate: $("cfgCustomTemplate") ? $("cfgCustomTemplate").value : "",
@@ -2935,6 +2943,28 @@ function getGroupSelectionDisplay(selKey) {
   };
 }
 
+const GROUP_TITLE_STOPWORDS = new Set([
+  "dr", "mr", "mrs", "ms", "prof", "sir", "lady", "lord",
+  "capt", "captain", "inspector", "komiser", "detective", "dedektif",
+  "bay", "bayan",
+]);
+
+function extractGroupNameCandidates(name) {
+  const fullName = normalizeGroupMatchText(name || "").trim();
+  const candidates = [];
+  if (fullName && fullName.length >= 2) candidates.push({ term: fullName, weight: 2 });
+  const rawTokens = fullName
+    .replace(/[().,:;!?"'[\]{}]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const tok of rawTokens) {
+    if (tok.length >= 3 && tok !== fullName && !GROUP_TITLE_STOPWORDS.has(tok)) {
+      candidates.push({ term: tok, weight: 1 });
+    }
+  }
+  return candidates;
+}
+
 function pickGroupSpeakerForMessage(userOrigText, userTranslatedText = "", advance = false) {
   const parts = getGroupParticipants(activeChat);
   if (!parts.length) return "";
@@ -2953,13 +2983,7 @@ function pickGroupSpeakerForMessage(userOrigText, userTranslatedText = "", advan
   if (hayNorm) {
     let bestMatch = null;
     for (const p of parts) {
-      const fullName = normalizeGroupMatchText(p.name || "").trim();
-      const firstName = fullName.split(/\s+/)[0] || "";
-      const candidates = [];
-      if (fullName && fullName.length >= 2) candidates.push({ term: fullName, weight: 2 });
-      if (firstName && firstName.length >= 3 && firstName !== fullName) {
-        candidates.push({ term: firstName, weight: 1 });
-      }
+      const candidates = extractGroupNameCandidates(p.name);
       for (const cand of candidates) {
         const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(cand.term)}(?:$|[^a-z0-9])`, "i");
         const m = re.exec(hayNorm);
@@ -3064,11 +3088,7 @@ function pickGroupSpeakersForMessage(userOrigText, userTranslatedText = "", adva
   const mentioned = [];
   if (hayNorm) {
     for (const p of parts) {
-      const fullName = normalizeGroupMatchText(p.name || "").trim();
-      const firstName = fullName.split(/\s+/)[0] || "";
-      const candidates = [];
-      if (fullName && fullName.length >= 2) candidates.push(fullName);
-      if (firstName && firstName.length >= 3 && firstName !== fullName) candidates.push(firstName);
+      const candidates = extractGroupNameCandidates(p.name).map((c) => c.term);
       let firstPos = Infinity;
       for (const term of candidates) {
         const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(term)}(?:$|[^a-z0-9])`, "i");
@@ -4182,6 +4202,7 @@ function renderGroupModalCharList() {
     };
     box.appendChild(btn);
   }
+  syncGroupParallelCheckbox();
 }
 
 function renderNewChatModalCharList() {
@@ -4344,11 +4365,80 @@ async function confirmStartNewChat() {
   }
 }
 
+function updateParallelSlotsHint() {
+  const hint = $("parallelSlotsHint");
+  if (!hint) return;
+  const backendSel = ($("cfgEngineBackend") && $("cfgEngineBackend").value) || "auto";
+  const effBackend =
+    backendSel === "auto" ? ((gpuInfo && gpuInfo.recommendedBackend) || "cpu") : backendSel;
+  if (effBackend === "cpu") {
+    hint.textContent = T("parallel_slots_hint_tight");
+    return;
+  }
+  const vramMb =
+    effBackend === "cuda"
+      ? ((gpuInfo && gpuInfo.cudaDevice && gpuInfo.cudaDevice.totalMb) || (gpuInfo && gpuInfo.totalMb) || 0)
+      : ((gpuInfo && gpuInfo.vulkanDevice && gpuInfo.vulkanDevice.totalMb) || (gpuInfo && gpuInfo.totalMb) || 0);
+  const modelPath = (appState && appState.config && appState.config.lastModelPath) || "";
+  const modelBytes = getDirectorModelSizeBytes(modelPath);
+  const fileMb = modelBytes > 0 ? modelBytes / (1024 * 1024) : 0;
+  if (!vramMb || !fileMb) {
+    hint.textContent = T("parallel_slots_hint_balanced");
+    return;
+  }
+  const availForKvMb = vramMb - fileMb - 600;
+  if (availForKvMb >= 4800) hint.textContent = T("parallel_slots_hint_wide");
+  else if (availForKvMb >= 2200) hint.textContent = T("parallel_slots_hint_balanced");
+  else hint.textContent = T("parallel_slots_hint_tight");
+}
+
+function getRequiredParallelSlotsForGroupModal() {
+  return Math.min(4, Math.max(2, groupModalSelectedIds.length || 2));
+}
+
 function syncGroupParallelCheckbox() {
   const chk = $("gmParallelReplies");
   const rpt = $("gmRepliesPerTurn");
+  const warn = $("gmParallelSlotWarn");
+  const warnText = $("gmParallelSlotWarnText");
+  const btn = $("btnGmApplyParallelSlot");
+  const badge = $("gmParallelCostBadge");
   if (!chk || !rpt) return;
   chk.disabled = rpt.value === "one";
+
+  const reqNp = getRequiredParallelSlotsForGroupModal();
+  if (badge) {
+    badge.textContent = T("group_parallel_cost_badge", { extra: Math.max(1, reqNp - 1) });
+  }
+  if (!warn || !warnText || !btn) return;
+
+  const activeParallel = chk.checked && !chk.disabled;
+  if (!activeParallel) {
+    warn.classList.add("hidden");
+    return;
+  }
+  const cfgNp = Number((appState && appState.config && appState.config.runtime && appState.config.runtime.parallelSlots) || 1);
+  const running = Boolean(appState && (appState.llmRunning || appState.phase === "loading"));
+  const loadedNp = Number((appState && appState.loadedParallelSlots) || cfgNp);
+  btn.dataset.reqNp = String(reqNp);
+
+  if (cfgNp < reqNp) {
+    warn.classList.remove("hidden");
+    warnText.textContent = running
+      ? T("group_parallel_warn_enable_reload", { np: cfgNp, req: reqNp })
+      : T("group_parallel_warn_enable", { np: cfgNp, req: reqNp });
+    btn.textContent = running
+      ? T("group_parallel_btn_enable_reload", { req: reqNp })
+      : T("group_parallel_btn_enable", { req: reqNp });
+    btn.dataset.action = running ? "enable-reload" : "enable";
+  } else if (running && loadedNp > 0 && loadedNp < reqNp) {
+    warn.classList.remove("hidden");
+    warnText.textContent = T("group_parallel_warn_need_reload", { np: loadedNp, req: reqNp });
+    btn.textContent = T("group_parallel_btn_reload");
+    btn.dataset.action = "reload";
+  } else {
+    warn.classList.add("hidden");
+  }
 }
 
 async function openGroupChatModal(editChat = null) {
@@ -7223,6 +7313,36 @@ function bindEvents() {
     };
   }
   if ($("gmRepliesPerTurn")) $("gmRepliesPerTurn").onchange = () => syncGroupParallelCheckbox();
+  if ($("gmParallelReplies")) $("gmParallelReplies").onchange = () => syncGroupParallelCheckbox();
+  if ($("btnGmApplyParallelSlot")) {
+    $("btnGmApplyParallelSlot").onclick = async () => {
+      const btn = $("btnGmApplyParallelSlot");
+      const action = btn.dataset.action || "enable";
+      const targetNp = Math.min(4, Math.max(2, Number(btn.dataset.reqNp) || getRequiredParallelSlotsForGroupModal()));
+      const prevText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = T("model_loading");
+      try {
+        if (action === "enable" || action === "enable-reload") {
+          const nextSt = await window.heyst.saveConfig({
+            runtime: { parallelSlots: targetNp },
+            _saveProfile: true,
+          });
+          renderAppState(nextSt);
+        }
+        if (action === "enable-reload" || action === "reload") {
+          showToast("warn", T("group_parallel_np_auto_reloading", { req: targetNp }), 4000);
+          await window.heyst.startModel();
+        } else {
+          showToast("ok", T("group_parallel_np_enabled_ok", { req: targetNp }));
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevText;
+        syncGroupParallelCheckbox();
+      }
+    };
+  }
   if ($("btnSaveGroupModal")) {
     $("btnSaveGroupModal").onclick = async () => {
       if (groupModalSelectedIds.length < 2) {
@@ -7302,6 +7422,17 @@ function bindEvents() {
           await refreshCharactersAndChats(res.chat.characterId, res.chat.id);
           toggleShowcase(false);
           showToast("ok", T("js_0134"));
+        }
+        const curNp = Number((appState && appState.config && appState.config.runtime && appState.config.runtime.parallelSlots) || 1);
+        const reqNp = Math.min(4, Math.max(2, uniqueIds.length || 2));
+        if (payload.parallelReplies && curNp < reqNp) {
+          const wasRunning = Boolean(appState && (appState.llmRunning || appState.phase === "loading"));
+          const nextSt = await window.heyst.saveConfig({ runtime: { parallelSlots: reqNp }, _saveProfile: true });
+          renderAppState(nextSt);
+          showToast("warn", T("group_parallel_np_auto_reloading", { req: reqNp }), 4000);
+          if (wasRunning && nextSt && nextSt.modelExists) {
+            await window.heyst.startModel();
+          }
         }
       } finally {
         saveBtn.disabled = false;
@@ -7757,6 +7888,15 @@ function bindEvents() {
     $("cfgNgl").value = rec.runtime.gpuLayers;
     $("cfgThreads").value = rec.runtime.threads;
     $("cfgKv").value = rec.runtime.kvCacheQuant;
+    if ($("cfgParallelSlots")) {
+      $("cfgParallelSlots").value = String(rec.runtime.parallelSlots || 1);
+      const hint = $("parallelSlotsHint");
+      if (hint) {
+        if ((rec.maxSafeParallelSlots || 1) >= 4) hint.textContent = T("parallel_slots_hint_wide");
+        else if ((rec.maxSafeParallelSlots || 1) >= 2) hint.textContent = T("parallel_slots_hint_balanced");
+        else hint.textContent = T("parallel_slots_hint_tight");
+      }
+    }
     $("cfgFlashAttn").checked = Boolean(rec.runtime.flashAttn);
     syncEngineBackendUI();
     if ($("cfgChatTemplate")) {
@@ -7842,10 +7982,11 @@ function bindEvents() {
     const backendChanged = prevEffective !== nextEffective;
 
     if (backendChanged && wasActive) {
-      await window.heyst.stopModel();
       if (nextState.modelExists) {
         showToast("ok", T("toast_backend_reloading"), 3500);
         await window.heyst.startModel();
+      } else {
+        await window.heyst.stopModel();
       }
       return;
     }
@@ -7870,9 +8011,6 @@ function bindEvents() {
     renderAppState(nextState);
     await refreshLocalModels();
     showToast("ok", T("toast_settings_profile_reloading"), 2800);
-    if (wasActive) {
-      await window.heyst.stopModel();
-    }
     await window.heyst.startModel();
   };
 
