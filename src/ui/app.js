@@ -73,6 +73,7 @@ function hasOpenModal() {
     "charModal",
     "backupModal",
     "modelsModal",
+    "newChatModal",
     "groupChatModal",
     "updateModal",
   ];
@@ -678,6 +679,9 @@ function rerenderAllLocalizedUi() {
     renderGroupSelectedChips();
     renderGroupModalCharList();
   }
+  if ($("newChatModal") && !$("newChatModal").classList.contains("hidden")) {
+    renderNewChatModalCharList();
+  }
   if ($("charModal") && !$("charModal").classList.contains("hidden")) {
     refreshCharBgUI();
   }
@@ -1086,6 +1090,35 @@ function getPackPortraitUrl(pack) {
     return Presets.getSvgAvatarDataUrl(pack.visuals.avatarFallbackSvg);
   }
   return "";
+}
+
+function renderPackCircleAvatar(el, pack, fallbackName) {
+  if (!el) return;
+  el.innerHTML = "";
+  const name = fallbackName || (pack && pack.name) || "?";
+  el.style.background = (pack && pack.color) || "var(--accent)";
+  const vis = (pack && pack.visuals) || {};
+  const thumbUrl = vis.avatarThumbUrl || "";
+  const srcUrl = thumbUrl || getPackPortraitUrl(pack);
+  if (srcUrl) {
+    const img = document.createElement("img");
+    img.className = "avatar-img";
+    img.src = srcUrl;
+    img.alt = name;
+    if (!thumbUrl) {
+      const crop = vis.avatarCrop || {};
+      const fx = Number.isFinite(Number(crop.x)) ? Number(crop.x) : 50;
+      const fy = Number.isFinite(Number(crop.y)) ? Number(crop.y) : 24;
+      img.style.objectPosition = `${fx}% ${fy}%`;
+    }
+    img.onerror = () => {
+      el.innerHTML = "";
+      el.textContent = name.slice(0, 1).toUpperCase();
+    };
+    el.appendChild(img);
+  } else {
+    el.textContent = name.slice(0, 1).toUpperCase();
+  }
 }
 
 async function refreshRoleplayPacks() {
@@ -1644,8 +1677,9 @@ function renderShowcase() {
       await window.heyst.deleteCharacter(c.id);
       await removeRecentCharacter(c.id);
       if (activeCharacter && activeCharacter.id === c.id) activeCharacter = null;
-      if (activeChat && activeChat.characterId === c.id) {
+      if (activeChat && (activeChat.characterId === c.id || (activeChat.isGroup && Array.isArray(activeChat.characterIds) && activeChat.characterIds.includes(c.id)))) {
         activeChat = null;
+        activeCharacter = null;
         await window.heyst.saveConfig({ lastChatId: "" });
       }
       await refreshRoleplayPacks();
@@ -2566,6 +2600,9 @@ let groupModalSelectedIds = [];
 let groupModalTab = "mine"; // "mine" | "packs"
 let groupModalPackLang = "tr"; // "tr" | "en"
 let returnToGroupModalOnCharSave = false;
+let newChatModalTab = "mine"; // "mine" | "packs"
+let newChatSelectedKey = "";
+let returnToNewChatModalOnCharSave = false;
 let selectedGroupManualSpeakerId = "";
 let pendingGroupQueue = [];
 
@@ -3185,16 +3222,7 @@ function renderGroupModalCharList() {
     av.className = "mini-avatar";
     av.style.width = "30px";
     av.style.height = "30px";
-    av.style.background = pack.color || "var(--accent)";
-    const pUrl = getPackPortraitUrl(pack);
-    if (pUrl) {
-      const img = document.createElement("img");
-      img.src = pUrl;
-      img.alt = loc.name || "";
-      av.appendChild(img);
-    } else {
-      av.textContent = (loc.name || "?").slice(0, 1).toUpperCase();
-    }
+    renderPackCircleAvatar(av, pack, loc.name || pack.id);
 
     const info = document.createElement("div");
     info.className = "opt-info";
@@ -3218,6 +3246,166 @@ function renderGroupModalCharList() {
       }
     };
     box.appendChild(btn);
+  }
+}
+
+function renderNewChatModalCharList() {
+  const box = $("ncCharList");
+  const tabMine = $("ncTabMine");
+  const tabPacks = $("ncTabPacks");
+  if (tabMine) tabMine.classList.toggle("active", newChatModalTab === "mine");
+  if (tabPacks) tabPacks.classList.toggle("active", newChatModalTab === "packs");
+  if (!box) return;
+  box.innerHTML = "";
+
+  const rawQ = ($("ncSearch") ? $("ncSearch").value : "").trim();
+  const qLower = rawQ.toLowerCase();
+  const qTr = rawQ.toLocaleLowerCase("tr-TR");
+  const matches = (parts) => {
+    if (!rawQ) return true;
+    const hay = parts.filter(Boolean).join(" ");
+    return hay.toLowerCase().includes(qLower) || hay.toLocaleLowerCase("tr-TR").includes(qTr);
+  };
+
+  if (newChatModalTab === "mine") {
+    const userChars = characters
+      .filter((c) => !c.isPackInstance)
+      .filter((c) => matches([c.name, c.tagline, Array.isArray(c.tags) ? c.tags.join(" ") : ""]));
+    if (!userChars.length) {
+      const empty = document.createElement("div");
+      empty.className = "group-char-empty";
+      empty.textContent = rawQ ? T("chat_no_match") : T("js_0047");
+      box.appendChild(empty);
+      return;
+    }
+    for (const c of userChars) {
+      const isSelected = newChatSelectedKey === c.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "group-char-option" + (isSelected ? " selected" : "");
+
+      const av = document.createElement("span");
+      av.className = "mini-avatar";
+      av.style.width = "30px";
+      av.style.height = "30px";
+      renderAvatarElement(av, c);
+
+      const info = document.createElement("div");
+      info.className = "opt-info";
+      info.innerHTML = `<div class="opt-name">${escapeHtml(c.name || T("char_default_label"))}</div><div class="opt-tag">${escapeHtml(c.tagline || T("char_default_label"))}</div>`;
+
+      btn.append(av, info);
+      btn.onclick = () => {
+        newChatSelectedKey = c.id;
+        renderNewChatModalCharList();
+      };
+      btn.ondblclick = () => {
+        newChatSelectedKey = c.id;
+        confirmStartNewChat();
+      };
+      box.appendChild(btn);
+    }
+    return;
+  }
+
+  const packLang = getEffectiveAppLang() === "tr" ? "tr" : "en";
+  const visiblePacks = roleplayPacks.filter((pack) => {
+    const loc = (pack.locales && pack.locales[packLang]) || (pack.locales && pack.locales.tr) || {};
+    return matches([loc.name, loc.tagline, pack.categoryLabel, Array.isArray(pack.tags) ? pack.tags.join(" ") : ""]);
+  });
+  if (!visiblePacks.length) {
+    const empty = document.createElement("div");
+    empty.className = "group-char-empty";
+    empty.textContent = rawQ ? T("chat_no_match") : T("js_0048");
+    box.appendChild(empty);
+    return;
+  }
+  for (const pack of visiblePacks) {
+    const selKey = `pack:${pack.id}:${packLang}`;
+    const isSelected = newChatSelectedKey === selKey || newChatSelectedKey.startsWith(`pack:${pack.id}:`);
+    const loc = (pack.locales && pack.locales[packLang]) || (pack.locales && pack.locales.tr) || {};
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "group-char-option" + (isSelected ? " selected" : "");
+
+    const av = document.createElement("span");
+    av.className = "mini-avatar";
+    av.style.width = "30px";
+    av.style.height = "30px";
+    renderPackCircleAvatar(av, pack, loc.name || pack.id);
+
+    const info = document.createElement("div");
+    info.className = "opt-info";
+    info.innerHTML = `<div class="opt-name">${escapeHtml(loc.name || pack.id)} <span class="group-badge">${escapeHtml(T("pack_ready_badge"))}</span></div><div class="opt-tag">${escapeHtml(loc.tagline || pack.categoryLabel || "")}</div>`;
+
+    btn.append(av, info);
+    btn.onclick = () => {
+      newChatSelectedKey = selKey;
+      renderNewChatModalCharList();
+    };
+    btn.ondblclick = () => {
+      newChatSelectedKey = selKey;
+      confirmStartNewChat();
+    };
+    box.appendChild(btn);
+  }
+}
+
+function openNewChatModal() {
+  if ($("ncTitle")) $("ncTitle").value = "";
+  if ($("ncSearch")) $("ncSearch").value = "";
+  const userChars = characters.filter((c) => !c.isPackInstance);
+  newChatModalTab = userChars.length > 0 ? "mine" : "packs";
+  if (activeCharacter && !activeCharacter.isPackInstance && userChars.some((c) => c.id === activeCharacter.id)) {
+    newChatSelectedKey = activeCharacter.id;
+  } else {
+    newChatSelectedKey = "";
+  }
+  renderNewChatModalCharList();
+  if ($("newChatModal")) $("newChatModal").classList.remove("hidden");
+  if ($("ncSearch")) setTimeout(() => $("ncSearch").focus(), 40);
+}
+
+async function confirmStartNewChat() {
+  if (isChatBusy()) return;
+  if (!newChatSelectedKey) {
+    return showToast("warn", T("new_chat_select_warn"));
+  }
+  const title = ($("ncTitle") ? $("ncTitle").value : "").trim();
+  const startBtn = $("btnStartNewChat");
+  if (startBtn) startBtn.disabled = true;
+  try {
+    if (newChatSelectedKey.startsWith("pack:")) {
+      const [, packId] = newChatSelectedKey.split(":");
+      const pack = roleplayPacks.find((p) => p.id === packId);
+      const thumbDataUrl = await computePackThumbDataUrl(pack);
+      const res = await window.heyst.installRoleplayPack({
+        packId,
+        lang: "en",
+        startChat: true,
+        saveToLibrary: false,
+        thumbDataUrl,
+        title,
+      });
+      if (!res || !res.ok || !res.chat || !res.character) {
+        return showToast("err", (res && res.error) || T("js_0129"), 3800);
+      }
+      if ($("newChatModal")) $("newChatModal").classList.add("hidden");
+      await refreshRoleplayPacks();
+      await touchRecentCharacter(res.character.id);
+      await refreshCharactersAndChats(res.character.id, res.chat.id);
+      toggleShowcase(false);
+    } else {
+      const ch = await window.heyst.createChat(newChatSelectedKey, { title });
+      if ($("newChatModal")) $("newChatModal").classList.add("hidden");
+      await touchRecentCharacter(newChatSelectedKey);
+      await window.heyst.saveConfig({ lastCharacterId: newChatSelectedKey, lastChatId: ch.id });
+      await refreshCharactersAndChats(newChatSelectedKey, ch.id);
+      toggleShowcase(false);
+    }
+  } finally {
+    if (startBtn) startBtn.disabled = false;
   }
 }
 
@@ -3264,6 +3452,8 @@ function syncChatEmptyState() {
   if ($("chatEmptyState")) $("chatEmptyState").classList.toggle("hidden", hasChat);
   if ($("chatActiveWrap")) $("chatActiveWrap").classList.toggle("hidden", !hasChat);
   if (!hasChat) {
+    if ($("messageList")) $("messageList").innerHTML = "";
+    closeMsgSearch();
     renderGroupSpeakerBar();
     renderChatStageBackground();
   }
@@ -3395,7 +3585,7 @@ function renderChatList() {
   }
 
   if (!filtered.length) {
-    list.innerHTML = `<div class="muted" style="font-size:11.5px;padding:8px">${escapeHtml(query ? T("chat_no_match") : T("chat_no_history"))}</div>`;
+    list.innerHTML = `<div class="muted" style="font-size:11.5px;padding:8px">${escapeHtml(rawQuery ? T("chat_no_match") : T("chat_no_history"))}</div>`;
     return;
   }
 
@@ -3443,6 +3633,59 @@ function renderChatList() {
 
     main.append(av, textWrap);
 
+    const actions = document.createElement("div");
+    actions.className = "nav-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.className = "nav-edit";
+    editBtn.innerHTML = Icons ? Icons.svg("edit", 11) : "✎";
+    editBtn.title = T("chat_rename_title");
+    const beginRename = (e) => {
+      e.stopPropagation();
+      if (item.querySelector(".nav-rename-input")) return;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "nav-rename-input";
+      inp.value = ch.title || "";
+      inp.maxLength = 120;
+      let done = false;
+      const finish = async (save) => {
+        if (done) return;
+        done = true;
+        const nextTitle = inp.value.trim();
+        if (save && nextTitle && nextTitle !== (ch.title || "")) {
+          const updated = await window.heyst.renameChat(ch.id, nextTitle);
+          if (updated) {
+            ch.title = updated.title;
+            if (activeChat && activeChat.id === ch.id) {
+              activeChat.title = updated.title;
+              renderChatHeader();
+            }
+            showToast("ok", T("chat_renamed_toast"));
+          }
+        }
+        renderChatList();
+      };
+      inp.onclick = (ev) => ev.stopPropagation();
+      inp.ondblclick = (ev) => ev.stopPropagation();
+      inp.onkeydown = (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          finish(true);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          finish(false);
+        }
+      };
+      inp.onblur = () => finish(true);
+      lbl.replaceWith(inp);
+      inp.focus();
+      inp.select();
+    };
+    editBtn.onclick = beginRename;
+    lbl.ondblclick = beginRename;
+
     const del = document.createElement("button");
     del.className = "nav-del";
     del.innerHTML = Icons ? Icons.svg("close", 12) : "✕";
@@ -3461,8 +3704,9 @@ function renderChatList() {
       showToast("ok", T("toast_chat_deleted"));
     };
 
+    actions.append(editBtn, del);
     item.appendChild(main);
-    item.appendChild(del);
+    item.appendChild(actions);
     item.onclick = async () => {
       if (isChatBusy()) return;
       pendingGroupQueue = [];
@@ -5452,6 +5696,7 @@ function bindEvents() {
       "charModal",
       "backupModal",
       "modelsModal",
+      "newChatModal",
       "groupChatModal",
       "updateModal",
     ];
@@ -5459,7 +5704,10 @@ function bindEvents() {
       const el = $(id);
       if (el && !el.classList.contains("hidden")) {
         if (id === "avatarCropModal") $("btnCropCancel").click();
-        else if (id === "groupChatModal") {
+        else if (id === "newChatModal") {
+          el.classList.add("hidden");
+          returnToNewChatModalOnCharSave = false;
+        } else if (id === "groupChatModal") {
           el.classList.add("hidden");
           editingGroupChatId = "";
           returnToGroupModalOnCharSave = false;
@@ -5803,18 +6051,38 @@ function bindEvents() {
   };
 
   // Sohbet & Karakter
-  $("btnNewChat").onclick = async () => {
+  $("btnNewChat").onclick = () => {
     if (isChatBusy()) return;
-    if (!activeCharacter) {
-      toggleShowcase(true);
-      return showToast("ok", T("js_0126"));
-    }
-    const ch = await window.heyst.createChat(activeCharacter.id);
-    await touchRecentCharacter(activeCharacter.id);
-    await window.heyst.saveConfig({ lastCharacterId: activeCharacter.id, lastChatId: ch.id });
-    await refreshCharactersAndChats(activeCharacter.id, ch.id);
-    toggleShowcase(false);
+    openNewChatModal();
   };
+
+  if ($("btnNewChatCreateChar")) {
+    $("btnNewChatCreateChar").onclick = () => {
+      returnToNewChatModalOnCharSave = true;
+      if ($("newChatModal")) $("newChatModal").classList.add("hidden");
+      openCharModal(null);
+    };
+  }
+  const closeNewChatModal = () => {
+    if ($("newChatModal")) $("newChatModal").classList.add("hidden");
+    returnToNewChatModalOnCharSave = false;
+  };
+  if ($("btnCloseNewChatModal")) $("btnCloseNewChatModal").onclick = closeNewChatModal;
+  if ($("btnCancelNewChatModal")) $("btnCancelNewChatModal").onclick = closeNewChatModal;
+  if ($("btnStartNewChat")) $("btnStartNewChat").onclick = () => confirmStartNewChat();
+  if ($("ncTabMine")) {
+    $("ncTabMine").onclick = () => {
+      newChatModalTab = "mine";
+      renderNewChatModalCharList();
+    };
+  }
+  if ($("ncTabPacks")) {
+    $("ncTabPacks").onclick = () => {
+      newChatModalTab = "packs";
+      renderNewChatModalCharList();
+    };
+  }
+  if ($("ncSearch")) $("ncSearch").oninput = () => renderNewChatModalCharList();
 
   if ($("btnNewGroupChat")) {
     $("btnNewGroupChat").onclick = () => {
@@ -6022,7 +6290,7 @@ function bindEvents() {
     await applyCroppedAvatar("char", res.dataUrl, charAvatarDraft.avatar, charAvatarDraft.avatarCrop);
   };
   $("btnClearCharAvatar").onclick = () => {
-    charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
+    charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null, color: charAvatarDraft.color || "" };
     $("ceAvatar").value = "";
     $("ceAvatarThumb").value = "";
     updateCharAvatarPreviews();
@@ -6033,12 +6301,16 @@ function bindEvents() {
   $("btnCloseChar").onclick = () => {
     $("charModal").classList.add("hidden");
     returnToGroupModalOnCharSave = false;
+    returnToNewChatModalOnCharSave = false;
   };
   $("btnCancelChar").onclick = () => {
     $("charModal").classList.add("hidden");
     if (returnToGroupModalOnCharSave) {
       returnToGroupModalOnCharSave = false;
       $("groupChatModal").classList.remove("hidden");
+    } else if (returnToNewChatModalOnCharSave) {
+      returnToNewChatModalOnCharSave = false;
+      if ($("newChatModal")) $("newChatModal").classList.remove("hidden");
     }
   };
 
@@ -6133,6 +6405,12 @@ function bindEvents() {
       groupModalTab = "mine";
       renderGroupModalCharList();
       $("groupChatModal").classList.remove("hidden");
+    } else if (returnToNewChatModalOnCharSave) {
+      returnToNewChatModalOnCharSave = false;
+      newChatModalTab = "mine";
+      newChatSelectedKey = saved.id;
+      renderNewChatModalCharList();
+      if ($("newChatModal")) $("newChatModal").classList.remove("hidden");
     }
     showToast("ok", forkFromPackInstance ? T("js_0142", { v0: saved.name }) : T("toast_char_saved", { name: saved.name }));
   };
@@ -6144,8 +6422,9 @@ function bindEvents() {
     $("charModal").classList.add("hidden");
     await removeRecentCharacter(id);
     if (activeCharacter && activeCharacter.id === id) activeCharacter = null;
-    if (activeChat && activeChat.characterId === id) {
+    if (activeChat && (activeChat.characterId === id || (activeChat.isGroup && Array.isArray(activeChat.characterIds) && activeChat.characterIds.includes(id)))) {
       activeChat = null;
+      activeCharacter = null;
       await window.heyst.saveConfig({ lastChatId: "" });
     }
     await refreshCharactersAndChats(null, activeChat ? activeChat.id : null);

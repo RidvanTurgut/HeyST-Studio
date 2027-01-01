@@ -1,6 +1,6 @@
 {
   "name": "heyst-studio",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Kendi yerel yapay zekâ (GGUF) modellerinizle çalışan, çevrimdışı rol yapma uygulaması",
   "author": "Ridvan Turgut",
   "homepage": "https://github.com/RidvanTurgut/HeyST-Studio",

@@ -519,8 +519,25 @@ body.zen-mode .zen-exit-btn { display: inline-flex !important; }
   cursor: pointer; padding: 3px; border-radius: 4px;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.nav-item:hover .nav-del { opacity: 1; }
+.nav-item:hover .nav-del, .nav-item:hover .nav-edit, .nav-item.active .nav-edit:focus-visible { opacity: 1; }
 .nav-del:hover { color: var(--err); background: rgba(255,107,107,.12); }
+.nav-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.nav-edit {
+  opacity: 0; background: none; border: none; color: var(--muted);
+  cursor: pointer; padding: 3px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.nav-edit:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.nav-rename-input {
+  width: 100%; font-size: 12.5px; padding: 2px 6px;
+  background: var(--surface-deep); color: var(--text);
+  border: 1px solid var(--accent); border-radius: 5px; outline: none;
+}
+.nc-search-input {
+  width: 185px; max-width: 50%; padding: 4px 8px; font-size: 12px;
+  background: var(--surface-deep); color: var(--text);
+  border: 1px solid var(--border); border-radius: 7px;
+}
 
 /* --- 1:1 Dairesel Avatarlar (Sohbet, Baslik, Sol Panel, Persona) --- */
 .mini-avatar {
@@ -537,6 +554,7 @@ body.zen-mode .zen-exit-btn { display: inline-flex !important; }
 }
 .avatar.lg { width: 58px; height: 58px; font-size: 22px; }
 .avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini-avatar img, .avatar img, .msg-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .msg-avatar {
   width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700;
   font-size: 12px; display: inline-flex; align-items: center; justify-content: center;

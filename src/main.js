@@ -505,10 +505,20 @@ function registerIpc() {
   ipcMain.handle("store:delete-character", guard((id) => store.deleteCharacter(id)));
   ipcMain.handle("store:list-chats", guard((charId) => store.listChats(charId)));
   ipcMain.handle("store:get-chat", guard((chatId) => store.getChat(chatId)));
-  ipcMain.handle("store:create-chat", guard((charId) => store.createChat(charId, getActiveUserName(), { translation: llm.config.translation })));
+  ipcMain.handle("store:create-chat", guard((charId, opts = {}) => {
+    const safeOpts = opts && typeof opts === "object" ? opts : {};
+    return store.createChat(charId, getActiveUserName(), {
+      translation: llm.config.translation,
+      lang: getUiLang(),
+      title: safeOpts.title || "",
+    });
+  }));
   ipcMain.handle("store:create-group-chat", guard((opts) => {
     try {
-      const chat = store.createGroupChat(opts, getActiveUserName(), { translation: llm.config.translation });
+      const chat = store.createGroupChat(opts, getActiveUserName(), {
+        translation: llm.config.translation,
+        lang: getUiLang(),
+      });
       return { ok: true, chat };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
@@ -523,8 +533,9 @@ function registerIpc() {
     }
   }));
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
+  ipcMain.handle("store:rename-chat", guard((chatId, title) => store.renameChat(chatId, title)));
   ipcMain.handle("store:delete-chat", guard((chatId) => store.deleteChat(chatId)));
-  ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex)));
+  ipcMain.handle("store:branch-chat", guard((chatId, upToIndex) => store.branchChat(chatId, upToIndex, { lang: getUiLang() })));
   ipcMain.handle("store:export-chat", guard(async (chatId) => {
     const chat = store.getChat(chatId);
     if (!chat) return { ok: false, error: tMain(getUiLang(), "main_0001") };
@@ -795,6 +806,8 @@ function cleanupOldOverrideMedia(oldOv) {
       if (startChat) {
         chat = store.createChat(savedChar.id, getActiveUserName(), {
           translation: llm.config.translation,
+          lang: getUiLang(),
+          title: (opts && opts.title) || "",
         });
         const prevRecent = Array.isArray(llm.config.recentCharacterIds)
           ? llm.config.recentCharacterIds

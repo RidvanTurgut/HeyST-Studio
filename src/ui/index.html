@@ -1583,6 +1583,43 @@
     </div>
   </div>
 
+  <!-- Yeni Sohbet (Karakter Sec) Modali -->
+  <div id="newChatModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:580px">
+      <div class="modal-head">
+        <h3 id="newChatModalTitle" data-i18n="newChat">Yeni Sohbet</h3>
+        <button id="btnCloseNewChatModal" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label data-i18n-html="new_chat_title_label">Sohbet Başlığı <span class="muted">(opsiyonel)</span></label>
+          <input id="ncTitle" type="text" placeholder="Örn: Gece Yarısı Sohbeti (boşsa otomatik adlandırılır)" data-i18n-placeholder="new_chat_title_ph" />
+        </div>
+        <div class="field" style="margin-top:10px">
+          <div class="group-picker-head">
+            <label data-i18n="new_chat_pick_char">Karakter Seçin</label>
+            <button id="btnNewChatCreateChar" type="button" class="btn sm icon-btn">
+              <span data-icon="plus" data-size="12"></span>
+              <span data-i18n="ui_0081">Yeni Karakter</span>
+            </button>
+          </div>
+          <div class="group-picker-tabs">
+            <button id="ncTabMine" type="button" class="group-picker-tab active" data-i18n="ui_0086">Karakterlerim</button>
+            <button id="ncTabPacks" type="button" class="group-picker-tab" data-i18n="ui_0300">Hazır Karakterler</button>
+            <div style="flex:1"></div>
+            <input id="ncSearch" type="text" class="nc-search-input" placeholder="Karakter ara..." data-i18n-placeholder="new_chat_search_ph" />
+          </div>
+          <div id="ncCharList" class="group-char-picker" style="max-height:280px"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelNewChatModal" type="button" class="btn" data-i18n="cancel">İptal</button>
+        <div style="flex:1"></div>
+        <button id="btnStartNewChat" type="button" class="btn primary" data-i18n="new_chat_start_btn">Sohbeti Başlat</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Grup Sohbeti Olustur / Duzenle Modali -->
   <div id="groupChatModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:600px">

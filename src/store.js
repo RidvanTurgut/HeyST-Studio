@@ -902,7 +902,7 @@ class Store {
           characterId: data.characterId,
           isGroup,
           characterIds: isGroup ? charIds : [],
-          title: data.title || "Yeni Sohbet",
+          title: data.title || "",
           messageCount: Array.isArray(data.messages) ? data.messages.length : 0,
           updatedAt: data.updatedAt || data.createdAt || 0,
         });
@@ -1000,12 +1000,15 @@ class Store {
           }
         : defaultAuthorsNote();
 
+    const lang = opts && opts.lang ? opts.lang : "en";
+    const customTitle = opts && opts.title ? String(opts.title).trim().slice(0, 120) : "";
+    const newChatLbl = tMain(lang, "newChat");
     const chat = {
       id: newId("chat"),
       characterId: char ? char.id : "",
       isGroup: false,
       characterIds: [],
-      title: char ? `${char.name} — Yeni Sohbet` : "Yeni Sohbet",
+      title: customTitle || (char ? `${char.name} — ${newChatLbl}` : newChatLbl),
       authorsNote: chatAuthorsNote,
       memorySummary: defaultMemorySummary(),
       messages,
@@ -1031,7 +1034,9 @@ class Store {
 
     const firstChar = chars[0];
     const names = chars.map((c) => c.name || "Karakter");
-    const title = String(input.title || "").trim() || `${names.join(", ")} — Grup Sohbeti`;
+    const lang = opts && opts.lang ? opts.lang : "en";
+    const groupLbl = tMain(lang, "groupChat");
+    const title = String(input.title || "").trim().slice(0, 120) || `${names.join(", ")} — ${groupLbl}`;
     const groupSettings = sanitizeGroupSettings(
       {
         turnOrder: input.turnOrder || "natural",
@@ -1107,9 +1112,11 @@ class Store {
     return this.saveChat(updated);
   }
 
-  branchChat(chatId, upToIndex) {
+  branchChat(chatId, upToIndex, opts = {}) {
     const src = this.getChat(chatId);
     if (!src) throw new Error(tMain("en", "store_branch_not_found"));
+    const lang = opts && opts.lang ? opts.lang : "en";
+    const branchLbl = tMain(lang, "chat_branch_suffix");
     const parsedIdx = Number(upToIndex);
     const safeIdx = Number.isFinite(parsedIdx) ? Math.trunc(parsedIdx) : src.messages.length - 1;
     const maxIdx = src.messages.length > 0 ? Math.max(0, Math.min(src.messages.length - 1, safeIdx)) : -1;
@@ -1121,7 +1128,9 @@ class Store {
           }))
         : [];
 
-    const baseTitle = String(src.title || "Sohbet").replace(/\s*\(Dal(?:\s+\d+)?\)\s*$/i, "").trim();
+    const baseTitle = String(src.title || tMain(lang, "chat_default_label"))
+      .replace(/\s*\((?:Dal|Branch|Zweig|Rama|Branche|Ramo|Ветка|分支|分岐|분기)(?:\s+\d+)?\)\s*$/i, "")
+      .trim();
     const now = Date.now();
     const branched = {
       id: newId("chat"),
@@ -1129,7 +1138,7 @@ class Store {
       isGroup: Boolean(src.isGroup),
       characterIds: src.isGroup ? [...(src.characterIds || [])] : [],
       groupSettings: src.isGroup ? { ...(src.groupSettings || defaultGroupSettings()) } : undefined,
-      title: `${baseTitle} (Dal)`,
+      title: `${baseTitle} (${branchLbl})`,
       branchedFrom: src.id,
       authorsNote: { ...(src.authorsNote || defaultAuthorsNote()) },
       memorySummary: { ...(src.memorySummary || defaultMemorySummary()) },
@@ -1140,6 +1149,15 @@ class Store {
 
     writeJsonAtomic(this._chatPath(branched.id), branched);
     return this._normalizeChat(branched);
+  }
+
+  renameChat(chatId, nextTitle) {
+    const chat = this.getChat(chatId);
+    if (!chat) return null;
+    const clean = String(nextTitle || "").trim().slice(0, 120);
+    if (!clean) return chat;
+    chat.title = clean;
+    return this.saveChat(chat);
   }
 
   saveChat(chat) {
