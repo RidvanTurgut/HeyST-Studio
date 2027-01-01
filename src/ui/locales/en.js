@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ CPU mode is significantly slower than GPU (especially on 7B+ models). Smaller models (3B–4B) are recommended for smoother speed.",
   "group_parallel_label": "Simultaneous Parallel Replies (Single Model)",
   "group_parallel_hint": "Selected characters react to your message simultaneously in parallel (uses no extra VRAM). They won't see each other's replies in that turn; leave off for back-and-forth banter.",
-  "backend_pill_title": "Engine Backend — click to change"
+  "backend_pill_title": "Engine Backend — click to change",
+  "stop_mem_btn": "Free Memory",
+  "stop_mem_title": "Stop all models and free VRAM/RAM",
+  "tray_stop_mem": "Stop LLM (Free Memory)",
+  "group_models_title": "Per-Character Model & Backend",
+  "group_models_reset": "Reset to Default",
+  "group_model_default": "Default (Active Model)",
+  "group_backend_default": "Default Backend",
+  "group_mem_single": "All characters share a single model (0 extra memory).",
+  "group_mem_summary": "{count} unique models · Est. GPU: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} unique models · Est. RAM: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · CPU RAM: ~{ramGb} GB"
 };
 });

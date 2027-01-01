@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("heyst", {
   saveConfig: (partial) => ipcRenderer.invoke("app:save-config", partial),
   startModel: (modelPath) => ipcRenderer.invoke("llm:start", modelPath),
   stopModel: () => ipcRenderer.invoke("llm:stop"),
+  syncGroupSlots: (chatId) => ipcRenderer.invoke("llm:sync-group-slots", chatId),
   countTokens: (text) => ipcRenderer.invoke("llm:tokenize", text),
   onStateChange: (cb) => listen("app:state", cb),
 

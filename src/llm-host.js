@@ -675,6 +675,9 @@ class LlmHost extends EventEmitter {
     this.isQuitting = false;
     this.activeAbortControllers = new Map();
     this._startPromise = null;
+    this.extraSlots = new Map(); // slotId -> slot state
+    this.slotStates = {};
+    this.extraSlotSeq = 1;
 
     this.state = {
       phase: "idle", // idle | loading | ready | error
@@ -759,9 +762,12 @@ class LlmHost extends EventEmitter {
     };
   }
 
-  _resolveBackendPlan(gpuInfo) {
+  _resolveBackendPlan(gpuInfo, overrideBackend = "") {
     const lang = this._getUiLang();
-    const requested = (this.config && this.config.runtime && this.config.runtime.engineBackend) || "auto";
+    const requested =
+      overrideBackend ||
+      (this.config && this.config.runtime && this.config.runtime.engineBackend) ||
+      "auto";
     const b = (this.paths && this.paths.engineBackends) || {
       cuda: (this.paths && this.paths.bundledEngineExe) || "",
       vulkan: "",
@@ -818,12 +824,352 @@ class LlmHost extends EventEmitter {
     return { ok: true, backend, exe, deviceArg, deviceLabel };
   }
 
+  _getSlotKey(resolvedModelPath, backend) {
+    return `${String(resolvedModelPath || "").toLowerCase()}::${String(backend || "")}`;
+  }
+
+  async _findFreePortExcluding(preferredPort, usedPorts = new Set()) {
+    const base = Number(preferredPort) || 8080;
+    for (let offset = 0; offset <= 20; offset++) {
+      const cand = base + offset;
+      if (cand > 65535 || usedPorts.has(cand)) continue;
+      if (!(await isPortInUse(cand))) return cand;
+    }
+    return getFreePort();
+  }
+
+  async _stopPrimaryOnly() {
+    this.startupToken++;
+    await this._sendSupervisor({ type: "stop-llm", slotId: "primary" });
+    this.state.phase = "idle";
+    this.state.llmRunning = false;
+    this.state.llmPid = 0;
+    this.state.activeBackend = "";
+    this.state.activeDeviceLabel = "";
+    this.state.loadedModelPath = "";
+    this.state.loadedModelName = "";
+    this.state.errorDetail = "";
+    this.state.errorCode = "";
+    this._emitChange();
+  }
+
+  async _stopExtraSlot(slotId) {
+    const slot = this.extraSlots.get(slotId);
+    if (!slot) return;
+    this.extraSlots.delete(slotId);
+    await this._sendSupervisor({ type: "stop-llm", slotId });
+    this._emitChange();
+  }
+
+  async stopAllExtraSlots() {
+    const ids = [...this.extraSlots.keys()];
+    if (ids.length === 0) return;
+    await Promise.all(ids.map((id) => this._stopExtraSlot(id)));
+  }
+
+  async syncGroupSlots(keepAssignments = []) {
+    if (this.extraSlots.size === 0) return { ok: true, stopped: 0 };
+    const keepKeys = new Set();
+    const list = Array.isArray(keepAssignments) ? keepAssignments : [];
+    const gpuInfo = list.length && this.getGpuInfoFn ? await this.getGpuInfoFn().catch(() => null) : null;
+    for (const a of list) {
+      if (!a || (!a.modelPath && !a.backend)) continue;
+      const resolved = a.modelPath
+        ? resolveStoredPath(a.modelPath, this.paths.appRoot)
+        : (this.config.lastModelPath ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot) : "");
+      if (!resolved) continue;
+      const plan = this._resolveBackendPlan(gpuInfo, a.backend || "");
+      if (plan.ok) {
+        keepKeys.add(this._getSlotKey(resolved, plan.backend));
+      }
+    }
+    let stopped = 0;
+    for (const [sid, slot] of [...this.extraSlots.entries()]) {
+      if (!keepKeys.has(slot.slotKey)) {
+        await this._stopExtraSlot(sid);
+        stopped += 1;
+      }
+    }
+    return { ok: true, stopped };
+  }
+
+  async ensureTargetSlot(override = null) {
+    const hasOverride = Boolean(override && (override.modelPath || override.backend));
+    if (!hasOverride) {
+      if (this.state.phase !== "ready" || !this.state.llmRunning) {
+        if (!this._startPromise) {
+          this._startPromise = this.startModel().finally(() => {
+            this._startPromise = null;
+          });
+        }
+        const startRes = await this._startPromise;
+        if (!startRes || !startRes.ok) {
+          return { ok: false, error: (startRes && startRes.error) || tMain(this._getUiLang(), "llm_model_load_failed") };
+        }
+      }
+      return {
+        ok: true,
+        isPrimary: true,
+        slotId: "primary",
+        port: this.state.activePort,
+        modelName: this.state.loadedModelName,
+        backend: this.state.activeBackend,
+        runtime: this.config.runtime,
+        sampling: this.config.sampling,
+      };
+    }
+
+    const resolvedModel = override.modelPath
+      ? resolveStoredPath(override.modelPath, this.paths.appRoot)
+      : (this.config.lastModelPath ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot) : "");
+    if (!isFile(resolvedModel)) {
+      return { ok: false, error: tMain(this._getUiLang(), "llm_model_file_missing") };
+    }
+
+    const gpuInfo = this.getGpuInfoFn ? await this.getGpuInfoFn().catch(() => null) : null;
+    const plan = this._resolveBackendPlan(gpuInfo, override.backend || "");
+    if (!plan.ok) {
+      return { ok: false, error: plan.error };
+    }
+
+    const slotKey = this._getSlotKey(resolvedModel, plan.backend);
+
+    // Ana slot zaten ayni model ve backend'le hazirsa dogrudan paylas
+    const primaryResolved = this.state.loadedModelPath
+      ? resolveStoredPath(this.state.loadedModelPath, this.paths.appRoot)
+      : "";
+    if (
+      this.state.phase === "ready" &&
+      this.state.llmRunning &&
+      primaryResolved &&
+      primaryResolved.toLowerCase() === resolvedModel.toLowerCase() &&
+      this.state.activeBackend === plan.backend
+    ) {
+      return {
+        ok: true,
+        isPrimary: true,
+        slotId: "primary",
+        port: this.state.activePort,
+        modelName: this.state.loadedModelName,
+        backend: this.state.activeBackend,
+        runtime: this.config.runtime,
+        sampling: this.config.sampling,
+      };
+    }
+
+    // Gruptaki hicbir karakter ana modeli kullanmiyorsa ve her iki taraf da GPU'daysa ana modeli bosalt (VRAM koruma)
+    if (
+      Array.isArray(override.groupAssignments) &&
+      this.state.llmRunning &&
+      this.state.activeBackend !== "cpu" &&
+      plan.backend !== "cpu" &&
+      primaryResolved
+    ) {
+      const primaryKey = this._getSlotKey(primaryResolved, this.state.activeBackend);
+      const primaryUsedByGroup = override.groupAssignments.some((ga) => {
+        if (!ga || (!ga.modelPath && !ga.backend)) return true;
+        const gModel = ga.modelPath
+          ? resolveStoredPath(ga.modelPath, this.paths.appRoot)
+          : (this.config.lastModelPath ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot) : "");
+        const gPlan = this._resolveBackendPlan(gpuInfo, ga.backend || "");
+        return Boolean(gModel && gPlan.ok && this._getSlotKey(gModel, gPlan.backend) === primaryKey);
+      });
+      if (!primaryUsedByGroup) {
+        this.log(`Grup coklu-model: kullanilmayan ana GPU modeli bosaltiliyor (${this.state.loadedModelName})`);
+        await this._stopPrimaryOnly();
+      }
+    }
+
+    // Mevcut ek slotlarda eslesen varsa yeniden kullan
+    for (const slot of this.extraSlots.values()) {
+      if (slot.slotKey !== slotKey) continue;
+      slot.lastUsedAt = Date.now();
+      if (slot.ready && slot.running) {
+        return {
+          ok: true,
+          isPrimary: false,
+          slotId: slot.slotId,
+          port: slot.port,
+          modelName: slot.modelName,
+          backend: slot.backend,
+          runtime: slot.runtime,
+          sampling: slot.sampling,
+        };
+      }
+      if (slot.startPromise) {
+        return slot.startPromise;
+      }
+    }
+
+    // En fazla 3 ek slot tut; doluysa en eski kullanilani kapat
+    if (this.extraSlots.size >= 3) {
+      const oldest = [...this.extraSlots.values()]
+        .filter((s) => !s.loading)
+        .sort((a, b) => (a.lastUsedAt || 0) - (b.lastUsedAt || 0))[0];
+      if (oldest) await this._stopExtraSlot(oldest.slotId);
+    }
+
+    const modelName = path.basename(resolvedModel);
+    const profRes = this.profileStore ? this.profileStore.getForModelFile(resolvedModel) : null;
+    const slotRuntime =
+      profRes && profRes.profile && profRes.profile.runtime
+        ? { ...this.config.runtime, ...profRes.profile.runtime, engineBackend: plan.backend }
+        : {
+            ...this.config.runtime,
+            ctxSize: Math.min(Number(this.config.runtime.ctxSize) || 8192, 8192),
+            engineBackend: plan.backend,
+          };
+    const slotSampling =
+      profRes && profRes.profile && profRes.profile.sampling
+        ? { ...this.config.sampling, ...profRes.profile.sampling }
+        : { ...this.config.sampling };
+
+    const usedPorts = new Set();
+    if (this.state.llmRunning && this.state.activePort) usedPorts.add(this.state.activePort);
+    for (const s of this.extraSlots.values()) {
+      if (s.port) usedPorts.add(s.port);
+    }
+    const slotId = `slot_${this.extraSlotSeq++}`;
+    const port = await this._findFreePortExcluding((Number(this.config.general.llmPort) || 8080) + 1, usedPorts);
+    const logPath = path.join(this.paths.logsDir, `llama-${slotId}.log`);
+
+    const slot = {
+      slotId,
+      slotKey,
+      modelPath: resolvedModel,
+      modelName,
+      backend: plan.backend,
+      deviceLabel: plan.deviceLabel,
+      port,
+      running: false,
+      loading: true,
+      ready: false,
+      pid: 0,
+      lastUsedAt: Date.now(),
+      runtime: slotRuntime,
+      sampling: slotSampling,
+      startPromise: null,
+    };
+    this.extraSlots.set(slotId, slot);
+    this._emitChange();
+
+    slot.startPromise = (async () => {
+      try {
+        await this._sendSupervisor({ type: "ping" });
+        const effectiveNgl = plan.backend === "cpu" ? 0 : slotRuntime.gpuLayers;
+        const args = [
+          "-m", resolvedModel,
+          "--host", "127.0.0.1",
+          "--port", String(port),
+          "-c", String(slotRuntime.ctxSize),
+          "-ngl", String(effectiveNgl),
+          "-t", String(slotRuntime.threads),
+          "-b", String(slotRuntime.batchSize),
+        ];
+        if (slotRuntime.flashAttn && plan.backend !== "cpu") {
+          args.push("-fa", "on");
+        }
+        if (slotRuntime.kvCacheQuant) {
+          args.push("-ctk", slotRuntime.kvCacheQuant, "-ctv", slotRuntime.kvCacheQuant);
+        }
+        const { tplArgs, extra, jinjaEnabled, tplLogLabel } = resolveTemplateCliArgs({
+          runtime: slotRuntime,
+          modelName,
+          modelPath: resolvedModel,
+          dataDir: this.paths.dataDir,
+        });
+        const hasDeviceFlag = extra.some((a) => a === "--device" || a === "-dev");
+        if (!hasDeviceFlag && plan.deviceArg) {
+          args.push("--device", plan.deviceArg);
+        }
+        args.push(...tplArgs, ...extra);
+
+        this.log(`Ek slot baslatiliyor [${slotId}]: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${slotRuntime.ctxSize}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
+        const started = await this._sendSupervisor({
+          type: "start-llm",
+          payload: {
+            slotId,
+            exe: plan.exe,
+            args,
+            cwd: path.dirname(plan.exe),
+            logPath,
+          },
+        });
+        if (!started.ok) throw new Error(started.error || "llama-server baslatilamadi.");
+        slot.running = true;
+
+        const deadline = Date.now() + 180000;
+        while (Date.now() < deadline) {
+          if (this.isQuitting || !this.extraSlots.has(slotId)) {
+            return { ok: false, canceled: true };
+          }
+          await sleep(400);
+          if (this.slotStates[slotId] && !this.slotStates[slotId].running) {
+            throw new Error(`llama-server [${slotId}] kapandi.\n\nSon log:\n${tailFile(logPath, 25)}`);
+          }
+          if (await waitHealth(port)) {
+            slot.loading = false;
+            slot.ready = true;
+            slot.running = true;
+            slot.lastUsedAt = Date.now();
+            this.log(`Ek slot hazir [${slotId}]: ${modelName} (backend=${plan.backend}, port=${port})`);
+            this._emitChange();
+            return {
+              ok: true,
+              isPrimary: false,
+              slotId: slot.slotId,
+              port: slot.port,
+              modelName: slot.modelName,
+              backend: slot.backend,
+              runtime: slot.runtime,
+              sampling: slot.sampling,
+            };
+          }
+        }
+        throw new Error(tMain(this._getUiLang(), "llm_load_timeout"));
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        const diag = diagnoseLlmError(msg, tailFile(logPath, 40), this._getUiLang());
+        this.extraSlots.delete(slotId);
+        await this._sendSupervisor({ type: "stop-llm", slotId }).catch(() => {});
+        this.log(`Ek slot yukleme hatasi [${slotId}] (${diag.code}): ${msg}`);
+        this._emitChange();
+        return { ok: false, error: diag.message, errorCode: diag.code };
+      } finally {
+        slot.startPromise = null;
+      }
+    })();
+
+    return slot.startPromise;
+  }
+
   getSnapshot() {
     const modelResolved = this.config.lastModelPath
       ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot)
       : "";
     const modelExists = isFile(modelResolved);
     const availableBackends = this._getAvailableBackends();
+    const extraSlotsSummary = [...this.extraSlots.values()].map((s) => ({
+      slotId: s.slotId,
+      modelName: s.modelName,
+      backend: s.backend,
+      deviceLabel: s.deviceLabel,
+      port: s.port,
+      ready: Boolean(s.ready),
+      loading: Boolean(s.loading),
+    }));
+    const activeBackendSet = new Set();
+    if (this.state.llmRunning && this.state.activeBackend) activeBackendSet.add(this.state.activeBackend);
+    for (const s of extraSlotsSummary) {
+      if ((s.ready || s.loading) && s.backend) activeBackendSet.add(s.backend);
+    }
+    const activeBackends = [...activeBackendSet];
+    const anySlotRunning = Boolean(
+      this.state.llmRunning || extraSlotsSummary.some((s) => s.ready || s.loading)
+    );
+    const anySlotReady = Boolean(
+      (this.state.llmRunning && this.state.phase === "ready") || extraSlotsSummary.some((s) => s.ready)
+    );
     const profileMeta = modelExists
       ? this._getActiveModelProfileMeta(modelResolved)
       : { activeModelSignature: "", activeModelHasProfile: false, activeModelProfileUpdatedAt: 0 };
@@ -831,6 +1177,10 @@ class LlmHost extends EventEmitter {
       config: this.config,
       engineReady: Boolean(availableBackends.cuda || availableBackends.vulkan || availableBackends.cpu),
       availableBackends,
+      extraSlots: extraSlotsSummary,
+      activeBackends,
+      anySlotRunning,
+      anySlotReady,
       modelExists,
       modelResolved,
       hasJobGuardBinary: Boolean(this.paths.jobGuardPath),
@@ -877,9 +1227,18 @@ class LlmHost extends EventEmitter {
     sup.on("message", (msg) => {
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "state") {
+        this.slotStates = msg.slots && typeof msg.slots === "object" ? msg.slots : {};
         this.state.llmRunning = Boolean(msg.llmRunning);
         this.state.llmPid = Number(msg.llmPid || 0);
         this.state.jobGuardActive = Boolean(msg.jobGuardActive);
+        for (const [sid, slot] of this.extraSlots.entries()) {
+          const st = this.slotStates[sid];
+          slot.running = Boolean(st && st.running);
+          slot.pid = st ? Number(st.pid || 0) : 0;
+          if (!slot.running && !slot.loading) {
+            slot.ready = false;
+          }
+        }
         if (!this.state.llmRunning && this.state.phase === "ready") {
           this.state.phase = "idle";
           this.state.statusText = "LLM kapali";
@@ -1076,6 +1435,7 @@ class LlmHost extends EventEmitter {
       const started = await this._sendSupervisor({
         type: "start-llm",
         payload: {
+          slotId: "primary",
           exe: plan.exe,
           args,
           cwd: path.dirname(plan.exe),
@@ -1132,7 +1492,8 @@ class LlmHost extends EventEmitter {
   async stopModel() {
     this.abortGeneration();
     this.startupToken++;
-    await this._sendSupervisor({ type: "stop-llm" });
+    await this._sendSupervisor({ type: "stop-all-llm" });
+    this.extraSlots.clear();
     const wasCpu = this.state.activeBackend === "cpu";
     this.state.phase = "idle";
     this.state.statusText = wasCpu ? "LLM durduruldu (RAM bosaltildi)" : "LLM durduruldu (VRAM bosaltildi)";
@@ -1142,7 +1503,7 @@ class LlmHost extends EventEmitter {
     this.state.activeDeviceLabel = "";
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
-    this.log("LLM durduruldu.");
+    this.log("Tum LLM surecleri durduruldu.");
     this._emitChange();
     return { ok: true };
   }
@@ -1162,14 +1523,15 @@ class LlmHost extends EventEmitter {
     this.activeAbortControllers.clear();
   }
 
-  async countTokens(text) {
-    if (!this.state.llmRunning || this.state.phase !== "ready") {
+  async countTokens(text, targetPort = 0) {
+    const port = Number(targetPort) || this.state.activePort;
+    if (!port || (!targetPort && (!this.state.llmRunning || this.state.phase !== "ready"))) {
       return Math.ceil(String(text || "").length / 3.8);
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
-      const res = await fetch(`http://127.0.0.1:${this.state.activePort}/tokenize`, {
+      const res = await fetch(`http://127.0.0.1:${port}/tokenize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: String(text || "") }),
@@ -1199,25 +1561,19 @@ class LlmHost extends EventEmitter {
       return { ok: false, error: err };
     }
 
-    // Model kapaliysa ama secili model varsa otomatik yukle (paralel isteklerde tek startModel paylasilir)
-    if (this.state.phase !== "ready" || !this.state.llmRunning) {
-      if (!this._startPromise) {
-        this._startPromise = this.startModel().finally(() => {
-          this._startPromise = null;
-        });
+    // Hedef slotu coz ve gerekirse otomatik yukle (tekli veya coklu-model grup)
+    const target = await this.ensureTargetSlot(reqPayload && reqPayload.modelOverride ? reqPayload.modelOverride : null);
+    if (!target || !target.ok) {
+      const err = (target && target.error) || tMain(this._getUiLang(), "llm_model_load_failed");
+      if (callbacks && typeof callbacks.onError === "function") {
+        callbacks.onError({ requestId: reqId, error: err });
       }
-      const startRes = await this._startPromise;
-      if (!startRes || !startRes.ok) {
-        const err = (startRes && startRes.error) || tMain(this._getUiLang(), "llm_model_load_failed");
-        if (callbacks && typeof callbacks.onError === "function") {
-          callbacks.onError({ requestId: reqId, error: err });
-        }
-        return { ok: false, error: err };
-      }
+      return { ok: false, error: err };
     }
 
+    const slotRuntime = target.runtime || this.config.runtime;
     const sampling = {
-      ...this.config.sampling,
+      ...(target.sampling || this.config.sampling),
       ...(reqPayload.sampling || {}),
     };
     const persona = reqPayload.persona || null;
@@ -1247,7 +1603,7 @@ class LlmHost extends EventEmitter {
       loreEntries: reqPayload.loreEntries || [],
       groupContext: reqPayload.groupContext || null,
       forceEnglishReply,
-      ctxSize: this.config.runtime.ctxSize,
+      ctxSize: slotRuntime.ctxSize,
       maxTokens: sampling.maxTokens,
       returnMeta: true,
     });
@@ -1260,7 +1616,7 @@ class LlmHost extends EventEmitter {
       for (let iter = 0; iter < maxTrimIters && apiMessages.length > minLen; iter++) {
         const prevLen = apiMessages.length;
         const joined = apiMessages.map((m) => m.content).join("\n");
-        const realTokens = (await this.countTokens(joined)) + apiMessages.length * 6;
+        const realTokens = (await this.countTokens(joined, target.port)) + apiMessages.length * 6;
         if (realTokens <= promptBudget) break;
 
         const firstTurnIdx = hasSystem ? 1 : 0;
@@ -1289,7 +1645,7 @@ class LlmHost extends EventEmitter {
       this.log(`Baglam pencereleme: ${droppedTurns} eski tur pencere disina alindi (butce=${promptBudget})`);
     }
 
-    const activeTplKey = String((this.config.runtime && this.config.runtime.chatTemplate) || "").trim();
+    const activeTplKey = String((slotRuntime && slotRuntime.chatTemplate) || "").trim();
     const extraTplStops = RP_TEMPLATE_EXTRA_STOPS[activeTplKey] || [];
     const groupStopNames = [];
     if (
@@ -1309,7 +1665,7 @@ class LlmHost extends EventEmitter {
     const stopList = [`\n${userName}:`, `\n${userName} :`, ...groupStopNames, ...STOP_TOKENS, ...extraTplStops];
 
     const body = {
-      model: this.state.loadedModelName || "local",
+      model: target.modelName || this.state.loadedModelName || "local",
       messages: apiMessages,
       stream: true,
       cache_prompt: true,
@@ -1341,7 +1697,7 @@ class LlmHost extends EventEmitter {
     let reportedTps = 0;
 
     const runStreamAttempt = async (reqBody) => {
-      const res = await fetch(`http://127.0.0.1:${this.state.activePort}/v1/chat/completions`, {
+      const res = await fetch(`http://127.0.0.1:${target.port}/v1/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(reqBody),

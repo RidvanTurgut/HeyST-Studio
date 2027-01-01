@@ -697,6 +697,7 @@ function rerenderAllLocalizedUi() {
   if ($("groupChatModal") && !$("groupChatModal").classList.contains("hidden")) {
     renderGroupSelectedChips();
     renderGroupModalCharList();
+    renderGroupCharModels();
   }
   if ($("newChatModal") && !$("newChatModal").classList.contains("hidden")) {
     renderNewChatModalCharList();
@@ -1871,21 +1872,49 @@ function renderAppState(st) {
       ? "error"
       : "idle");
 
-  if (st.phase === "ready" && st.loadedModelName) {
-    $("modelPillText").textContent = st.loadedModelName;
+  const extraSlots = Array.isArray(st.extraSlots) ? st.extraSlots : [];
+  const loadingExtra = extraSlots.find((s) => s.loading);
+  const readyExtras = extraSlots.filter((s) => s.ready);
+  const anyReady = Boolean(st.anySlotReady || (st.llmRunning && st.phase === "ready"));
+
+  if (loadingExtra && st.phase !== "loading") {
+    $("modelDot").className = "status-dot loading";
+    $("modelPillText").textContent = T("llm_status_loading", { name: loadingExtra.modelName });
+  } else if (st.phase === "ready" && st.loadedModelName) {
+    $("modelPillText").textContent =
+      readyExtras.length > 0 ? `${st.loadedModelName} (+${readyExtras.length})` : st.loadedModelName;
   } else if (st.phase === "loading") {
     $("modelPillText").textContent = st.statusText || T("model_loading", "Model yükleniyor...");
+  } else if (readyExtras.length > 0) {
+    $("modelDot").className = "status-dot ready";
+    $("modelPillText").textContent =
+      readyExtras.length > 1
+        ? `${readyExtras[0].modelName} (+${readyExtras.length - 1})`
+        : readyExtras[0].modelName;
   } else if (st.config && st.config.lastModelPath && !st.modelExists) {
     $("modelPillText").textContent = T("model_not_found", "Model bulunamadı");
   } else {
     $("modelPillText").textContent = T("model_none_selected", "Model seçilmedi");
   }
 
-  const showStopBtn = Boolean(st.llmRunning && st.phase === "ready");
-  const isCpuActive = st.activeBackend === "cpu";
-  $("btnStopVram").textContent = isCpuActive ? T("stop_ram_btn") : T("ui_0068");
-  $("btnStopVram").title = isCpuActive ? T("stop_ram_title") : T("ui_0003");
-  $("btnStopVram").classList.toggle("hidden", !showStopBtn);
+  const activeBackends = Array.isArray(st.activeBackends)
+    ? st.activeBackends
+    : st.activeBackend
+    ? [st.activeBackend]
+    : [];
+  const hasCpu = activeBackends.includes("cpu");
+  const hasGpu = activeBackends.some((b) => b === "cuda" || b === "vulkan");
+  if (hasCpu && hasGpu) {
+    $("btnStopVram").textContent = T("stop_mem_btn");
+    $("btnStopVram").title = T("stop_mem_title");
+  } else if (hasCpu) {
+    $("btnStopVram").textContent = T("stop_ram_btn");
+    $("btnStopVram").title = T("stop_ram_title");
+  } else {
+    $("btnStopVram").textContent = T("ui_0068");
+    $("btnStopVram").title = T("ui_0003");
+  }
+  $("btnStopVram").classList.toggle("hidden", !anyReady);
   $("btnSend").classList.toggle("hidden", Boolean(st.generating));
   $("btnAbort").classList.toggle("hidden", !st.generating);
   $("btnContinue").disabled = Boolean(st.generating);
@@ -1949,14 +1978,25 @@ function formatBackendName(code) {
 function renderBackendPill() {
   const pill = $("backendPill");
   if (!pill) return;
+  const activeList =
+    appState && Array.isArray(appState.activeBackends) ? appState.activeBackends : [];
   let eff = "";
-  if (appState && (appState.llmRunning || appState.phase === "loading") && appState.activeBackend) {
+  let label = "";
+  if (activeList.length > 1) {
+    eff = activeList.includes("cuda") ? "cuda" : activeList[0];
+    label = activeList.map((b) => b.toUpperCase()).join("+");
+  } else if (activeList.length === 1) {
+    eff = activeList[0];
+    label = eff.toUpperCase();
+  } else if (appState && (appState.llmRunning || appState.phase === "loading") && appState.activeBackend) {
     eff = appState.activeBackend;
+    label = eff.toUpperCase();
   } else {
     const cfgBackend =
       (appState && appState.config && appState.config.runtime && appState.config.runtime.engineBackend) ||
       "auto";
     eff = cfgBackend === "auto" ? ((gpuInfo && gpuInfo.recommendedBackend) || "") : cfgBackend;
+    label = eff ? eff.toUpperCase() : "";
   }
   if (!eff) {
     pill.classList.add("hidden");
@@ -1966,8 +2006,15 @@ function renderBackendPill() {
   }
   pill.classList.remove("hidden", "cuda", "vulkan", "cpu");
   pill.classList.add(eff);
-  pill.textContent = eff.toUpperCase();
-  pill.title = `${formatBackendName(eff)} — ${T("backend_pill_title")}`;
+  pill.textContent = label;
+  const slotNames =
+    appState && Array.isArray(appState.extraSlots) && appState.extraSlots.length > 0
+      ? [
+          ...(appState.loadedModelName ? [`${appState.loadedModelName} (${(appState.activeBackend || "").toUpperCase()})`] : []),
+          ...appState.extraSlots.map((s) => `${s.modelName} (${(s.backend || "").toUpperCase()})`),
+        ].join(" · ")
+      : formatBackendName(eff);
+  pill.title = `${slotNames} — ${T("backend_pill_title")}`;
 }
 
 function renderGpuFooter() {
@@ -2757,6 +2804,7 @@ let newChatSelectedKey = "";
 let returnToNewChatModalOnCharSave = false;
 let selectedGroupManualSpeakerId = "";
 let pendingGroupQueue = [];
+let groupModalCharModels = {}; // key (charId | pack:...) -> { modelPath, backend }
 
 const GROUP_STOPWORDS = new Set([
   "bir", "iki", "daha", "cok", "ama", "fakat", "ile", "icin", "gibi", "kadar", "olan", "olarak",
@@ -3099,6 +3147,18 @@ function renderGroupSpeakerBar() {
       btn.appendChild(tag);
     }
 
+    const cm = activeChat.groupSettings && activeChat.groupSettings.characterModels && activeChat.groupSettings.characterModels[p.id];
+    if (cm && (cm.modelPath || cm.backend)) {
+      const mTag = document.createElement("span");
+      mTag.className = "chip-model-tag";
+      const baseName = cm.modelPath ? cm.modelPath.split(/[\\/]/).pop().replace(/\.gguf$/i, "") : "";
+      const shortModel = baseName ? baseName.slice(0, 14) : "";
+      const bTag = cm.backend ? cm.backend.toUpperCase() : "";
+      mTag.textContent = shortModel || bTag;
+      btn.title += ` (${[baseName || T("group_model_default"), bTag].filter(Boolean).join(" · ")})`;
+      btn.appendChild(mTag);
+    }
+
     btn.onclick = () => triggerGroupSpeaker(p.id);
     chips.appendChild(btn);
   }
@@ -3253,6 +3313,184 @@ async function triggerGroupSpeaker(characterId) {
   });
 }
 
+function formatBytesCompact(bytes) {
+  const b = Number(bytes || 0);
+  if (!b) return "";
+  return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function getGroupParticipantDisplay(key) {
+  if (String(key).startsWith("pack:")) {
+    const [, packId] = key.split(":");
+    const pack = roleplayPacks.find((p) => p.id === packId);
+    return {
+      name: (pack && (pack.name || pack.title)) || packId,
+      charObj: pack || { name: packId },
+      isPack: true,
+    };
+  }
+  const c = characters.find((x) => x.id === key);
+  return {
+    name: (c && c.name) || T("char_default_label"),
+    charObj: c || { name: T("char_default_label") },
+    isPack: false,
+  };
+}
+
+function renderGroupMemoryEstimate() {
+  const el = $("gmMemoryEstimate");
+  if (!el) return;
+  const activeModelPath = (appState && appState.config && appState.config.lastModelPath) || "";
+  const cfgBackend =
+    (appState && appState.config && appState.config.runtime && appState.config.runtime.engineBackend) ||
+    "auto";
+  const recBackend = (gpuInfo && gpuInfo.recommendedBackend) || "cpu";
+
+  const sizeByPath = new Map();
+  for (const m of localModels || []) {
+    sizeByPath.set(String(m.path || "").toLowerCase(), Number(m.size || 0));
+  }
+
+  const uniqueSlots = new Map();
+  for (const key of groupModalSelectedIds) {
+    const assign = groupModalCharModels[key] || {};
+    const mPath = assign.modelPath || activeModelPath;
+    const rawB = assign.backend || cfgBackend;
+    const effB = rawB === "auto" ? recBackend : rawB;
+    if (!mPath) continue;
+    const slotKey = `${mPath.toLowerCase()}::${effB}`;
+    if (!uniqueSlots.has(slotKey)) {
+      uniqueSlots.set(slotKey, {
+        sizeBytes: sizeByPath.get(mPath.toLowerCase()) || 0,
+        backend: effB,
+      });
+    }
+  }
+
+  el.classList.remove("fit-good", "fit-tight", "fit-over");
+  if (uniqueSlots.size <= 1) {
+    el.classList.add("muted");
+    el.textContent = T("group_mem_single");
+    return;
+  }
+
+  let gpuBytes = 0;
+  let ramBytes = 0;
+  for (const slot of uniqueSlots.values()) {
+    if (slot.backend === "cpu") ramBytes += slot.sizeBytes * 1.15;
+    else gpuBytes += slot.sizeBytes * 1.18;
+  }
+
+  const gpuGb = (gpuBytes / (1024 * 1024 * 1024)).toFixed(1);
+  const ramGb = (ramBytes / (1024 * 1024 * 1024)).toFixed(1);
+  const totalVramMb = (gpuInfo && gpuInfo.totalMb) || 0;
+
+  if (gpuBytes > 0 && totalVramMb > 0) {
+    const vramGb = (totalVramMb / 1024).toFixed(1);
+    const ratio = (gpuBytes / (1024 * 1024)) / totalVramMb;
+    const fitKey = ratio <= 0.78 ? "vram_fit_good" : ratio <= 0.96 ? "vram_fit_tight" : "vram_fit_over";
+    el.classList.remove("muted");
+    el.classList.add(ratio <= 0.78 ? "fit-good" : ratio <= 0.96 ? "fit-tight" : "fit-over");
+    let txt = T("group_mem_summary", {
+      count: uniqueSlots.size,
+      gpuGb,
+      vramGb,
+      fit: T(fitKey),
+    });
+    if (ramBytes > 0) txt += T("group_mem_cpu_extra", { ramGb });
+    el.textContent = txt;
+  } else {
+    el.classList.add("muted");
+    el.textContent = T("group_mem_summary_nogpu", {
+      count: uniqueSlots.size,
+      ramGb: ramBytes > 0 ? ramGb : gpuGb,
+    });
+  }
+}
+
+function renderGroupCharModels() {
+  const sec = $("gmCharModelsSection");
+  const list = $("gmCharModelsList");
+  if (!sec || !list) return;
+
+  if (groupModalSelectedIds.length < 2) {
+    sec.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  sec.classList.remove("hidden");
+  list.innerHTML = "";
+
+  const avail = (appState && appState.availableBackends) || { cuda: true, vulkan: false, cpu: true };
+  for (const key of groupModalSelectedIds) {
+    const info = getGroupParticipantDisplay(key);
+    const assign = groupModalCharModels[key] || { modelPath: "", backend: "" };
+
+    const row = document.createElement("div");
+    row.className = "group-model-row";
+
+    const charCell = document.createElement("div");
+    charCell.className = "group-model-char";
+    const av = document.createElement("span");
+    av.className = "mini-avatar sm circle";
+    if (info.isPack) renderPackCircleAvatar(av, info.charObj);
+    else renderAvatarElement(av, info.charObj);
+    const nm = document.createElement("span");
+    nm.className = "name";
+    nm.textContent = info.name;
+    charCell.append(av, nm);
+
+    const modelSel = document.createElement("select");
+    const defM = document.createElement("option");
+    defM.value = "";
+    defM.textContent = T("group_model_default");
+    modelSel.appendChild(defM);
+    for (const m of localModels || []) {
+      const opt = document.createElement("option");
+      opt.value = m.path;
+      const sz = formatBytesCompact(m.size);
+      opt.textContent = sz ? `${m.name} (${sz})` : m.name;
+      modelSel.appendChild(opt);
+    }
+    modelSel.value = assign.modelPath || "";
+    modelSel.onchange = () => {
+      const cur = groupModalCharModels[key] || { modelPath: "", backend: "" };
+      cur.modelPath = modelSel.value;
+      if (cur.modelPath || cur.backend) groupModalCharModels[key] = cur;
+      else delete groupModalCharModels[key];
+      renderGroupMemoryEstimate();
+    };
+
+    const backendSel = document.createElement("select");
+    const bOpts = [
+      ["", T("group_backend_default"), false],
+      ["auto", T("engine_backend_auto"), false],
+      ["cuda", "CUDA", !avail.cuda],
+      ["vulkan", "Vulkan", !avail.vulkan],
+      ["cpu", "CPU", false],
+    ];
+    for (const [val, label, disabled] of bOpts) {
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = disabled ? `${label} (${T("engine_backend_not_installed")})` : label;
+      opt.disabled = Boolean(disabled);
+      backendSel.appendChild(opt);
+    }
+    backendSel.value = assign.backend || "";
+    backendSel.onchange = () => {
+      const cur = groupModalCharModels[key] || { modelPath: "", backend: "" };
+      cur.backend = backendSel.value;
+      if (cur.modelPath || cur.backend) groupModalCharModels[key] = cur;
+      else delete groupModalCharModels[key];
+      renderGroupMemoryEstimate();
+    };
+
+    row.append(charCell, modelSel, backendSel);
+    list.appendChild(row);
+  }
+  renderGroupMemoryEstimate();
+}
+
 function renderGroupSelectedChips() {
   const wrap = $("gmSelectedChips");
   const countEl = $("gmSelectedCount");
@@ -3279,6 +3517,7 @@ function renderGroupSelectedChips() {
     };
     wrap.appendChild(chip);
   });
+  renderGroupCharModels();
 }
 
 function findSelectedPackEntryIndex(packId) {
@@ -3584,6 +3823,7 @@ async function openGroupChatModal(editChat = null) {
     }
     $("gmScenario").value = (editChat.groupSettings && editChat.groupSettings.scenario) || "";
     groupModalSelectedIds = [...(editChat.characterIds || [])];
+    groupModalCharModels = { ...((editChat.groupSettings && editChat.groupSettings.characterModels) || {}) };
     groupModalTab = "mine";
   } else {
     const userChars = characters.filter((c) => !c.isPackInstance);
@@ -3595,6 +3835,7 @@ async function openGroupChatModal(editChat = null) {
     if ($("gmParallelReplies")) $("gmParallelReplies").checked = false;
     $("gmScenario").value = "";
     groupModalSelectedIds = activeCharacter && !activeCharacter.isPackInstance ? [activeCharacter.id] : [];
+    groupModalCharModels = {};
     groupModalTab = userChars.length >= 2 ? "mine" : "packs";
   }
   syncGroupParallelCheckbox();
@@ -3887,6 +4128,9 @@ function renderChatList() {
         });
         syncChatEmptyState();
         fillAuthorsNoteForm();
+        if (window.heyst && window.heyst.syncGroupSlots) {
+          window.heyst.syncGroupSlots(loaded.isGroup ? loaded.id : "").catch(() => {});
+        }
 
   renderCharacterList();
         renderChatList();
@@ -6366,6 +6610,12 @@ function bindEvents() {
   };
   if ($("btnCloseGroupModal")) $("btnCloseGroupModal").onclick = closeGroupModal;
   if ($("btnCancelGroupModal")) $("btnCancelGroupModal").onclick = closeGroupModal;
+  if ($("btnResetGroupModels")) {
+    $("btnResetGroupModels").onclick = () => {
+      groupModalCharModels = {};
+      renderGroupCharModels();
+    };
+  }
   if ($("gmRepliesPerTurn")) $("gmRepliesPerTurn").onchange = () => syncGroupParallelCheckbox();
   if ($("btnSaveGroupModal")) {
     $("btnSaveGroupModal").onclick = async () => {
@@ -6379,7 +6629,9 @@ function bindEvents() {
       try {
         // Secili hazir paketler varsa arka planda kurup gercek karakter ID'sine donustur
         const resolvedIds = [];
+        const resolvedCharModels = {};
         for (const key of groupModalSelectedIds) {
+          let finalCharId = key;
           if (key.startsWith("pack:")) {
             const [, packId, lang] = key.split(":");
             saveBtn.textContent = T("js_0128");
@@ -6395,9 +6647,15 @@ function bindEvents() {
             if (!inst || !inst.ok || !inst.character) {
               return showToast("err", (inst && inst.error) || T("js_0129"), 3800);
             }
-            resolvedIds.push(inst.character.id);
-          } else {
-            resolvedIds.push(key);
+            finalCharId = inst.character.id;
+          }
+          resolvedIds.push(finalCharId);
+          const cm = groupModalCharModels[key];
+          if (cm && (cm.modelPath || cm.backend)) {
+            resolvedCharModels[finalCharId] = {
+              modelPath: cm.modelPath || "",
+              backend: cm.backend || "",
+            };
           }
         }
 
@@ -6416,6 +6674,7 @@ function bindEvents() {
               $("gmParallelReplies").checked &&
               (!$("gmRepliesPerTurn") || $("gmRepliesPerTurn").value !== "one")
           ),
+          characterModels: resolvedCharModels,
           scenario: $("gmScenario").value.trim(),
         };
         if (editingGroupChatId) {
@@ -6424,6 +6683,9 @@ function bindEvents() {
           closeGroupModal();
           await refreshRoleplayPacks();
           await refreshCharactersAndChats(res.chat.characterId, res.chat.id);
+          if (window.heyst && window.heyst.syncGroupSlots) {
+            window.heyst.syncGroupSlots(res.chat.id).catch(() => {});
+          }
           showToast("ok", T("js_0132"));
         } else {
           const res = await window.heyst.createGroupChat(payload);

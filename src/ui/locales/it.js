@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ La modalità CPU è molto più lenta della GPU (soprattutto con modelli 7B+). Per maggiore fluidità si consigliano modelli più piccoli (3B–4B).",
   "group_parallel_label": "Risposte parallele simultanee (Modello singolo)",
   "group_parallel_hint": "I personaggi selezionati reagiscono contemporaneamente al tuo messaggio (senza VRAM aggiuntiva). Non vedranno le risposte degli altri in quel turno; disattiva per il botta e risposta.",
-  "backend_pill_title": "Motore (Backend) — clicca per cambiare"
+  "backend_pill_title": "Motore (Backend) — clicca per cambiare",
+  "stop_mem_btn": "Libera memoria",
+  "stop_mem_title": "Ferma tutti i modelli e libera VRAM/RAM",
+  "tray_stop_mem": "Ferma LLM (Libera memoria)",
+  "group_models_title": "Modello e motore per personaggio",
+  "group_models_reset": "Reimposta",
+  "group_model_default": "Predefinito (Modello attivo)",
+  "group_backend_default": "Motore predefinito",
+  "group_mem_single": "Tutti i personaggi condividono un modello (0 memoria extra).",
+  "group_mem_summary": "{count} modelli unici · GPU st.: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} modelli unici · RAM st.: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · RAM CPU: ~{ramGb} GB"
 };
 });

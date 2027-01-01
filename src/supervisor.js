@@ -8,8 +8,7 @@ const readline = require("readline");
 const parentPid = Number(process.argv[2] || 0);
 const jobGuardPath = process.argv[3] ? String(process.argv[3]) : "";
 
-let llmChild = null;
-let llmFd = null;
+const slots = new Map(); // slotId -> { child, fd, logPath }
 let shuttingDown = false;
 let guardProc = null;
 let guardReady = false;
@@ -35,20 +34,28 @@ function send(msg) {
   }
 }
 
-function sendState() {
-  send({
-    type: "state",
-    llmRunning: isChildAlive(llmChild),
-    llmPid: isChildAlive(llmChild) ? llmChild.pid : 0,
-    jobGuardActive: guardReady,
-  });
+function closeSlotFd(entry) {
+  if (entry && entry.fd !== null && entry.fd !== undefined) {
+    try { fs.closeSync(entry.fd); } catch {}
+    entry.fd = null;
+  }
 }
 
-function closeFd() {
-  if (llmFd !== null) {
-    try { fs.closeSync(llmFd); } catch {}
-    llmFd = null;
+function sendState() {
+  const primary = slots.get("primary");
+  const slotStates = {};
+  for (const [sid, entry] of slots.entries()) {
+    if (entry && isChildAlive(entry.child)) {
+      slotStates[sid] = { running: true, pid: entry.child.pid };
+    }
   }
+  send({
+    type: "state",
+    llmRunning: Boolean(primary && isChildAlive(primary.child)),
+    llmPid: primary && isChildAlive(primary.child) ? primary.child.pid : 0,
+    slots: slotStates,
+    jobGuardActive: guardReady,
+  });
 }
 
 function killTreeSync(pid) {
@@ -168,9 +175,11 @@ function closeJobGuard(command) {
   } catch {}
 }
 
-async function stopLlm(graceful = true) {
-  const child = llmChild;
-  if (child && child.pid && isChildAlive(child)) {
+async function stopSlot(slotId = "primary", graceful = true) {
+  const sid = String(slotId || "primary");
+  const entry = slots.get(sid);
+  if (entry && entry.child && entry.child.pid && isChildAlive(entry.child)) {
+    const child = entry.child;
     if (graceful) {
       try { child.kill(); } catch {}
       const deadline = Date.now() + 1500;
@@ -182,15 +191,27 @@ async function stopLlm(graceful = true) {
       killTreeSync(child.pid);
     }
   }
-  llmChild = null;
-  closeFd();
+  if (entry) {
+    closeSlotFd(entry);
+    slots.delete(sid);
+  }
   sendState();
 }
 
-async function startLlm(payload) {
-  await stopLlm(true);
+async function stopAllSlots(graceful = true) {
+  const ids = [...slots.keys()];
+  if (ids.length === 0) {
+    sendState();
+    return;
+  }
+  await Promise.all(ids.map((id) => stopSlot(id, graceful)));
+}
+
+async function startSlot(payload) {
+  const slotId = String((payload && payload.slotId) || "primary");
+  await stopSlot(slotId, true);
   fs.mkdirSync(path.dirname(payload.logPath), { recursive: true });
-  llmFd = fs.openSync(payload.logPath, "w");
+  const fd = fs.openSync(payload.logPath, "w");
 
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -198,30 +219,31 @@ async function startLlm(payload) {
   const child = spawn(payload.exe, payload.args || [], {
     cwd: payload.cwd,
     env,
-    stdio: ["ignore", llmFd, llmFd],
+    stdio: ["ignore", fd, fd],
     windowsHide: true,
   });
 
-  llmChild = child;
+  const entry = { child, fd, logPath: payload.logPath };
+  slots.set(slotId, entry);
   if (child.pid) {
     await assignToJobGuard(child.pid);
   }
 
   child.on("error", (err) => {
-    if (llmChild === child) {
-      llmChild = null;
-      closeFd();
+    if (slots.get(slotId) === entry) {
+      closeSlotFd(entry);
+      slots.delete(slotId);
     }
-    send({ type: "exit", code: -1, error: String(err.message || err) });
+    send({ type: "exit", slotId, code: -1, error: String(err.message || err) });
     sendState();
   });
 
   child.on("close", (code, signal) => {
-    if (llmChild === child) {
-      llmChild = null;
-      closeFd();
+    if (slots.get(slotId) === entry) {
+      closeSlotFd(entry);
+      slots.delete(slotId);
     }
-    send({ type: "exit", code, signal });
+    send({ type: "exit", slotId, code, signal });
     sendState();
   });
 
@@ -231,7 +253,7 @@ async function startLlm(payload) {
 async function gracefulShutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  await stopLlm(true);
+  await stopAllSlots(true);
   closeJobGuard("QUIT");
   await sleep(150);
   process.exit(0);
@@ -241,11 +263,13 @@ function emergencyShutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   closeJobGuard("KILLALL");
-  if (llmChild && llmChild.pid && isChildAlive(llmChild)) {
-    killTreeSync(llmChild.pid);
+  for (const [, entry] of slots.entries()) {
+    if (entry && entry.child && entry.child.pid && isChildAlive(entry.child)) {
+      killTreeSync(entry.child.pid);
+    }
+    closeSlotFd(entry);
   }
-  llmChild = null;
-  closeFd();
+  slots.clear();
   process.exit(0);
 }
 
@@ -260,10 +284,13 @@ process.on("message", async (msg) => {
       if (msg.reqId) send({ type: "ack", reqId: msg.reqId, ok: true });
     } else if (msg.type === "start-llm") {
       await guardInitPromise;
-      await startLlm(msg.payload);
+      await startSlot(msg.payload);
       if (msg.reqId) send({ type: "ack", reqId: msg.reqId, ok: true });
     } else if (msg.type === "stop-llm") {
-      await stopLlm(true);
+      await stopSlot(msg.slotId || "primary", true);
+      if (msg.reqId) send({ type: "ack", reqId: msg.reqId, ok: true });
+    } else if (msg.type === "stop-all-llm") {
+      await stopAllSlots(true);
       if (msg.reqId) send({ type: "ack", reqId: msg.reqId, ok: true });
     } else if (msg.type === "shutdown") {
       await gracefulShutdown();

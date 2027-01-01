@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ CPU 模式比 GPU 慢得多（尤其是 7B+ 模型）。建议使用 3B–4B 等较小模型以获得更流畅的速度。",
   "group_parallel_label": "同时并行回复（单模型）",
   "group_parallel_hint": "所选角色会同时并行回应你的消息（不占用额外显存）。他们在该回合看不到彼此的回复；如需互相接话请保持关闭。",
-  "backend_pill_title": "引擎后端 — 点击更改"
+  "backend_pill_title": "引擎后端 — 点击更改",
+  "stop_mem_btn": "释放内存",
+  "stop_mem_title": "停止所有模型并释放显存/内存",
+  "tray_stop_mem": "停止 LLM（释放内存）",
+  "group_models_title": "按角色分配模型与后端",
+  "group_models_reset": "重置为默认",
+  "group_model_default": "默认（当前模型）",
+  "group_backend_default": "默认后端",
+  "group_mem_single": "所有角色共享同一模型（无额外内存）。",
+  "group_mem_summary": "{count} 个独立模型 · 预计显存: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} 个独立模型 · 预计内存: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · CPU 内存: ~{ramGb} GB"
 };
 });

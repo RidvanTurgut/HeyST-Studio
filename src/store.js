@@ -69,6 +69,24 @@ function defaultAuthorsNote() {
   };
 }
 
+function sanitizeCharacterModels(raw, validIds = null) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  const allowedBackend = new Set(["", "auto", "cuda", "vulkan", "cpu"]);
+  const allowedSet = Array.isArray(validIds) ? new Set(validIds.map((id) => String(id || "").trim())) : null;
+  for (const [rawCharId, val] of Object.entries(raw)) {
+    const cid = String(rawCharId || "").trim();
+    if (!cid || (allowedSet && !allowedSet.has(cid))) continue;
+    if (!val || typeof val !== "object") continue;
+    const modelPath = String(val.modelPath || "").trim();
+    const rawBackend = String(val.backend || "").trim().toLowerCase();
+    const backend = allowedBackend.has(rawBackend) ? rawBackend : "";
+    if (!modelPath && !backend) continue;
+    out[cid] = { modelPath, backend };
+  }
+  return out;
+}
+
 function defaultGroupSettings() {
   return {
     turnOrder: "natural", // "natural" | "sequential" | "manual" | "random"
@@ -76,10 +94,11 @@ function defaultGroupSettings() {
     parallelReplies: false,
     nextIndex: 0,
     scenario: "",
+    characterModels: {},
   };
 }
 
-function sanitizeGroupSettings(raw, count = 0) {
+function sanitizeGroupSettings(raw, count = 0, validIds = null) {
   const src = raw && typeof raw === "object" ? raw : {};
   const allowed = new Set(["natural", "sequential", "manual", "random"]);
   const turnOrder = allowed.has(src.turnOrder) ? src.turnOrder : "natural";
@@ -94,6 +113,7 @@ function sanitizeGroupSettings(raw, count = 0) {
     parallelReplies: Boolean(src.parallelReplies),
     nextIndex,
     scenario: String(src.scenario || "").trim(),
+    characterModels: sanitizeCharacterModels(src.characterModels, validIds),
   };
 }
 
@@ -865,7 +885,7 @@ class Store {
       ...chat,
       isGroup,
       characterIds: isGroup ? rawIds : [],
-      groupSettings: isGroup ? sanitizeGroupSettings(chat.groupSettings, rawIds.length) : undefined,
+      groupSettings: isGroup ? sanitizeGroupSettings(chat.groupSettings, rawIds.length, rawIds) : undefined,
       authorsNote: {
         text: String(an.text || ""),
         depth: Number.isFinite(depthNum) ? Math.max(0, Math.min(20, depthNum)) : 2,
@@ -1039,6 +1059,7 @@ class Store {
     const lang = opts && opts.lang ? opts.lang : "en";
     const groupLbl = tMain(lang, "groupChat");
     const title = String(input.title || "").trim().slice(0, 120) || `${names.join(", ")} — ${groupLbl}`;
+    const charIds = chars.map((c) => c.id);
     const groupSettings = sanitizeGroupSettings(
       {
         turnOrder: input.turnOrder || "natural",
@@ -1046,8 +1067,10 @@ class Store {
         parallelReplies: Boolean(input.parallelReplies),
         nextIndex: chars.length > 1 ? 1 : 0,
         scenario: input.scenario || "",
+        characterModels: input.characterModels || {},
       },
-      chars.length
+      chars.length,
+      charIds
     );
 
     const now = Date.now();
@@ -1100,8 +1123,10 @@ class Store {
         ...(patch.parallelReplies !== undefined ? { parallelReplies: Boolean(patch.parallelReplies) } : {}),
         ...(patch.scenario !== undefined ? { scenario: patch.scenario } : {}),
         ...(patch.nextIndex !== undefined ? { nextIndex: patch.nextIndex } : {}),
+        ...(patch.characterModels !== undefined ? { characterModels: patch.characterModels } : {}),
       },
-      nextIds.length
+      nextIds.length,
+      nextIds
     );
 
     const updated = {
@@ -1141,7 +1166,16 @@ class Store {
       characterId: src.characterId,
       isGroup: Boolean(src.isGroup),
       characterIds: src.isGroup ? [...(src.characterIds || [])] : [],
-      groupSettings: src.isGroup ? { ...(src.groupSettings || defaultGroupSettings()) } : undefined,
+      groupSettings: src.isGroup
+        ? sanitizeGroupSettings(
+            {
+              ...(src.groupSettings || defaultGroupSettings()),
+              characterModels: { ...((src.groupSettings && src.groupSettings.characterModels) || {}) },
+            },
+            (src.characterIds || []).length,
+            src.characterIds || []
+          )
+        : undefined,
       title: `${baseTitle} (${branchLbl})`,
       branchedFrom: src.id,
       authorsNote: { ...(src.authorsNote || defaultAuthorsNote()) },

@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ CPU modu ekran kartına göre çok daha yavaştır (özellikle 7B+ modellerde). Daha akıcı hız için 3B–4B gibi küçük modeller önerilir.",
   "group_parallel_label": "Aynı Anda Paralel Yanıt (Tek Model)",
   "group_parallel_hint": "Seçili karakterler mesajına aynı anda eşzamanlı tepki verir (ek VRAM harcamaz). Birbirlerinin o turdaki yanıtlarını görmezler; karşılıklı atışma için kapalı bırakın.",
-  "backend_pill_title": "Motor Arka Ucu — değiştirmek için tıklayın"
+  "backend_pill_title": "Motor Arka Ucu — değiştirmek için tıklayın",
+  "stop_mem_btn": "Belleği Boşalt",
+  "stop_mem_title": "Tüm modelleri durdur ve VRAM/RAM boşalt",
+  "tray_stop_mem": "LLM Durdur (Belleği Boşalt)",
+  "group_models_title": "Karakter Bazlı Model & Motor",
+  "group_models_reset": "Varsayılana Sıfırla",
+  "group_model_default": "Varsayılan (Aktif Model)",
+  "group_backend_default": "Varsayılan Motor",
+  "group_mem_single": "Tüm karakterler tek modeli paylaşır (0 ek bellek).",
+  "group_mem_summary": "{count} benzersiz model · Tahmini GPU: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} benzersiz model · Tahmini RAM: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · CPU RAM: ~{ramGb} GB"
 };
 });

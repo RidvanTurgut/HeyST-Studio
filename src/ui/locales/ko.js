@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ CPU 모드는 GPU보다 훨씬 느립니다(특히 7B+ 모델). 더 부드러운 속도를 위해 3B–4B 같은 작은 모델을 권장합니다.",
   "group_parallel_label": "동시 병렬 응답 (단일 모델)",
   "group_parallel_hint": "선택한 캐릭터들이 메시지에 동시에 병렬로 반응합니다 (추가 VRAM 없음). 해당 턴에서는 서로의 답장을 보지 못하므로 티키타카 대화는 꺼두세요.",
-  "backend_pill_title": "엔진 백엔드 — 클릭하여 변경"
+  "backend_pill_title": "엔진 백엔드 — 클릭하여 변경",
+  "stop_mem_btn": "메모리 비우기",
+  "stop_mem_title": "모든 모델 중지 및 VRAM/RAM 비우기",
+  "tray_stop_mem": "LLM 중지 (메모리 비우기)",
+  "group_models_title": "캐릭터별 모델 & 백엔드",
+  "group_models_reset": "기본값으로 초기화",
+  "group_model_default": "기본값 (현재 모델)",
+  "group_backend_default": "기본 백엔드",
+  "group_mem_single": "모든 캐릭터가 단일 모델 공유 (추가 메모리 0).",
+  "group_mem_summary": "{count}개 고유 모델 · 예상 GPU: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count}개 고유 모델 · 예상 RAM: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · CPU RAM: ~{ramGb} GB"
 };
 });

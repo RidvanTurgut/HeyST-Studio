@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ CPU モードは GPU より大幅に遅くなります（特に 7B+ モデル）。快適な速度には 3B–4B 程度の小型モデルを推奨します。",
   "group_parallel_label": "同時並列返信（単一モデル）",
   "group_parallel_hint": "選択したキャラクターがメッセージに同時に並列反応します（追加 VRAM 不要）。そのターン内ではお互いの返信を見ないため、掛け合いをする場合はオフにしてください。",
-  "backend_pill_title": "エンジンバックエンド — クリックして変更"
+  "backend_pill_title": "エンジンバックエンド — クリックして変更",
+  "stop_mem_btn": "メモリ解放",
+  "stop_mem_title": "すべてのモデルを停止して VRAM/RAM を解放",
+  "tray_stop_mem": "LLM 停止（メモリ解放）",
+  "group_models_title": "キャラ別モデル & バックエンド",
+  "group_models_reset": "デフォルトに戻す",
+  "group_model_default": "デフォルト（現在のモデル）",
+  "group_backend_default": "デフォルト",
+  "group_mem_single": "全キャラが単一モデルを共有（追加メモリ 0）。",
+  "group_mem_summary": "{count} モデル · 推定 GPU: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} モデル · 推定 RAM: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · CPU RAM: ~{ramGb} GB"
 };
 });

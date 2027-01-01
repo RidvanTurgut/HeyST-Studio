@@ -856,6 +856,17 @@ return {
   "engine_cpu_perf_warn": "⚠ Режим CPU значительно медленнее GPU (особенно на моделях 7B+). Для более плавной работы рекомендуются модели поменьше (3B–4B).",
   "group_parallel_label": "Одновременные параллельные ответы (Одна модель)",
   "group_parallel_hint": "Выбранные персонажи отвечают на ваше сообщение одновременно (без доп. VRAM). Они не видят ответы друг друга в этом ходу; оставьте выключенным для живого диалога между ними.",
-  "backend_pill_title": "Движок (Backend) — нажмите для изменения"
+  "backend_pill_title": "Движок (Backend) — нажмите для изменения",
+  "stop_mem_btn": "Очистить память",
+  "stop_mem_title": "Остановить все модели и освободить VRAM/ОЗУ",
+  "tray_stop_mem": "Остановить LLM (Очистить память)",
+  "group_models_title": "Модель и движок для персонажа",
+  "group_models_reset": "Сбросить",
+  "group_model_default": "По умолчанию (Активная модель)",
+  "group_backend_default": "Движок по умолчанию",
+  "group_mem_single": "Все персонажи используют одну модель (0 доп. памяти).",
+  "group_mem_summary": "{count} уник. моделей · GPU: ~{gpuGb} GB / {vramGb} GB ({fit})",
+  "group_mem_summary_nogpu": "{count} уник. моделей · ОЗУ: ~{ramGb} GB (CPU)",
+  "group_mem_cpu_extra": " · ОЗУ CPU: ~{ramGb} GB"
 };
 });

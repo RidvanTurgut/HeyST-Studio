@@ -237,8 +237,19 @@ function refreshTrayMenu(snap) {
       },
     },
     {
-      label: tMain(lang, st.activeBackend === "cpu" ? "tray_stop_ram" : "tray_stop_vram"),
-      enabled: st.llmRunning,
+      label: (() => {
+        const list = Array.isArray(st.activeBackends)
+          ? st.activeBackends
+          : st.activeBackend
+          ? [st.activeBackend]
+          : [];
+        const hasCpu = list.includes("cpu");
+        const hasGpu = list.some((b) => b === "cuda" || b === "vulkan");
+        if (hasCpu && hasGpu) return tMain(lang, "tray_stop_mem");
+        if (hasCpu) return tMain(lang, "tray_stop_ram");
+        return tMain(lang, "tray_stop_vram");
+      })(),
+      enabled: Boolean(st.anySlotRunning || st.llmRunning),
       click: () => llm.stopModel(),
     },
     {
@@ -526,9 +537,24 @@ function registerIpc() {
       title: safeOpts.title || "",
     });
   }));
+  const normalizeGroupCharacterModels = (raw) => {
+    if (!raw || typeof raw !== "object") return {};
+    const out = {};
+    for (const [cid, val] of Object.entries(raw)) {
+      if (!val || typeof val !== "object") continue;
+      const modelPath = val.modelPath ? toStorablePath(val.modelPath, paths.appRoot) : "";
+      const backend = String(val.backend || "").trim().toLowerCase();
+      if (modelPath || backend) out[cid] = { modelPath, backend };
+    }
+    return out;
+  };
   ipcMain.handle("store:create-group-chat", guard((opts) => {
     try {
-      const chat = store.createGroupChat(opts, getActiveUserName(), {
+      const cleanOpts = {
+        ...(opts || {}),
+        characterModels: normalizeGroupCharacterModels(opts && opts.characterModels),
+      };
+      const chat = store.createGroupChat(cleanOpts, getActiveUserName(), {
         translation: llm.config.translation,
         lang: getUiLang(),
       });
@@ -539,11 +565,26 @@ function registerIpc() {
   }));
   ipcMain.handle("store:update-group-chat", guard((chatId, patch) => {
     try {
-      const chat = store.updateGroupChat(chatId, patch);
+      const cleanPatch = { ...(patch || {}) };
+      if (cleanPatch.characterModels !== undefined) {
+        cleanPatch.characterModels = normalizeGroupCharacterModels(cleanPatch.characterModels);
+      }
+      const chat = store.updateGroupChat(chatId, cleanPatch);
       return { ok: true, chat };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
+  }));
+  ipcMain.handle("llm:sync-group-slots", guard(async (chatId) => {
+    const chatObj = chatId ? store.getChat(chatId) : null;
+    const assignments = [];
+    if (chatObj && chatObj.isGroup && chatObj.groupSettings && chatObj.groupSettings.characterModels) {
+      for (const cid of chatObj.characterIds || []) {
+        const a = chatObj.groupSettings.characterModels[cid];
+        if (a && (a.modelPath || a.backend)) assignments.push(a);
+      }
+    }
+    return llm.syncGroupSlots(assignments);
   }));
   ipcMain.handle("store:save-chat", guard((chat) => store.saveChat(chat)));
   ipcMain.handle("store:rename-chat", guard((chatId, title) => store.renameChat(chatId, title)));
@@ -1540,6 +1581,22 @@ function cleanupOldOverrideMedia(oldOv) {
         userName
       );
 
+      let modelOverride = null;
+      if (isGroup && chatObj && chatObj.groupSettings && chatObj.groupSettings.characterModels) {
+        const charModelsMap = chatObj.groupSettings.characterModels;
+        const assign = activeChar ? charModelsMap[activeChar.id] : null;
+        if (assign && (assign.modelPath || assign.backend)) {
+          const groupAssignments = (chatObj.characterIds || []).map(
+            (cid) => charModelsMap[cid] || { modelPath: "", backend: "" }
+          );
+          modelOverride = {
+            modelPath: assign.modelPath || "",
+            backend: assign.backend || "",
+            groupAssignments,
+          };
+        }
+      }
+
       llm.streamChat(
         {
           ...payload,
@@ -1548,6 +1605,7 @@ function cleanupOldOverrideMedia(oldOv) {
           persona,
           loreEntries,
           groupContext,
+          modelOverride,
         },
         {
           onDelta: (d) => sendMain("chat:delta", d),
