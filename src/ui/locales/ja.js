@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "「{current}」を編集中にカード「{card}」を選択しました。新しいキャラクターを作成しますか、それとも現在のキャラクター情報を置き換えますか？",
   "card_import_mode_replace": "現在のキャラクター情報を置き換える",
   "card_import_mode_new": "新しいキャラクターを作成",
-  "card_import_filled_toast": "「{name}」のカード情報をフォームに読み込みました。「保存」を押して適用してください。"
+  "card_import_filled_toast": "「{name}」のカード情報をフォームに読み込みました。「保存」を押して適用してください。",
+  "cfg_force_post_history_end": "厳格なテンプレートでも履歴後指示を末尾に注入する",
+  "cfg_force_post_history_end_hint": "対応モデルでは自動的に末尾へ送信されます。厳格・不明なテンプレートでは既定で先頭に留まりますが、この設定で最後のユーザーメッセージ内に埋め込みます。",
+  "char_adv_section": "詳細カード項目",
+  "char_alt_greetings": "代替の挨拶 (alternate_greetings)",
+  "char_alt_greetings_empty": "代替の挨拶はまだありません。",
+  "char_alt_greeting_ph": "代替のオープニングメッセージを入力...",
+  "char_alt_greeting_delete": "削除",
+  "char_add_alt_greeting": "+ 代替の挨拶を追加",
+  "char_mes_example": "会話例 (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "履歴後指示 (post_history_instructions)",
+  "char_post_history_ph": "文字数・文体・言語などの追加指示...",
+  "char_creator_notes": "作成者メモ (creator_notes)",
+  "char_creator_notes_ph": "推奨モデル、temperature、メモ...",
+  "char_creator_notes_hint": "参考情報のみ。モデルには送信されません。"
 };
 });

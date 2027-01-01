@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "Você selecionou a ficha \"{card}\" enquanto editava \"{current}\". Deseja criar um novo personagem ou substituir os dados do personagem atual?",
   "card_import_mode_replace": "Substituir dados do personagem atual",
   "card_import_mode_new": "Criar novo personagem",
-  "card_import_filled_toast": "Dados de \"{name}\" carregados no formulário. Clique em Salvar para aplicar."
+  "card_import_filled_toast": "Dados de \"{name}\" carregados no formulário. Clique em Salvar para aplicar.",
+  "cfg_force_post_history_end": "Forçar instruções pós-histórico no final em templates rígidos",
+  "cfg_force_post_history_end_hint": "Enviadas automaticamente no final em modelos compatíveis. Em templates rígidos ou desconhecidos ficam no início por padrão; esta opção as insere na última mensagem do usuário.",
+  "char_adv_section": "Campos avançados do cartão",
+  "char_alt_greetings": "Saudações alternativas (alternate_greetings)",
+  "char_alt_greetings_empty": "Ainda não há saudações alternativas.",
+  "char_alt_greeting_ph": "Escreva uma mensagem de abertura alternativa...",
+  "char_alt_greeting_delete": "Excluir",
+  "char_add_alt_greeting": "+ Adicionar saudação alternativa",
+  "char_mes_example": "Diálogo de exemplo (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Instruções pós-histórico (post_history_instructions)",
+  "char_post_history_ph": "Regras extras de tamanho, estilo, idioma, etc...",
+  "char_creator_notes": "Notas do criador (creator_notes)",
+  "char_creator_notes_ph": "Modelo recomendado, temperatura, notas...",
+  "char_creator_notes_hint": "Apenas para referência; não é enviado ao modelo."
 };
 });

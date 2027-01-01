@@ -100,6 +100,7 @@ function buildDefaultConfig() {
       dryBase: 1.75,
       dryAllowedLength: 2,
       maxTokens: 512,
+      forcePostHistoryAtEnd: false,
       systemPrompt:
         "You are {{char}} in an immersive, ongoing roleplay with {{user}}. Write vividly from {{char}}'s perspective with natural dialogue, sensory detail, and emotional continuity. Stay strictly in character, advance the scene organically, and never speak, act, think, or decide on behalf of {{user}}.",
     },
@@ -260,6 +261,10 @@ function sanitizeConfig(raw) {
       dryBase: clampFloat(s.dryBase, def.sampling.dryBase, 1, 4),
       dryAllowedLength: clampInt(s.dryAllowedLength, def.sampling.dryAllowedLength, 1, 16),
       maxTokens: clampInt(s.maxTokens, def.sampling.maxTokens, 32, 16384),
+      forcePostHistoryAtEnd:
+        s.forcePostHistoryAtEnd !== undefined
+          ? Boolean(s.forcePostHistoryAtEnd)
+          : def.sampling.forcePostHistoryAtEnd,
       systemPrompt:
         s.systemPrompt !== undefined ? String(s.systemPrompt) : def.sampling.systemPrompt,
     },

@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "\"{current}\" karakterini düzenlerken \"{card}\" kartını seçtiniz. Bu kartla yeni bir karakter mi oluşturulsun, yoksa mevcut karakterin bilgileri mi değiştirilsin?",
   "card_import_mode_replace": "Mevcut Karakterin Bilgilerini Değiştir",
   "card_import_mode_new": "Yeni Karakter Oluştur",
-  "card_import_filled_toast": "\"{name}\" kart bilgileri forma aktarıldı. Kaydet butonuna basarak uygulayabilirsiniz."
+  "card_import_filled_toast": "\"{name}\" kart bilgileri forma aktarıldı. Kaydet butonuna basarak uygulayabilirsiniz.",
+  "cfg_force_post_history_end": "Katı şablonlarda da sohbet sonu talimatlarını sona enjekte et",
+  "cfg_force_post_history_end_hint": "Destekleyen modellerde otomatik olarak sohbet sonunda gönderilir. Katı/tanınmayan şablonlarda varsayılan olarak başta kalır; bu seçenek son kullanıcı mesajına gömerek sona eklemeyi dener.",
+  "char_adv_section": "Gelişmiş Kart Alanları",
+  "char_alt_greetings": "Alternatif Açılış Mesajları (alternate_greetings)",
+  "char_alt_greetings_empty": "Henüz alternatif açılış mesajı yok.",
+  "char_alt_greeting_ph": "Alternatif bir açılış sahnesi yazın...",
+  "char_alt_greeting_delete": "Sil",
+  "char_add_alt_greeting": "+ Alternatif Açılış Ekle",
+  "char_mes_example": "Örnek Diyalog (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Sohbet Sonrası Talimatlar (post_history_instructions)",
+  "char_post_history_ph": "Kelime sayısı, üslup, dil vb. ek talimatlar...",
+  "char_creator_notes": "Yapımcı Notları (creator_notes)",
+  "char_creator_notes_ph": "Önerilen model, temperature, notlar...",
+  "char_creator_notes_hint": "Yalnızca bilgi amaçlıdır; modele gönderilmez."
 };
 });

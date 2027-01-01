@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "Seleccionaste la tarjeta \"{card}\" mientras editabas \"{current}\". ¿Quieres crear un nuevo personaje o reemplazar los datos del personaje actual?",
   "card_import_mode_replace": "Reemplazar datos del personaje actual",
   "card_import_mode_new": "Crear nuevo personaje",
-  "card_import_filled_toast": "Se cargaron los datos de \"{name}\" en el formulario. Haz clic en Guardar para aplicar."
+  "card_import_filled_toast": "Se cargaron los datos de \"{name}\" en el formulario. Haz clic en Guardar para aplicar.",
+  "cfg_force_post_history_end": "Forzar instrucciones post-historial al final en plantillas estrictas",
+  "cfg_force_post_history_end_hint": "Se envían automáticamente al final en modelos compatibles. En plantillas estrictas o desconocidas permanecen al inicio por defecto; esta opción las inserta en el último mensaje del usuario.",
+  "char_adv_section": "Campos avanzados de tarjeta",
+  "char_alt_greetings": "Saludos alternativos (alternate_greetings)",
+  "char_alt_greetings_empty": "Aún no hay saludos alternativos.",
+  "char_alt_greeting_ph": "Escribe un mensaje de apertura alternativo...",
+  "char_alt_greeting_delete": "Eliminar",
+  "char_add_alt_greeting": "+ Añadir saludo alternativo",
+  "char_mes_example": "Diálogo de ejemplo (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Instrucciones post-historial (post_history_instructions)",
+  "char_post_history_ph": "Reglas extra de extensión, estilo, idioma, etc...",
+  "char_creator_notes": "Notas del creador (creator_notes)",
+  "char_creator_notes_ph": "Modelo recomendado, temperatura, notas...",
+  "char_creator_notes_hint": "Solo informativo; no se envía al modelo."
 };
 });

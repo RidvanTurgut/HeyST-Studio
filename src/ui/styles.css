@@ -2078,3 +2078,70 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   line-height: 1.35;
   color: var(--muted);
 }
+
+/* Gelismis Karakter Karti Alanlari */
+.char-adv-details {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-deep);
+  overflow: hidden;
+}
+.char-adv-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+}
+.char-adv-summary::-webkit-details-marker {
+  display: none;
+}
+.char-adv-summary::before {
+  content: "▸";
+  font-size: 11px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+  margin-right: 4px;
+}
+.char-adv-details[open] .char-adv-summary::before {
+  content: "▾";
+}
+.char-adv-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.char-adv-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+.alt-greetings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.alt-greeting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.alt-greeting-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}

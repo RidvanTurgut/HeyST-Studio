@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "你在编辑“{current}”时选择了角色卡“{card}”。要创建新角色，还是替换当前角色的信息？",
   "card_import_mode_replace": "替换当前角色信息",
   "card_import_mode_new": "创建新角色",
-  "card_import_filled_toast": "已将“{name}”的角色卡信息填入表单。点击保存即可应用。"
+  "card_import_filled_toast": "已将“{name}”的角色卡信息填入表单。点击保存即可应用。",
+  "cfg_force_post_history_end": "在严格模板中也强制将历史后指令置于末尾",
+  "cfg_force_post_history_end_hint": "在支持的模型上会自动放在对话末尾。在严格或未知模板上默认留在系统提示中；开启后会嵌入最后一条用户消息。",
+  "char_adv_section": "高级角色卡字段",
+  "char_alt_greetings": "备选开场白 (alternate_greetings)",
+  "char_alt_greetings_empty": "暂无备选开场白。",
+  "char_alt_greeting_ph": "输入备选开场白...",
+  "char_alt_greeting_delete": "删除",
+  "char_add_alt_greeting": "+ 添加备选开场白",
+  "char_mes_example": "对话示例 (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "历史后指令 (post_history_instructions)",
+  "char_post_history_ph": "字数、风格、语言等附加指令...",
+  "char_creator_notes": "作者备注 (creator_notes)",
+  "char_creator_notes_ph": "推荐模型、温度参数、备注...",
+  "char_creator_notes_hint": "仅供参考，不会发送给模型。"
 };
 });

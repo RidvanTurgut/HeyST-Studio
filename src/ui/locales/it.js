@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "Hai selezionato la scheda \"{card}\" mentre modificavi \"{current}\". Vuoi creare un nuovo personaggio o sostituire i dati di quello attuale?",
   "card_import_mode_replace": "Sostituisci dati personaggio attuale",
   "card_import_mode_new": "Crea nuovo personaggio",
-  "card_import_filled_toast": "Dati della scheda \"{name}\" caricati nel modulo. Clicca Salva per applicare."
+  "card_import_filled_toast": "Dati della scheda \"{name}\" caricati nel modulo. Clicca Salva per applicare.",
+  "cfg_force_post_history_end": "Forza istruzioni post-cronologia alla fine nei template rigidi",
+  "cfg_force_post_history_end_hint": "Inserite automaticamente alla fine sui modelli supportati. Sui template rigidi o sconosciuti restano nel prompt di sistema per impostazione predefinita; questa opzione le inserisce nell’ultimo messaggio utente.",
+  "char_adv_section": "Campi avanzati scheda",
+  "char_alt_greetings": "Saluti alternativi (alternate_greetings)",
+  "char_alt_greetings_empty": "Nessun saluto alternativo al momento.",
+  "char_alt_greeting_ph": "Scrivi un messaggio di apertura alternativo...",
+  "char_alt_greeting_delete": "Elimina",
+  "char_add_alt_greeting": "+ Aggiungi saluto alternativo",
+  "char_mes_example": "Dialogo di esempio (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Istruzioni post-cronologia (post_history_instructions)",
+  "char_post_history_ph": "Regole extra su lunghezza, stile, lingua, ecc...",
+  "char_creator_notes": "Note del creatore (creator_notes)",
+  "char_creator_notes_ph": "Modello consigliato, temperatura, note...",
+  "char_creator_notes_hint": "Solo informativo; non viene inviato al modello."
 };
 });

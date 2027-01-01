@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "Sie haben die Karte \"{card}\" ausgewählt, während Sie \"{current}\" bearbeiten. Möchten Sie einen neuen Charakter erstellen oder die Daten des aktuellen Charakters ersetzen?",
   "card_import_mode_replace": "Aktuelle Charakterdaten ersetzen",
   "card_import_mode_new": "Neuen Charakter erstellen",
-  "card_import_filled_toast": "Kartendaten von \"{name}\" wurden in das Formular geladen. Klicken Sie auf Speichern, um sie zu übernehmen."
+  "card_import_filled_toast": "Kartendaten von \"{name}\" wurden in das Formular geladen. Klicken Sie auf Speichern, um sie zu übernehmen.",
+  "cfg_force_post_history_end": "Post-History-Anweisungen auch bei strengen Vorlagen am Ende einfügen",
+  "cfg_force_post_history_end_hint": "Bei unterstützten Modellen automatisch am Ende. Bei strengen/unbekannten Vorlagen bleibt es standardmäßig im System-Prompt; diese Option bettet es in die letzte Nutzernachricht ein.",
+  "char_adv_section": "Erweiterte Kartenfelder",
+  "char_alt_greetings": "Alternative Begrüßungen (alternate_greetings)",
+  "char_alt_greetings_empty": "Noch keine alternativen Begrüßungen.",
+  "char_alt_greeting_ph": "Alternative Eröffnungsnachricht schreiben...",
+  "char_alt_greeting_delete": "Löschen",
+  "char_add_alt_greeting": "+ Alternative Begrüßung hinzufügen",
+  "char_mes_example": "Beispieldialog (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Post-History-Anweisungen (post_history_instructions)",
+  "char_post_history_ph": "Zusätzliche Regeln für Wortzahl, Stil, Sprache usw...",
+  "char_creator_notes": "Erstellernotizen (creator_notes)",
+  "char_creator_notes_ph": "Empfohlenes Modell, Temperatur, Notizen...",
+  "char_creator_notes_hint": "Nur zur Information; wird nicht an das Modell gesendet."
 };
 });

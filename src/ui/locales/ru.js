@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "Вы выбрали карточку \"{card}\" при редактировании \"{current}\". Создать нового персонажа или заменить данные текущего?",
   "card_import_mode_replace": "Заменить данные текущего персонажа",
   "card_import_mode_new": "Создать нового персонажа",
-  "card_import_filled_toast": "Данные карточки \"{name}\" загружены в форму. Нажмите Сохранить, чтобы применить."
+  "card_import_filled_toast": "Данные карточки \"{name}\" загружены в форму. Нажмите Сохранить, чтобы применить.",
+  "cfg_force_post_history_end": "Вставлять инструкции после истории в конец даже для строгих шаблонов",
+  "cfg_force_post_history_end_hint": "На поддерживаемых моделях автоматически добавляются в конец. В строгих или неизвестных шаблонах по умолчанию остаются в начале; эта опция добавляет их в последнее сообщение пользователя.",
+  "char_adv_section": "Дополнительные поля карточки",
+  "char_alt_greetings": "Альтернативные приветствия (alternate_greetings)",
+  "char_alt_greetings_empty": "Альтернативных приветствий пока нет.",
+  "char_alt_greeting_ph": "Напишите альтернативное вступительное сообщение...",
+  "char_alt_greeting_delete": "Удалить",
+  "char_add_alt_greeting": "+ Добавить альтернативное приветствие",
+  "char_mes_example": "Пример диалога (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Инструкции после истории (post_history_instructions)",
+  "char_post_history_ph": "Дополнительные правила длины, стиля, языка и т. д...",
+  "char_creator_notes": "Заметки автора (creator_notes)",
+  "char_creator_notes_ph": "Рекомендуемая модель, температура, заметки...",
+  "char_creator_notes_hint": "Только для справки; не отправляется модели."
 };
 });

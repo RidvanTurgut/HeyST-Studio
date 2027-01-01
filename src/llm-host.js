@@ -144,6 +144,26 @@ function detectSmartChatTemplate(modelName) {
   return "";
 }
 
+const TRAILING_SYSTEM_TEMPLATES = new Set([
+  "chatml",
+  "rp-chatml",
+  "rp-metharme",
+  "llama3",
+  "deepseek3",
+  "command-r",
+  "phi3",
+  "phi4",
+]);
+
+function supportsTrailingSystemMessage(modelName = "", chatTemplate = "") {
+  const tpl = String(chatTemplate || "").trim().toLowerCase();
+  if (tpl) {
+    return TRAILING_SYSTEM_TEMPLATES.has(tpl);
+  }
+  const smart = detectSmartChatTemplate(modelName);
+  return TRAILING_SYSTEM_TEMPLATES.has(smart);
+}
+
 // llama-server --jinja acikken yerlesik sablon adlarini (mistral-v3-tekken, gemma vb.)
 // Jinja kaynak kodu sanip tum promptu o tek kelimeyle degistiriyor.
 // Bu yuzden --jinja YALNIZCA gercek Jinja2 kaynagi varken (GGUF icinde veya custom dosya) acilir;
@@ -285,7 +305,7 @@ function stripTrailingStopTokens(text, extraStops = []) {
 }
 
 const LEAKED_META_LINE_RE =
-  /^\s*\[(?:Author'?s?\s*Note|Scene\s*(?:Continuity\s*)?Cue|Roleplay\s*(?:Rule|Guidelines?)|Language(?:\s*Rule)?|System\s*(?:Note|Rule|Prompt|Instruction)?|OOC|Note|Reminder|Rule|Instruction|Reply\s+naturally\s+in\s+English|Never\s+(?:decide|write|speak|act|control)|Do\s+not\s+(?:decide|write|speak|act|control|prefix)|Portray\s+ONLY|Stay\s+strictly\s+SFW|It\s+is\s+now\s+.+?'s\s+turn|Continue\s+your\s+previous\s+response|Begin\s+the\s+scene)[^\]]*\]\s*$/i;
+  /^\s*\[(?:Author'?s?\s*Note|Post-History\s*Instructions|Scene\s*(?:Continuity\s*)?Cue|Roleplay\s*(?:Rule|Guidelines?)|Language(?:\s*Rule)?|System\s*(?:Note|Rule|Prompt|Instruction)?|OOC|Note|Reminder|Rule|Instruction|Reply\s+naturally\s+in\s+English|Never\s+(?:decide|write|speak|act|control)|Do\s+not\s+(?:decide|write|speak|act|control|prefix)|Portray\s+ONLY|Stay\s+strictly\s+SFW|It\s+is\s+now\s+.+?'s\s+turn|Continue\s+your\s+previous\s+response|Begin\s+the\s+scene)[^\]]*\]\s*$/i;
 
 function stripLeakedMetaNotes(text) {
   const input = String(text || "");
@@ -452,6 +472,9 @@ function buildNormalizedMessages({
   loreEntries,
   groupContext = null,
   forceEnglishReply = false,
+  modelName = "",
+  chatTemplate = "",
+  forcePostHistoryAtEnd = false,
   ctxSize,
   maxTokens = 512,
   returnMeta = false,
@@ -550,8 +573,21 @@ function buildNormalizedMessages({
     );
   }
 
-  if (!isGroup && character && character.postHistoryInstructions && character.postHistoryInstructions.trim()) {
-    sysParts.push(applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName));
+  const resolvedPostHistory =
+    !isGroup && character && character.postHistoryInstructions && character.postHistoryInstructions.trim()
+      ? applyPlaceholders(character.postHistoryInstructions.trim(), charName, uName)
+      : "";
+  const trailingSystemOk = supportsTrailingSystemMessage(modelName, chatTemplate);
+  const postHistoryPlacement = resolvedPostHistory
+    ? trailingSystemOk
+      ? "trailing-system"
+      : forcePostHistoryAtEnd
+      ? "trailing-user"
+      : "system"
+    : "none";
+
+  if (postHistoryPlacement === "system") {
+    sysParts.push(resolvedPostHistory);
   }
 
   // Karakter karti kisa/eksik olsa bile {{char}}/{{user}} (ve grup uyeleri) rol sinirlarini koru
@@ -625,8 +661,12 @@ function buildNormalizedMessages({
       ? applyPlaceholders(String(authorsNote.text).trim(), charName, uName)
       : "";
   const noteCost = resolvedNote ? estimateTokensApprox(resolvedNote) + 12 : 0;
+  const postHistoryCost =
+    postHistoryPlacement !== "none" && postHistoryPlacement !== "system"
+      ? estimateTokensApprox(resolvedPostHistory) + 12
+      : 0;
   const sysCost = out.reduce((s, m) => s + estimateMessageTokens(m), 0);
-  const turnsBudget = Math.max(128, promptBudget - sysCost - noteCost);
+  const turnsBudget = Math.max(128, promptBudget - sysCost - noteCost - postHistoryCost);
 
   const windowed = applySlidingWindow(turns, turnsBudget);
   const finalTurns = windowed.turns;
@@ -661,7 +701,22 @@ function buildNormalizedMessages({
     }
   }
 
+  if (postHistoryPlacement === "trailing-user" && finalTurns.length > 0) {
+    const phBlock = `Post-History Instructions (follow strictly, do not echo):\n${resolvedPostHistory}`;
+    const lastIdx = finalTurns.length - 1;
+    if (finalTurns[lastIdx].role === "user") {
+      finalTurns[lastIdx].content = `${finalTurns[lastIdx].content}\n\n${phBlock}`;
+    } else if (lastIdx > 0 && finalTurns[lastIdx - 1].role === "user") {
+      finalTurns[lastIdx - 1].content = `${finalTurns[lastIdx - 1].content}\n\n${phBlock}`;
+    } else {
+      finalTurns.push({ role: "user", content: phBlock });
+    }
+  }
+
   const finalMessages = [...out, ...finalTurns];
+  if (postHistoryPlacement === "trailing-system") {
+    finalMessages.push({ role: "system", content: resolvedPostHistory });
+  }
   if (returnMeta) {
     const estimatedTokens = finalMessages.reduce((s, m) => s + estimateMessageTokens(m), 0);
     return {
@@ -1840,6 +1895,9 @@ class LlmHost extends EventEmitter {
       loreEntries: reqPayload.loreEntries || [],
       groupContext: reqPayload.groupContext || null,
       forceEnglishReply,
+      modelName: target.modelName || this.state.loadedModelName || "",
+      chatTemplate: (slotRuntime && slotRuntime.chatTemplate) || "",
+      forcePostHistoryAtEnd: Boolean(sampling.forcePostHistoryAtEnd),
       ctxSize: slotRuntime.ctxSize,
       maxTokens: sampling.maxTokens,
       returnMeta: true,
@@ -2200,6 +2258,7 @@ module.exports = {
   selectTriggeredLore,
   injectAuthorsNoteIntoTurns,
   detectSmartChatTemplate,
+  supportsTrailingSystemMessage,
   resolveTemplateCliArgs,
   stripTrailingStopTokens,
   stripLeakedMetaNotes,

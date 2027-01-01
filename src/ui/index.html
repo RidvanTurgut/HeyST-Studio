@@ -550,6 +550,11 @@
           </div>
           <label style="margin-top:8px" data-i18n="ui_0122">Genel Sistem Yönlendirmesi</label>
           <textarea id="cfgSysPrompt" rows="4"></textarea>
+          <label class="checkbox-row" style="margin-top:8px">
+            <input type="checkbox" id="cfgForcePostHistoryAtEnd" />
+            <span data-i18n="cfg_force_post_history_end">Katı şablonlarda da sohbet sonu talimatlarını sona enjekte et</span>
+          </label>
+          <div class="muted" style="font-size:11px;margin-top:3px" data-i18n="cfg_force_post_history_end_hint">Destekleyen modellerde otomatik olarak sohbet sonunda gönderilir. Katı/tanınmayan şablonlarda varsayılan olarak başta kalır; bu seçenek son kullanıcı mesajına gömerek sona eklemeyi dener.</div>
         </div>
 
         <div class="drawer-block">
@@ -1083,6 +1088,36 @@
             <div class="muted" style="font-size:11px;margin-top:5px" data-i18n="ui_0232">Sondan kaç mesaj geriye ekleneceğini belirler.</div>
           </div>
         </div>
+
+        <details id="ceAdvancedDetails" class="char-adv-details">
+          <summary class="char-adv-summary">
+            <span data-i18n="char_adv_section">Gelişmiş Kart Alanları</span>
+            <span id="ceAdvBadge" class="char-adv-badge hidden"></span>
+          </summary>
+          <div class="char-adv-body">
+            <div>
+              <label data-i18n="char_alt_greetings">Alternatif Açılış Mesajları (alternate_greetings)</label>
+              <div id="ceAltGreetingsList" class="alt-greetings-list"></div>
+              <button type="button" id="btnAddAltGreeting" class="btn sm" style="margin-top:6px" data-i18n="char_add_alt_greeting">+ Alternatif Açılış Ekle</button>
+            </div>
+
+            <div style="margin-top:10px">
+              <label data-i18n="char_mes_example">Örnek Diyalog (mes_example)</label>
+              <textarea id="ceMesExample" rows="4" placeholder="<START>&#10;{{user}}: ...&#10;{{char}}: ..." data-i18n-placeholder="char_mes_example_ph"></textarea>
+            </div>
+
+            <div style="margin-top:10px">
+              <label data-i18n="char_post_history">Sohbet Sonrası Talimatlar (post_history_instructions)</label>
+              <textarea id="cePostHistory" rows="3" placeholder="Kelime sayısı, üslup, dil vb. ek talimatlar..." data-i18n-placeholder="char_post_history_ph"></textarea>
+            </div>
+
+            <div style="margin-top:10px">
+              <label data-i18n="char_creator_notes">Yapımcı Notları (creator_notes)</label>
+              <textarea id="ceCreatorNotes" rows="2" placeholder="Önerilen model, temperature, notlar..." data-i18n-placeholder="char_creator_notes_ph"></textarea>
+              <div class="muted" style="font-size:11px;margin-top:4px" data-i18n="char_creator_notes_hint">Yalnızca bilgi amaçlıdır; modele gönderilmez.</div>
+            </div>
+          </div>
+        </details>
 
         <!-- Karaktere Ozel Sahne Arka Plani -->
         <div class="char-bg-section">

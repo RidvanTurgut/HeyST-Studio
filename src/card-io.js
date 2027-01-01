@@ -221,13 +221,7 @@ function normalizeImportedCard(rawObj) {
 
   const creatorNotes = String(d.creator_notes || d.creatorNotes || "").trim();
   const tags = Array.isArray(d.tags) ? d.tags.map((t) => String(t).trim()).filter(Boolean) : [];
-  let tagline = String(d.tagline || "").trim();
-  if (!tagline && creatorNotes) {
-    tagline = creatorNotes.length > 600 ? creatorNotes.slice(0, 600).trim() : creatorNotes;
-  }
-  if (!tagline && tags.length > 0) {
-    tagline = tags.slice(0, 4).join(" · ");
-  }
+  const tagline = String(d.tagline || "").trim();
 
   const character = {
     name,
@@ -319,7 +313,7 @@ function buildSillyTavernCardPayload(character, loreEntries = [], version = "v3"
     scenario: character.scenario || "",
     first_mes: character.firstMessage || "",
     mes_example: character.mesExample || "",
-    creator_notes: character.creatorNotes || character.tagline || "",
+    creator_notes: character.creatorNotes || "",
     system_prompt: character.systemPrompt || "",
     post_history_instructions: character.postHistoryInstructions || "",
     alternate_greetings: Array.isArray(character.alternateGreetings)

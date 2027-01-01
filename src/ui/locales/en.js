@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "You selected the card \"{card}\" while editing \"{current}\". Would you like to create a new character or replace the current character's details?",
   "card_import_mode_replace": "Replace Current Character Details",
   "card_import_mode_new": "Create New Character",
-  "card_import_filled_toast": "Loaded \"{name}\" card details into the form. Click Save to apply."
+  "card_import_filled_toast": "Loaded \"{name}\" card details into the form. Click Save to apply.",
+  "cfg_force_post_history_end": "Force post-history instructions at end on strict templates",
+  "cfg_force_post_history_end_hint": "Automatically placed at the end on supported models. On strict or unknown templates it stays in the system prompt by default; this option injects it into the last user message instead.",
+  "char_adv_section": "Advanced Card Fields",
+  "char_alt_greetings": "Alternate Greetings (alternate_greetings)",
+  "char_alt_greetings_empty": "No alternate greetings yet.",
+  "char_alt_greeting_ph": "Write an alternate opening message...",
+  "char_alt_greeting_delete": "Delete",
+  "char_add_alt_greeting": "+ Add Alternate Greeting",
+  "char_mes_example": "Example Dialogue (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "Post-History Instructions (post_history_instructions)",
+  "char_post_history_ph": "Extra rules for word count, style, language, etc...",
+  "char_creator_notes": "Creator Notes (creator_notes)",
+  "char_creator_notes_ph": "Recommended model, temperature, notes...",
+  "char_creator_notes_hint": "For reference only; never sent to the model."
 };
 });

@@ -937,6 +937,21 @@ return {
   "card_import_mode_desc": "\"{current}\" 편집 중에 \"{card}\" 카드를 선택했습니다. 새 캐릭터를 만들까요, 아니면 현재 캐릭터 정보를 교체할까요?",
   "card_import_mode_replace": "현재 캐릭터 정보 교체",
   "card_import_mode_new": "새 캐릭터 만들기",
-  "card_import_filled_toast": "\"{name}\" 카드 정보를 양식에 불러왔습니다. 저장을 눌러 적용하세요."
+  "card_import_filled_toast": "\"{name}\" 카드 정보를 양식에 불러왔습니다. 저장을 눌러 적용하세요.",
+  "cfg_force_post_history_end": "엄격한 템플릿에서도 대화 후 지침을 끝에 삽입",
+  "cfg_force_post_history_end_hint": "지원 모델에서는 자동으로 대화 끝에 전송됩니다. 엄격하거나 알 수 없는 템플릿에서는 기본적으로 앞부분에 유지되며, 이 옵션을 켜면 마지막 사용자 메시지에 삽입합니다.",
+  "char_adv_section": "고급 카드 필드",
+  "char_alt_greetings": "대체 인사말 (alternate_greetings)",
+  "char_alt_greetings_empty": "아직 대체 인사말이 없습니다.",
+  "char_alt_greeting_ph": "대체 오프닝 메시지를 입력하세요...",
+  "char_alt_greeting_delete": "삭제",
+  "char_add_alt_greeting": "+ 대체 인사말 추가",
+  "char_mes_example": "예시 대화 (mes_example)",
+  "char_mes_example_ph": "<START>\n{{user}}: ...\n{{char}}: ...",
+  "char_post_history": "대화 후 지침 (post_history_instructions)",
+  "char_post_history_ph": "글자 수, 문체, 언어 등의 추가 지침...",
+  "char_creator_notes": "제작자 메모 (creator_notes)",
+  "char_creator_notes_ph": "권장 모델, temperature, 메모...",
+  "char_creator_notes_hint": "참고용이며 모델에 전송되지 않습니다."
 };
 });

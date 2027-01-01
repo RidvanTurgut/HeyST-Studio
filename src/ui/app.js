@@ -2371,6 +2371,9 @@ function fillSettingsForm(cfg) {
   $("cfgMaxTokens").value = cfg.sampling.maxTokens;
   $("cfgTopP").value = cfg.sampling.topP;
   $("cfgSysPrompt").value = cfg.sampling.systemPrompt || "";
+  if ($("cfgForcePostHistoryAtEnd")) {
+    $("cfgForcePostHistoryAtEnd").checked = Boolean(cfg.sampling.forcePostHistoryAtEnd);
+  }
 
   if ($("backendPill")) {
     $("backendPill").onclick = () => {
@@ -2436,6 +2439,7 @@ function readSettingsForm() {
       dryBase: $("cfgDryBase") ? Number($("cfgDryBase").value) : 1.75,
       dryAllowedLength: $("cfgDryLen") ? Number($("cfgDryLen").value) : 2,
       maxTokens: Number($("cfgMaxTokens").value),
+      forcePostHistoryAtEnd: $("cfgForcePostHistoryAtEnd") ? $("cfgForcePostHistoryAtEnd").checked : false,
       systemPrompt: $("cfgSysPrompt").value,
     },
     runtime: {
@@ -5675,6 +5679,11 @@ async function applyParsedCardToCharModal(parsed) {
   $("ceScen").value = c.scenario || "";
   $("ceFirst").value = c.firstMessage || "";
   $("ceSysPrompt").value = c.systemPrompt || "";
+  if ($("ceMesExample")) $("ceMesExample").value = c.mesExample || "";
+  if ($("cePostHistory")) $("cePostHistory").value = c.postHistoryInstructions || "";
+  if ($("ceCreatorNotes")) $("ceCreatorNotes").value = c.creatorNotes || "";
+  renderAltGreetingsEditor(Array.isArray(c.alternateGreetings) ? c.alternateGreetings : []);
+  updateCharAdvBadge();
   pendingCardImportMeta = {
     creator: c.creator || "",
     creatorNotes: c.creatorNotes || "",
@@ -6502,6 +6511,83 @@ function refreshCharBgUI() {
   syncBgEditorUI("char", charBgDraft, previewChar);
 }
 
+function renderAltGreetingsEditor(list = []) {
+  const container = $("ceAltGreetingsList");
+  if (!container) return;
+  container.innerHTML = "";
+  const items = Array.isArray(list) ? list : [];
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.style.fontSize = "11px";
+    empty.textContent = T("char_alt_greetings_empty");
+    container.appendChild(empty);
+    return;
+  }
+  items.forEach((text, idx) => {
+    const row = document.createElement("div");
+    row.className = "alt-greeting-row";
+
+    const head = document.createElement("div");
+    head.className = "alt-greeting-head";
+
+    const lbl = document.createElement("span");
+    lbl.textContent = `#${idx + 1}`;
+    head.appendChild(lbl);
+
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "btn sm danger";
+    btnDel.textContent = T("char_alt_greeting_delete");
+    btnDel.onclick = () => {
+      const next = collectAltGreetingsFromEditorRaw();
+      next.splice(idx, 1);
+      renderAltGreetingsEditor(next);
+      updateCharAdvBadge();
+    };
+    head.appendChild(btnDel);
+
+    const ta = document.createElement("textarea");
+    ta.rows = 2;
+    ta.value = String(text || "");
+    ta.placeholder = T("char_alt_greeting_ph");
+    ta.addEventListener("input", updateCharAdvBadge);
+
+    row.appendChild(head);
+    row.appendChild(ta);
+    container.appendChild(row);
+  });
+}
+
+function collectAltGreetingsFromEditorRaw() {
+  const container = $("ceAltGreetingsList");
+  if (!container) return [];
+  return Array.from(container.querySelectorAll("textarea")).map((ta) => String(ta.value || ""));
+}
+
+function collectAltGreetingsFromEditor() {
+  return collectAltGreetingsFromEditorRaw()
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function updateCharAdvBadge() {
+  const badge = $("ceAdvBadge");
+  if (!badge) return;
+  let filled = 0;
+  if (collectAltGreetingsFromEditor().length > 0) filled++;
+  if ($("ceMesExample") && $("ceMesExample").value.trim()) filled++;
+  if ($("cePostHistory") && $("cePostHistory").value.trim()) filled++;
+  if ($("ceCreatorNotes") && $("ceCreatorNotes").value.trim()) filled++;
+  if (filled > 0) {
+    badge.textContent = `${filled}/4`;
+    badge.classList.remove("hidden");
+  } else {
+    badge.textContent = "";
+    badge.classList.add("hidden");
+  }
+}
+
 function openCharModal(charObj = null) {
   pendingCardImportMeta = null;
   $("charModalTitle").textContent = charObj ? T("char_modal_edit") : T("char_modal_new");
@@ -6516,6 +6602,12 @@ function openCharModal(charObj = null) {
   $("ceScen").value = charObj ? charObj.scenario || "" : "";
   $("ceFirst").value = charObj ? charObj.firstMessage || "" : "";
   $("ceSysPrompt").value = charObj ? charObj.systemPrompt || "" : "";
+  if ($("ceMesExample")) $("ceMesExample").value = charObj ? charObj.mesExample || "" : "";
+  if ($("cePostHistory")) $("cePostHistory").value = charObj ? charObj.postHistoryInstructions || "" : "";
+  if ($("ceCreatorNotes")) $("ceCreatorNotes").value = charObj ? charObj.creatorNotes || "" : "";
+  renderAltGreetingsEditor(charObj && Array.isArray(charObj.alternateGreetings) ? charObj.alternateGreetings : []);
+  if ($("ceAdvancedDetails")) $("ceAdvancedDetails").open = false;
+  updateCharAdvBadge();
   const defAn = (charObj && charObj.defaultAuthorsNote) || { text: "", depth: 2 };
   $("ceDefaultAnText").value = defAn.text || "";
   $("ceDefaultAnDepth").value = Number.isFinite(Number(defAn.depth)) ? Number(defAn.depth) : 2;
@@ -7593,6 +7685,20 @@ function bindEvents() {
     const res = await window.heyst.importCardDialog();
     await handleCardImportResult(res);
   };
+  if ($("btnAddAltGreeting")) {
+    $("btnAddAltGreeting").onclick = () => {
+      const next = collectAltGreetingsFromEditorRaw();
+      next.push("");
+      renderAltGreetingsEditor(next);
+      const tas = $("ceAltGreetingsList") ? $("ceAltGreetingsList").querySelectorAll("textarea") : [];
+      if (tas.length > 0) tas[tas.length - 1].focus();
+      updateCharAdvBadge();
+    };
+  }
+  ["ceMesExample", "cePostHistory", "ceCreatorNotes"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("input", updateCharAdvBadge);
+  });
   $("btnImportCardModal").onclick = async () => {
     const parsed = await window.heyst.pickParseCardDialog();
     if (!parsed || parsed.canceled) return;
@@ -7737,19 +7843,11 @@ function bindEvents() {
       sourcePackId: forkFromPackInstance ? existingObj.sourcePackId : undefined,
       sourceLang: forkFromPackInstance ? existingObj.sourceLang : undefined,
       creator: importMeta ? importMeta.creator : undefined,
-      creatorNotes: importMeta ? importMeta.creatorNotes : undefined,
-      alternateGreetings: importMeta
-        ? importMeta.alternateGreetings
-        : forkFromPackInstance
-        ? existingObj.alternateGreetings
-        : undefined,
+      creatorNotes: $("ceCreatorNotes") ? $("ceCreatorNotes").value : undefined,
+      alternateGreetings: collectAltGreetingsFromEditor(),
       greetingTranslations: forkFromPackInstance ? existingObj.greetingTranslations : undefined,
-      mesExample: importMeta
-        ? importMeta.mesExample
-        : forkFromPackInstance
-        ? existingObj.mesExample
-        : undefined,
-      postHistoryInstructions: importMeta ? importMeta.postHistoryInstructions : undefined,
+      mesExample: $("ceMesExample") ? $("ceMesExample").value : undefined,
+      postHistoryInstructions: $("cePostHistory") ? $("cePostHistory").value : undefined,
       avatar: $("ceAvatar").value,
       avatarThumb: $("ceAvatarThumb").value,
       avatarCrop: charAvatarDraft.avatarCrop,
