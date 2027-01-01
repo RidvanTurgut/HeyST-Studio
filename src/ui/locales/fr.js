@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Passer la capacité à {req}",
   "group_parallel_btn_enable_reload": "Passer à {req} et redémarrer",
   "group_parallel_btn_reload": "Redémarrer le moteur",
-  "group_parallel_np_enabled_ok": "Paramètres mis à jour : {req} personnages simultanément."
+  "group_parallel_np_enabled_ok": "Paramètres mis à jour : {req} personnages simultanément.",
+  "card_import_mode_title": "Importer une carte de personnage",
+  "card_import_mode_desc": "Vous avez sélectionné la carte \"{card}\" en modifiant \"{current}\". Voulez-vous créer un nouveau personnage ou remplacer les informations du personnage actuel ?",
+  "card_import_mode_replace": "Remplacer les informations du personnage",
+  "card_import_mode_new": "Créer un nouveau personnage",
+  "card_import_filled_toast": "Les données de \"{name}\" ont été chargées dans le formulaire. Cliquez sur Enregistrer pour appliquer."
 };
 });

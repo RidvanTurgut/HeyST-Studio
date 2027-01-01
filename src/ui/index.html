@@ -1039,7 +1039,7 @@
           </div>
         </div>
 
-        <div class="two-col" style="margin-top:12px">
+        <div class="two-col" style="margin-top:12px;grid-template-columns:2fr 3fr">
           <div>
             <label data-i18n="ui_0222">Karakter Adı</label>
             <input type="text" id="ceName" placeholder="Örn: Lyra" data-i18n-placeholder="ui_0044" />
@@ -1147,6 +1147,27 @@
           <div style="flex:1"></div>
           <button id="btnCancelChar" class="btn" data-i18n="cancel">İptal</button>
           <button id="btnSaveChar" class="btn primary" data-i18n="ui_0170">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Kart Ice Aktarma Modu Secimi -->
+  <div id="cardImportModeModal" class="modal-backdrop hidden" style="z-index:65">
+    <div class="modal sm">
+      <div class="modal-head">
+        <h2 data-i18n="card_import_mode_title">Kart İçe Aktarma</h2>
+        <button id="btnCloseCardImportMode" class="tb-icon-btn" data-icon="close"></button>
+      </div>
+      <div class="modal-body">
+        <p id="cardImportModeDesc" class="muted" style="font-size:13px;line-height:1.5;margin:0 0 14px"></p>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button id="btnCardImportReplace" type="button" class="btn primary" style="width:100%;justify-content:center" data-i18n="card_import_mode_replace">Mevcut Karakterin Bilgilerini Değiştir</button>
+          <button id="btnCardImportCreateNew" type="button" class="btn" style="width:100%;justify-content:center" data-i18n="card_import_mode_new">Yeni Karakter Oluştur</button>
+        </div>
+        <div class="modal-foot" style="margin-top:14px">
+          <div style="flex:1"></div>
+          <button id="btnCancelCardImportMode" type="button" class="btn" data-i18n="cancel">İptal</button>
         </div>
       </div>
     </div>

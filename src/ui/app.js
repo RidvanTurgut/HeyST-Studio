@@ -33,6 +33,7 @@ let pvPackId = "";
 let pvDraft = null;
 let charQuickTargetId = "";
 let charBgDraft = null;
+let pendingCardImportMeta = null;
 let charAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null, color: "" };
 let personaAvatarDraft = { avatar: "", avatarUrl: "", avatarThumb: "", avatarThumbUrl: "", avatarCrop: null };
 let appearanceDraft = null;
@@ -127,6 +128,7 @@ function resetTransientChatUi() {
 function hasOpenModal() {
   const modalIds = [
     "avatarCropModal",
+    "cardImportModeModal",
     "avatarGalleryModal",
     "packVisualModal",
     "charQuickModal",
@@ -5626,6 +5628,89 @@ async function handleCardImportResult(res) {
   showToast("ok", T("js_0074", { v0: ch.name, v1: loreNote }), 3200);
 }
 
+function askCardImportMode(cardName, currentCharName) {
+  const modal = $("cardImportModeModal");
+  const desc = $("cardImportModeDesc");
+  const btnReplace = $("btnCardImportReplace");
+  const btnNew = $("btnCardImportCreateNew");
+  const btnCancel = $("btnCancelCardImportMode");
+  const btnClose = $("btnCloseCardImportMode");
+  if (!modal || !btnReplace || !btnNew || !btnCancel || !btnClose) {
+    return Promise.resolve("replace");
+  }
+  if (desc) {
+    desc.textContent = T("card_import_mode_desc", {
+      card: cardName || T("store_unnamed_char"),
+      current: currentCharName || T("store_unnamed_char"),
+    });
+  }
+  return new Promise((resolve) => {
+    const finish = (choice) => {
+      modal.classList.add("hidden");
+      btnReplace.removeEventListener("click", onReplace);
+      btnNew.removeEventListener("click", onNew);
+      btnCancel.removeEventListener("click", onCancel);
+      btnClose.removeEventListener("click", onCancel);
+      resolve(choice);
+    };
+    const onReplace = () => finish("replace");
+    const onNew = () => finish("new");
+    const onCancel = () => finish(null);
+    btnReplace.addEventListener("click", onReplace);
+    btnNew.addEventListener("click", onNew);
+    btnCancel.addEventListener("click", onCancel);
+    btnClose.addEventListener("click", onCancel);
+    modal.classList.remove("hidden");
+  });
+}
+
+async function applyParsedCardToCharModal(parsed) {
+  if (!parsed || !parsed.character) return;
+  const c = parsed.character;
+  $("ceName").value = c.name || "";
+  $("ceTagline").value = c.tagline || "";
+  $("ceTags").value = Array.isArray(c.tags) ? c.tags.join(", ") : "";
+  $("ceDesc").value = c.description || "";
+  $("cePers").value = c.personality || "";
+  $("ceScen").value = c.scenario || "";
+  $("ceFirst").value = c.firstMessage || "";
+  $("ceSysPrompt").value = c.systemPrompt || "";
+  pendingCardImportMeta = {
+    creator: c.creator || "",
+    creatorNotes: c.creatorNotes || "",
+    mesExample: c.mesExample || "",
+    postHistoryInstructions: c.postHistoryInstructions || "",
+    alternateGreetings: Array.isArray(c.alternateGreetings) ? c.alternateGreetings : [],
+    loreEntries: Array.isArray(parsed.loreEntries) ? parsed.loreEntries : [],
+  };
+
+  if (parsed.isPng && parsed.avatarDataUrl) {
+    const savedAvatar = await window.heyst.saveAvatarPair({
+      kind: "char",
+      originalDataUrl: parsed.avatarDataUrl,
+      thumbDataUrl: "",
+    });
+    if (savedAvatar && savedAvatar.ok) {
+      charAvatarDraft = {
+        avatar: savedAvatar.avatar || "",
+        avatarUrl: savedAvatar.avatarUrl || "",
+        avatarThumb: "",
+        avatarThumbUrl: "",
+        avatarCrop: null,
+        color: charAvatarDraft.color || "",
+      };
+      $("ceAvatar").value = savedAvatar.avatar || "";
+      $("ceAvatarThumb").value = "";
+    }
+    updateCharAvatarPreviews();
+    refreshCharBgUI();
+  } else {
+    updateCharAvatarPreviews();
+  }
+
+  showToast("ok", T("card_import_filled_toast", { name: c.name || "" }), 3200);
+}
+
 async function handleDroppedCardFiles(fileList) {
   const files = Array.from(fileList || []).filter((f) => /\.(png|json)$/i.test(f.name));
   if (!files.length) {
@@ -6418,6 +6503,7 @@ function refreshCharBgUI() {
 }
 
 function openCharModal(charObj = null) {
+  pendingCardImportMeta = null;
   $("charModalTitle").textContent = charObj ? T("char_modal_edit") : T("char_modal_new");
   $("ceId").value = charObj ? charObj.id : "";
   $("ceAvatar").value = charObj ? charObj.avatar || "" : "";
@@ -6872,6 +6958,7 @@ function bindEvents() {
     }
     const modalIds = [
       "avatarCropModal",
+      "cardImportModeModal",
       "avatarGalleryModal",
       "packVisualModal",
       "charQuickModal",
@@ -6889,6 +6976,7 @@ function bindEvents() {
       const el = $(id);
       if (el && !el.classList.contains("hidden")) {
         if (id === "avatarCropModal") $("btnCropCancel").click();
+        else if (id === "cardImportModeModal") $("btnCancelCardImportMode").click();
         else if (id === "newChatModal") {
           el.classList.add("hidden");
           returnToNewChatModalOnCharSave = false;
@@ -7506,8 +7594,33 @@ function bindEvents() {
     await handleCardImportResult(res);
   };
   $("btnImportCardModal").onclick = async () => {
-    const res = await window.heyst.importCardDialog();
-    await handleCardImportResult(res);
+    const parsed = await window.heyst.pickParseCardDialog();
+    if (!parsed || parsed.canceled) return;
+    if (!parsed.ok) {
+      showToast("err", parsed.error || T("js_0072"), 3800);
+      return;
+    }
+    const isEditingExisting = Boolean(($("ceId").value || "").trim());
+    if (isEditingExisting) {
+      const choice = await askCardImportMode(
+        (parsed.character && parsed.character.name) || "",
+        ($("ceName").value || "").trim()
+      );
+      if (!choice) return;
+      if (choice === "new") {
+        const res = await window.heyst.importParsedCard({
+          character: parsed.character,
+          loreEntries: parsed.loreEntries || [],
+          avatarDataUrl: parsed.isPng ? parsed.avatarDataUrl : "",
+        });
+        pendingCardImportMeta = null;
+        await handleCardImportResult(res);
+        return;
+      }
+      await applyParsedCardToCharModal(parsed);
+      return;
+    }
+    await applyParsedCardToCharModal(parsed);
   };
 
   $("btnExportCardPng").onclick = async () => {
@@ -7549,11 +7662,13 @@ function bindEvents() {
   $("btnNewChar").onclick = () => openCharModal(null);
   $("btnEditChar").onclick = () => openCharModal(activeCharacter);
   $("btnCloseChar").onclick = () => {
+    pendingCardImportMeta = null;
     $("charModal").classList.add("hidden");
     returnToGroupModalOnCharSave = false;
     returnToNewChatModalOnCharSave = false;
   };
   $("btnCancelChar").onclick = () => {
+    pendingCardImportMeta = null;
     $("charModal").classList.add("hidden");
     if (returnToGroupModalOnCharSave) {
       returnToGroupModalOnCharSave = false;
@@ -7614,15 +7729,27 @@ function bindEvents() {
     const existingId = $("ceId").value || "";
     const existingObj = existingId ? characters.find((c) => c.id === existingId) : null;
     const forkFromPackInstance = Boolean(existingObj && existingObj.isPackInstance);
+    const importMeta = pendingCardImportMeta;
     const saved = await window.heyst.saveCharacter({
       id: forkFromPackInstance ? undefined : (existingId || undefined),
       isPackInstance: false,
       savedToLibraryExplicitly: true,
       sourcePackId: forkFromPackInstance ? existingObj.sourcePackId : undefined,
       sourceLang: forkFromPackInstance ? existingObj.sourceLang : undefined,
-      alternateGreetings: forkFromPackInstance ? existingObj.alternateGreetings : undefined,
+      creator: importMeta ? importMeta.creator : undefined,
+      creatorNotes: importMeta ? importMeta.creatorNotes : undefined,
+      alternateGreetings: importMeta
+        ? importMeta.alternateGreetings
+        : forkFromPackInstance
+        ? existingObj.alternateGreetings
+        : undefined,
       greetingTranslations: forkFromPackInstance ? existingObj.greetingTranslations : undefined,
-      mesExample: forkFromPackInstance ? existingObj.mesExample : undefined,
+      mesExample: importMeta
+        ? importMeta.mesExample
+        : forkFromPackInstance
+        ? existingObj.mesExample
+        : undefined,
+      postHistoryInstructions: importMeta ? importMeta.postHistoryInstructions : undefined,
       avatar: $("ceAvatar").value,
       avatarThumb: $("ceAvatarThumb").value,
       avatarCrop: charAvatarDraft.avatarCrop,
@@ -7643,6 +7770,10 @@ function bindEvents() {
       },
       background: bgPayload,
     });
+    if (importMeta && Array.isArray(importMeta.loreEntries) && importMeta.loreEntries.length > 0) {
+      await window.heyst.importLoreEntries(importMeta.loreEntries, saved.id);
+    }
+    pendingCardImportMeta = null;
     $("charModal").classList.add("hidden");
     await touchRecentCharacter(saved.id);
     await refreshRoleplayPacks();

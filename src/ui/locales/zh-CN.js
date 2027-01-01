@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "将容量设为 {req}",
   "group_parallel_btn_enable_reload": "设为 {req} 并重启引擎",
   "group_parallel_btn_reload": "重启引擎",
-  "group_parallel_np_enabled_ok": "设置已更新：最多 {req} 个角色可同时回复。"
+  "group_parallel_np_enabled_ok": "设置已更新：最多 {req} 个角色可同时回复。",
+  "card_import_mode_title": "导入角色卡",
+  "card_import_mode_desc": "你在编辑“{current}”时选择了角色卡“{card}”。要创建新角色，还是替换当前角色的信息？",
+  "card_import_mode_replace": "替换当前角色信息",
+  "card_import_mode_new": "创建新角色",
+  "card_import_filled_toast": "已将“{name}”的角色卡信息填入表单。点击保存即可应用。"
 };
 });

@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Set Capacity to {req}",
   "group_parallel_btn_enable_reload": "Set to {req} & Restart Engine",
   "group_parallel_btn_reload": "Restart Engine",
-  "group_parallel_np_enabled_ok": "Settings updated: up to {req} characters can reply at once."
+  "group_parallel_np_enabled_ok": "Settings updated: up to {req} characters can reply at once.",
+  "card_import_mode_title": "Import Character Card",
+  "card_import_mode_desc": "You selected the card \"{card}\" while editing \"{current}\". Would you like to create a new character or replace the current character's details?",
+  "card_import_mode_replace": "Replace Current Character Details",
+  "card_import_mode_new": "Create New Character",
+  "card_import_filled_toast": "Loaded \"{name}\" card details into the form. Click Save to apply."
 };
 });

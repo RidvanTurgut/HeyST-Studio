@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "容量を {req} にする",
   "group_parallel_btn_enable_reload": "{req} にして再起動",
   "group_parallel_btn_reload": "エンジンを再起動",
-  "group_parallel_np_enabled_ok": "設定を更新しました: 同時 {req} キャラまで返信可能。"
+  "group_parallel_np_enabled_ok": "設定を更新しました: 同時 {req} キャラまで返信可能。",
+  "card_import_mode_title": "キャラクターカードのインポート",
+  "card_import_mode_desc": "「{current}」を編集中にカード「{card}」を選択しました。新しいキャラクターを作成しますか、それとも現在のキャラクター情報を置き換えますか？",
+  "card_import_mode_replace": "現在のキャラクター情報を置き換える",
+  "card_import_mode_new": "新しいキャラクターを作成",
+  "card_import_filled_toast": "「{name}」のカード情報をフォームに読み込みました。「保存」を押して適用してください。"
 };
 });

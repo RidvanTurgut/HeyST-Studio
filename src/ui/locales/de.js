@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Kapazität auf {req}",
   "group_parallel_btn_enable_reload": "Auf {req} & Motor neu starten",
   "group_parallel_btn_reload": "Motor neu starten",
-  "group_parallel_np_enabled_ok": "Einstellungen aktualisiert: {req} Charaktere gleichzeitig."
+  "group_parallel_np_enabled_ok": "Einstellungen aktualisiert: {req} Charaktere gleichzeitig.",
+  "card_import_mode_title": "Charakterkarte importieren",
+  "card_import_mode_desc": "Sie haben die Karte \"{card}\" ausgewählt, während Sie \"{current}\" bearbeiten. Möchten Sie einen neuen Charakter erstellen oder die Daten des aktuellen Charakters ersetzen?",
+  "card_import_mode_replace": "Aktuelle Charakterdaten ersetzen",
+  "card_import_mode_new": "Neuen Charakter erstellen",
+  "card_import_filled_toast": "Kartendaten von \"{name}\" wurden in das Formular geladen. Klicken Sie auf Speichern, um sie zu übernehmen."
 };
 });

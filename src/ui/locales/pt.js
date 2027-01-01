@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Definir capacidade em {req}",
   "group_parallel_btn_enable_reload": "Definir {req} e reiniciar",
   "group_parallel_btn_reload": "Reiniciar motor",
-  "group_parallel_np_enabled_ok": "Configurações atualizadas: até {req} personagens juntos."
+  "group_parallel_np_enabled_ok": "Configurações atualizadas: até {req} personagens juntos.",
+  "card_import_mode_title": "Importar ficha de personagem",
+  "card_import_mode_desc": "Você selecionou a ficha \"{card}\" enquanto editava \"{current}\". Deseja criar um novo personagem ou substituir os dados do personagem atual?",
+  "card_import_mode_replace": "Substituir dados do personagem atual",
+  "card_import_mode_new": "Criar novo personagem",
+  "card_import_filled_toast": "Dados de \"{name}\" carregados no formulário. Clique em Salvar para aplicar."
 };
 });

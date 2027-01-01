@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Задать лимит {req}",
   "group_parallel_btn_enable_reload": "Задать {req} и перезапустить",
   "group_parallel_btn_reload": "Перезапустить движок",
-  "group_parallel_np_enabled_ok": "Настройки обновлены: до {req} персонажей одновременно."
+  "group_parallel_np_enabled_ok": "Настройки обновлены: до {req} персонажей одновременно.",
+  "card_import_mode_title": "Импорт карточки персонажа",
+  "card_import_mode_desc": "Вы выбрали карточку \"{card}\" при редактировании \"{current}\". Создать нового персонажа или заменить данные текущего?",
+  "card_import_mode_replace": "Заменить данные текущего персонажа",
+  "card_import_mode_new": "Создать нового персонажа",
+  "card_import_filled_toast": "Данные карточки \"{name}\" загружены в форму. Нажмите Сохранить, чтобы применить."
 };
 });

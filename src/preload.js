@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld("heyst", {
   pickBackgroundImage: () => ipcRenderer.invoke("bg:pick-image"),
   getBackgroundUrl: (fileName) => ipcRenderer.invoke("bg:get-url", fileName),
   importCardDialog: () => ipcRenderer.invoke("card:import-dialog"),
+  pickParseCardDialog: () => ipcRenderer.invoke("card:pick-parse-dialog"),
+  importParsedCard: (payload) => ipcRenderer.invoke("card:import-parsed", payload),
   importCardBuffer: (opts) => ipcRenderer.invoke("card:import-buffer", opts),
   exportCardDialog: (opts) => ipcRenderer.invoke("card:export-dialog", opts),
 
@@ -72,6 +74,7 @@ contextBridge.exposeInMainWorld("heyst", {
   saveLoreEntry: (entry) => ipcRenderer.invoke("lore:save", entry),
   deleteLoreEntry: (id) => ipcRenderer.invoke("lore:delete", id),
   importLoreDialog: (charId) => ipcRenderer.invoke("lore:import-dialog", charId),
+  importLoreEntries: (entries, charId) => ipcRenderer.invoke("lore:import-entries", entries, charId),
   exportLoreDialog: (charId) => ipcRenderer.invoke("lore:export-dialog", charId),
 
   // Ceviri

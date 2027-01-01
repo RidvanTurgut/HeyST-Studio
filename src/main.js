@@ -1142,6 +1142,68 @@ function cleanupOldOverrideMedia(oldOv) {
     }
   }));
 
+  ipcMain.handle("card:pick-parse-dialog", guard(async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: tMain(getUiLang(), "main_0017"),
+      properties: ["openFile"],
+      filters: [
+        { name: tMain(getUiLang(), "main_0018"), extensions: ["png", "json"] },
+        { name: tMain(getUiLang(), "main_0019"), extensions: ["*"] },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const parsed = parseCharacterCardFile(res.filePaths[0]);
+      return {
+        ok: true,
+        isPng: Boolean(parsed.avatarBuffer),
+        avatarDataUrl: parsed.avatarBuffer
+          ? `data:image/png;base64,${parsed.avatarBuffer.toString("base64")}`
+          : "",
+        character: parsed.character,
+        loreEntries: parsed.loreEntries || [],
+        spec: parsed.spec || "",
+      };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("card:import-parsed", guard(async (payload) => {
+    try {
+      if (!payload || !payload.character || typeof payload.character !== "object") {
+        return { ok: false, error: tMain(getUiLang(), "main_0020") };
+      }
+      let avatarBuffer = null;
+      let avatarExt = "";
+      if (payload.avatarDataUrl) {
+        const decoded = dataUrlToBuffer(payload.avatarDataUrl);
+        if (decoded && decoded.buffer) {
+          avatarBuffer = decoded.buffer;
+          avatarExt = decoded.ext || ".png";
+        }
+      }
+      return importParsedCard({
+        character: payload.character,
+        loreEntries: Array.isArray(payload.loreEntries) ? payload.loreEntries : [],
+        avatarBuffer,
+        avatarExt,
+      });
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
+  ipcMain.handle("lore:import-entries", guard((entries, characterId = "") => {
+    try {
+      if (!Array.isArray(entries) || entries.length === 0) return { ok: true, count: 0 };
+      const res = store.importLoreEntries(entries, characterId || "");
+      return { ok: true, count: res.count };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  }));
+
   ipcMain.handle("card:import-buffer", guard(async (opts) => {
     try {
       const fileName = String((opts && opts.fileName) || "");

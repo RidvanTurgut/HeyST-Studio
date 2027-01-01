@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "Kapasiteyi {req} Yap",
   "group_parallel_btn_enable_reload": "{req} Yap ve Motoru Yeniden Başlat",
   "group_parallel_btn_reload": "Motoru Yeniden Başlat",
-  "group_parallel_np_enabled_ok": "Ayarlar güncellendi: aynı anda {req} karakter yanıt verebilir."
+  "group_parallel_np_enabled_ok": "Ayarlar güncellendi: aynı anda {req} karakter yanıt verebilir.",
+  "card_import_mode_title": "Kart İçe Aktarma",
+  "card_import_mode_desc": "\"{current}\" karakterini düzenlerken \"{card}\" kartını seçtiniz. Bu kartla yeni bir karakter mi oluşturulsun, yoksa mevcut karakterin bilgileri mi değiştirilsin?",
+  "card_import_mode_replace": "Mevcut Karakterin Bilgilerini Değiştir",
+  "card_import_mode_new": "Yeni Karakter Oluştur",
+  "card_import_filled_toast": "\"{name}\" kart bilgileri forma aktarıldı. Kaydet butonuna basarak uygulayabilirsiniz."
 };
 });

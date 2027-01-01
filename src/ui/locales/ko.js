@@ -932,6 +932,11 @@ return {
   "group_parallel_btn_enable": "용량을 {req}으로 설정",
   "group_parallel_btn_enable_reload": "{req}으로 설정 후 재시작",
   "group_parallel_btn_reload": "엔진 재시작",
-  "group_parallel_np_enabled_ok": "설정 업데이트 완료: 최대 {req}명 동시 응답 가능."
+  "group_parallel_np_enabled_ok": "설정 업데이트 완료: 최대 {req}명 동시 응답 가능.",
+  "card_import_mode_title": "캐릭터 카드 가져오기",
+  "card_import_mode_desc": "\"{current}\" 편집 중에 \"{card}\" 카드를 선택했습니다. 새 캐릭터를 만들까요, 아니면 현재 캐릭터 정보를 교체할까요?",
+  "card_import_mode_replace": "현재 캐릭터 정보 교체",
+  "card_import_mode_new": "새 캐릭터 만들기",
+  "card_import_filled_toast": "\"{name}\" 카드 정보를 양식에 불러왔습니다. 저장을 눌러 적용하세요."
 };
 });
