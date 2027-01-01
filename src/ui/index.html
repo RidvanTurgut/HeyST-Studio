@@ -1616,20 +1616,27 @@
 
   <!-- Guncelleme Modali -->
   <div id="updateModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:500px">
+    <div class="modal update-modal" style="max-width:540px">
       <div class="modal-head">
         <h3 id="updModalTitle" data-i18n="ui_0295">Yeni Sürüm Hazır</h3>
         <button id="btnCloseUpdateModal" class="tb-icon-btn" data-icon="close"></button>
       </div>
       <div class="modal-body">
-        <div class="update-ver-row">
-          <span id="updCurrentVer" class="tag">v0.1.1</span>
-          <span class="muted">→</span>
-          <span id="updLatestVer" class="tag tag-ok">v0.1.2</span>
-          <span id="updAssetSize" class="muted update-size-label"></span>
+        <div class="update-hero">
+          <img class="update-hero-icon" src="assets/icon.png" alt="HeyST Studio" />
+          <div class="update-hero-meta">
+            <div class="update-ver-row">
+              <span id="updCurrentVer" class="tag">v0.2.3</span>
+              <span class="muted">→</span>
+              <span id="updLatestVer" class="tag tag-ok">v0.3.1</span>
+              <span id="updAssetSize" class="muted update-size-label"></span>
+            </div>
+          </div>
         </div>
         <div id="updNotesBox" class="update-notes-box"></div>
-        <a id="updGithubLink" class="update-github-link hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="upd_view_github">Tüm değişiklikleri GitHub'da gör ↗</a>
+        <div class="update-github-row">
+          <a id="updGithubLink" class="update-github-link hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="upd_view_github">Tüm değişiklikleri GitHub'da gör ↗</a>
+        </div>
         <div id="updProgressWrap" class="hidden" style="margin-top:12px">
           <div class="update-progress-track">
             <div id="updProgressFill" class="update-progress-fill" style="width:0%"></div>
@@ -1637,7 +1644,7 @@
           <div id="updProgressLabel" class="muted" style="font-size:11.5px;margin-top:6px" data-i18n="ui_0197">İndiriliyor...</div>
         </div>
         <p id="updErrorText" class="hidden" style="color:#f87171;font-size:12px;margin-top:8px"></p>
-        <p class="small-note" style="margin-top:10px" data-i18n-html="ui_0315">Güncelleme sırasında <code>data/</code>, <code>models/</code> ve <code>backups/</code> klasörleriniz güvenle korunur.</p>
+        <div class="update-safety-note" data-i18n-html="ui_0315">Güncelleme sırasında <code>data/</code>, <code>models/</code> ve <code>backups/</code> klasörleriniz güvenle korunur.</div>
       </div>
       <div class="modal-foot">
         <button id="btnUpdateLater" class="btn" data-i18n="ui_0296">Sonra</button>

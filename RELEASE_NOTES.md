@@ -1,9 +1,9 @@
 # HeyST Studio Sürüm Notları
 
 ## v0.3.1
-### Çoklu Motor, Gelişmiş Grup Sohbeti ve CPU Yönetmen
+### Daha Geniş Donanım Desteği, Akıllı Grup Sohbeti ve CPU Yönetmen
 
-- **Çoklu Motor Desteği (CUDA / Vulkan / CPU):** NVIDIA, AMD, Intel ekran kartları veya ekran kartsız sistemlerde otomatik motor seçimi ve dinamik VRAM/RAM kontrolü.
-- **Çoklu Model Grup Sohbeti:** Her karaktere farklı model/motor atama, paralel yanıt akışı, KV önbellek hızlandırması ve canlı bellek tahmini.
-- **CPU Yönetmen Modeli (Deneysel):** 0 VRAM harcayan ayrı CPU slotu ile akıllı grup konuşmacı seçimi, arka planda otomatik sahne özeti ve devamlılık ipucu.
-- **İndirme Kuyruğu İyileştirmesi:** Aktif indirme sürerken diğer modellerin tek tıkla sıraya eklenmesi ve yerinde ilerleme güncellemesi.
+- **Tüm Bilgisayarlarda Akıcı Çalışma:** NVIDIA, AMD ve Intel ekran kartları ya da sadece işlemci ile otomatik en uygun çalışma modu seçilir.
+- **Gelişmiş Grup Sohbeti:** Aynı sahnedeki her karaktere farklı model atayabilir, karakterlerin aynı anda yanıt vermesini sağlayabilirsiniz.
+- **Akıllı Sahne Yönetmeni (Deneysel):** Ekran kartını yormadan arka planda sıradaki konuşmacıyı seçer, sahneyi özetler ve akışı korur.
+- **Sorunsuz İndirme Kuyruğu:** Bir model inerken diğer modelleri beklemeden tek tıkla sıraya ekleyebilirsiniz.
