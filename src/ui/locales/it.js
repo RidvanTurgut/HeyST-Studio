@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Modello regista selezionato: {name}",
   "dir_toast_dl_queued": "Aggiunto alla coda: {name}",
   "dir_toast_rec_applied": "Impostazioni consigliate applicate.",
-  "upd_view_github": "Vedi tutte le modifiche su GitHub ↗"
+  "upd_view_github": "Vedi tutte le modifiche su GitHub ↗",
+  "tb_main_model_label": "Principale",
+  "tb_director_model_label": "Regista",
+  "tb_director_pill_title": "Modello Regista CPU — clicca per le impostazioni",
+  "main_model_label": "Modello Principale (GGUF)",
+  "main_rec_models_title": "Modelli principali consigliati",
+  "main_open_all_models": "Tutti"
 };
 });

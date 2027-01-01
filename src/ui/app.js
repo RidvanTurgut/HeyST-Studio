@@ -2393,6 +2393,7 @@ function fillSettingsForm(cfg) {
   if ($("cfgDirectorAutoSummarize")) $("cfgDirectorAutoSummarize").checked = dir.autoSummarize !== false;
   if ($("cfgDirectorSceneCue")) $("cfgDirectorSceneCue").checked = dir.sceneCue !== false;
   renderDirectorModelSelect();
+  renderMainModelSelect();
   updateDirectorHeavyWarning();
 }
 
@@ -3313,13 +3314,176 @@ function renderDirectorModelSelect() {
   updateDirectorHeavyWarning();
 }
 
+function renderMainModelSelect() {
+  const sel = $("cfgMainModel");
+  if (!sel) return;
+  const savedPath = (appState && appState.config && appState.config.lastModelPath) || "";
+  sel.innerHTML = "";
+  const emptyOpt = document.createElement("option");
+  emptyOpt.value = "";
+  emptyOpt.textContent = T("dir_model_none");
+  sel.appendChild(emptyOpt);
+
+  let foundSaved = false;
+  for (const m of localModels) {
+    const opt = document.createElement("option");
+    opt.value = m.path;
+    const gb = m.size ? (m.size / 1073741824).toFixed(2) : "?";
+    opt.textContent = `${m.name} (${gb} GB)`;
+    if (savedPath && m.path.toLowerCase() === savedPath.toLowerCase()) foundSaved = true;
+    sel.appendChild(opt);
+  }
+  if (savedPath && !foundSaved) {
+    const opt = document.createElement("option");
+    opt.value = savedPath;
+    opt.textContent = savedPath.split(/[\\/]/).pop() || savedPath;
+    sel.appendChild(opt);
+  }
+  sel.value = savedPath || "";
+}
+
+function renderMainRecommendedModelsInSettings() {
+  const box = $("mainRecModels");
+  if (!box) return;
+  box.innerHTML = "";
+  const allItems = (recommendedData && Array.isArray(recommendedData.items)) ? recommendedData.items : [];
+  if (!allItems.length) return;
+  const detectedTier = (recommendedData && recommendedData.detectedTier) || "all";
+  const pool =
+    detectedTier !== "all"
+      ? allItems.filter((it) => it.tier === detectedTier)
+      : allItems;
+  const items = (pool.length ? pool : allItems).slice(0, 4);
+  const selectedPath = (appState && appState.config && appState.config.lastModelPath) || "";
+
+  for (const item of items) {
+    const card = document.createElement("div");
+    card.className = "dir-rec-card";
+    const gb = item.approxBytes ? (item.approxBytes / 1000000000).toFixed(1) : "?";
+    const q = findQueueForRecommended(item);
+    const local = findLocalModelForRecommended(item);
+    const isResolving = resolvingRecIds.has(item.id);
+    const isSelected = Boolean(
+      local && local.path && selectedPath && local.path.toLowerCase() === selectedPath.toLowerCase()
+    );
+
+    const top = document.createElement("div");
+    top.className = "dir-rec-top";
+    const nameEl = document.createElement("span");
+    nameEl.className = "dir-rec-name";
+    nameEl.textContent = item.name;
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "tag";
+    badgeEl.textContent = item.preferredQuant || item.tierLabel || "";
+    top.appendChild(nameEl);
+    top.appendChild(badgeEl);
+
+    const descEl = document.createElement("div");
+    descEl.className = "dir-rec-desc";
+    descEl.textContent = item.descKey ? T(item.descKey, item.desc) : item.desc;
+
+    const meta = document.createElement("div");
+    meta.className = "dir-rec-meta";
+    const sizeSpan = document.createElement("span");
+    sizeSpan.textContent = `${item.tierLabel || ""} · ~${gb} GB`.replace(/^ · /, "");
+    const actBtn = document.createElement("button");
+    actBtn.type = "button";
+    actBtn.className = "btn sm";
+
+    if (q) {
+      if (q.status === "queued") {
+        actBtn.textContent = T("js_0089", { v0: q.queueIndex || 1 });
+      } else if (q.status === "paused") {
+        actBtn.textContent = T("js_0087");
+      } else if (q.status === "verifying") {
+        actBtn.textContent = T("js_0093");
+      } else {
+        const pct = Math.max(0, Math.min(100, Math.round(q.percent || 0)));
+        actBtn.textContent = T("dir_btn_downloading", { pct });
+        actBtn.dataset.dlDirId = q.id;
+      }
+      actBtn.disabled = true;
+    } else if (local && local.path) {
+      if (isSelected) {
+        actBtn.textContent = T("dir_btn_selected");
+        actBtn.disabled = true;
+      } else {
+        actBtn.textContent = T("dir_btn_select");
+        actBtn.onclick = async () => {
+          await window.heyst.startModel(local.path);
+        };
+      }
+    } else {
+      actBtn.textContent = isResolving
+        ? T("js_0084")
+        : downloadQueue.length > 0
+        ? T("js_0085")
+        : T("dir_btn_download");
+      actBtn.disabled = isResolving;
+      if (!isResolving) actBtn.classList.add("primary");
+      actBtn.onclick = () => startRecommendedDownload(item);
+    }
+
+    meta.appendChild(sizeSpan);
+    meta.appendChild(actBtn);
+    card.appendChild(top);
+    card.appendChild(descEl);
+    card.appendChild(meta);
+    box.appendChild(card);
+  }
+}
+
 function renderDirectorState(st) {
   const badge = $("directorStatusBadge");
   const info = $("directorStatusInfo");
   const btn = $("btnDirectorToggle");
-  if (!badge || !info || !btn) return;
+  const pill = $("directorPill");
+  const pillDot = $("directorDot");
+  const pillText = $("directorPillText");
   const slot = (st && st.director) || {};
+  const dirCfg = (st && st.config && st.config.director) || {};
   const phase = slot.phase || "idle";
+
+  if (pill && pillDot && pillText) {
+    const showPill = Boolean(
+      dirCfg.enabled ||
+      dirCfg.modelPath ||
+      slot.running ||
+      phase === "loading" ||
+      phase === "ready" ||
+      phase === "error"
+    );
+    pill.classList.toggle("hidden", !showPill);
+    pillDot.className =
+      "status-dot " +
+      (phase === "ready" && slot.running
+        ? "ready"
+        : phase === "loading"
+        ? "loading"
+        : phase === "error"
+        ? "error"
+        : "idle");
+    if (phase === "ready" && slot.running) {
+      pillText.textContent = slot.modelName || T("dir_status_ready");
+    } else if (phase === "loading") {
+      pillText.textContent = T("dir_status_loading");
+    } else if (phase === "error") {
+      pillText.textContent = T("dir_status_error");
+    } else {
+      pillText.textContent = T("dir_status_idle");
+    }
+    if (!pill.dataset.bound) {
+      pill.dataset.bound = "1";
+      pill.onclick = () => {
+        if ($("rightDrawer")) $("rightDrawer").classList.remove("collapsed");
+        switchDrawerTab("settings");
+        const blk = $("directorSettingsBlock");
+        if (blk) blk.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+    }
+  }
+
+  if (!badge || !info || !btn) return;
 
   if (phase === "ready" && slot.running) {
     badge.textContent = T("dir_status_ready");
@@ -5398,6 +5562,7 @@ async function loadRecommendedModels() {
       recTierInitialized = true;
     }
     renderRecommendedModels();
+    renderMainRecommendedModelsInSettings();
   } catch (err) {
     showModalNotice("err", T("js_0077", { v0: err.message || err }));
   }
@@ -5408,6 +5573,7 @@ async function startRecommendedDownload(item) {
   showModalNotice("", "");
   resolvingRecIds.add(item.id);
   renderRecommendedModels();
+  renderMainRecommendedModelsInSettings();
   try {
     const res = await window.heyst.downloadRecommendedModel({
       itemId: item.id,
@@ -5428,6 +5594,7 @@ async function startRecommendedDownload(item) {
   } finally {
     resolvingRecIds.delete(item.id);
     renderRecommendedModels();
+    renderMainRecommendedModelsInSettings();
   }
 }
 
@@ -5928,6 +6095,8 @@ function renderFileList(container, files) {
 function rerenderModelViews() {
   renderQueueBox();
   renderLocalModelsList();
+  renderMainModelSelect();
+  renderMainRecommendedModelsInSettings();
   renderDirectorModelSelect();
   renderDirectorRecommendedModels();
   if (!$("mpane_recommended").classList.contains("hidden")) renderRecommendedModels();
@@ -7672,6 +7841,30 @@ function bindEvents() {
     await window.heyst.startModel();
   };
 
+  // Ana Model (Ayarlar icinden secim & oneri) kontrolleri
+  if ($("cfgMainModel")) {
+    $("cfgMainModel").onchange = async () => {
+      const modelPath = $("cfgMainModel").value || "";
+      if (!modelPath) {
+        const next = await window.heyst.saveConfig({ lastModelPath: "" });
+        renderAppState(next);
+        renderMainRecommendedModelsInSettings();
+        return;
+      }
+      await window.heyst.startModel(modelPath);
+    };
+  }
+  if ($("btnPickMainModel")) {
+    $("btnPickMainModel").onclick = async () => {
+      const picked = await window.heyst.pickModelFile();
+      if (!picked) return;
+      await window.heyst.startModel(picked);
+    };
+  }
+  if ($("btnOpenAllModelsFromSettings")) {
+    $("btnOpenAllModelsFromSettings").onclick = () => openModelsModal("recommended");
+  }
+
   // CPU Yonetmen (Director) kontrolleri
   if ($("btnDirectorToggle")) {
     $("btnDirectorToggle").onclick = async () => {
@@ -8231,6 +8424,7 @@ function bindUpdaterUi() {
   renderAppState(st);
   fillAppearanceForm();
   await refreshLocalModels();
+  loadRecommendedModels();
   await refreshRoleplayPacks();
   await refreshCharactersAndChats(null, null);
 

@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "已选择导演模型：{name}",
   "dir_toast_dl_queued": "已加入下载队列：{name}",
   "dir_toast_rec_applied": "已应用推荐导演设置。",
-  "upd_view_github": "在 GitHub 查看完整更新日志 ↗"
+  "upd_view_github": "在 GitHub 查看完整更新日志 ↗",
+  "tb_main_model_label": "主模型",
+  "tb_director_model_label": "导演",
+  "tb_director_pill_title": "CPU 导演模型 — 点击打开设置",
+  "main_model_label": "主模型 (GGUF)",
+  "main_rec_models_title": "推荐主模型",
+  "main_open_all_models": "全部模型"
 };
 });

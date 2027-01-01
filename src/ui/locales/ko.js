@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "디렉터 모델 선택됨: {name}",
   "dir_toast_dl_queued": "다운로드 대기열에 추가됨: {name}",
   "dir_toast_rec_applied": "권장 디렉터 설정이 적용되었습니다.",
-  "upd_view_github": "GitHub에서 전체 변경 내역 보기 ↗"
+  "upd_view_github": "GitHub에서 전체 변경 내역 보기 ↗",
+  "tb_main_model_label": "메인",
+  "tb_director_model_label": "디렉터",
+  "tb_director_pill_title": "CPU 디렉터 — 클릭하여 설정 열기",
+  "main_model_label": "메인 모델 (GGUF)",
+  "main_rec_models_title": "추천 메인 모델",
+  "main_open_all_models": "전체 모델"
 };
 });

@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Yönetmen modeli seçildi: {name}",
   "dir_toast_dl_queued": "İndirme kuyruğuna eklendi: {name}",
   "dir_toast_rec_applied": "Önerilen yönetmen ayarları uygulandı.",
-  "upd_view_github": "Tüm değişiklikleri GitHub'da gör ↗"
+  "upd_view_github": "Tüm değişiklikleri GitHub'da gör ↗",
+  "tb_main_model_label": "Ana",
+  "tb_director_model_label": "Yönetmen",
+  "tb_director_pill_title": "CPU Yönetmen Modeli — ayarları açmak için tıklayın",
+  "main_model_label": "Ana Model (GGUF)",
+  "main_rec_models_title": "Önerilen Ana Modeller",
+  "main_open_all_models": "Tüm Modeller"
 };
 });

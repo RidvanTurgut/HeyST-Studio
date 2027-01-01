@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Modèle réalisateur choisi : {name}",
   "dir_toast_dl_queued": "Ajouté à la file : {name}",
   "dir_toast_rec_applied": "Réglages recommandés appliqués.",
-  "upd_view_github": "Voir tous les changements sur GitHub ↗"
+  "upd_view_github": "Voir tous les changements sur GitHub ↗",
+  "tb_main_model_label": "Principal",
+  "tb_director_model_label": "Réalisateur",
+  "tb_director_pill_title": "Modèle Réalisateur CPU — cliquer pour les réglages",
+  "main_model_label": "Modèle Principal (GGUF)",
+  "main_rec_models_title": "Modèles principaux recommandés",
+  "main_open_all_models": "Tous"
 };
 });

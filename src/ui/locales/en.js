@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Director model selected: {name}",
   "dir_toast_dl_queued": "Added to download queue: {name}",
   "dir_toast_rec_applied": "Recommended director settings applied.",
-  "upd_view_github": "View full changelog on GitHub ↗"
+  "upd_view_github": "View full changelog on GitHub ↗",
+  "tb_main_model_label": "Main",
+  "tb_director_model_label": "Director",
+  "tb_director_pill_title": "CPU Director Model — click to open settings",
+  "main_model_label": "Main Model (GGUF)",
+  "main_rec_models_title": "Recommended Main Models",
+  "main_open_all_models": "All Models"
 };
 });

@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Regie-Modell gewählt: {name}",
   "dir_toast_dl_queued": "Zur Download-Warteschlange hinzugefügt: {name}",
   "dir_toast_rec_applied": "Empfohlene Regie-Einstellungen angewendet.",
-  "upd_view_github": "Alle Änderungen auf GitHub ansehen ↗"
+  "upd_view_github": "Alle Änderungen auf GitHub ansehen ↗",
+  "tb_main_model_label": "Haupt",
+  "tb_director_model_label": "Regie",
+  "tb_director_pill_title": "CPU-Regie-Modell — klicken für Einstellungen",
+  "main_model_label": "Hauptmodell (GGUF)",
+  "main_rec_models_title": "Empfohlene Hauptmodelle",
+  "main_open_all_models": "Alle Modelle"
 };
 });

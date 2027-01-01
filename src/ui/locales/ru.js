@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Выбрана модель-режиссёр: {name}",
   "dir_toast_dl_queued": "Добавлено в очередь: {name}",
   "dir_toast_rec_applied": "Рекомендуемые настройки применены.",
-  "upd_view_github": "Все изменения на GitHub ↗"
+  "upd_view_github": "Все изменения на GitHub ↗",
+  "tb_main_model_label": "Основная",
+  "tb_director_model_label": "Режиссёр",
+  "tb_director_pill_title": "CPU-режиссёр — нажмите, чтобы открыть настройки",
+  "main_model_label": "Основная модель (GGUF)",
+  "main_rec_models_title": "Рекомендуемые основные модели",
+  "main_open_all_models": "Все модели"
 };
 });

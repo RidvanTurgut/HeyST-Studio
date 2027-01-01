@@ -21,8 +21,15 @@
 
       <button id="modelPill" class="model-pill" title="Model seç, değiştir veya indir" data-i18n-title="ui_0002">
         <span id="modelDot" class="status-dot idle"></span>
+        <span class="pill-role" data-i18n="tb_main_model_label">Ana</span>
         <span id="modelPillText">Model seçilmedi</span>
         <span class="pill-caret" data-icon="chevronDown" data-size="13"></span>
+      </button>
+
+      <button id="directorPill" class="model-pill director-pill hidden" title="CPU Yönetmen Modeli — ayarları açmak için tıklayın" data-i18n-title="tb_director_pill_title">
+        <span id="directorDot" class="status-dot idle"></span>
+        <span class="pill-role" data-i18n="tb_director_model_label">Yönetmen</span>
+        <span id="directorPillText">Kapalı</span>
       </button>
 
       <button id="btnStopVram" class="tb-chip hidden" title="Modeli durdur ve VRAM boşalt" data-i18n-title="ui_0003" data-i18n="ui_0068">VRAM Boşalt</button>
@@ -557,6 +564,16 @@
             </div>
             <div id="activeProfileNote" class="profile-note muted">Model bazlı ayarlar dosya imzasıyla otomatik hatırlanır.</div>
           </div>
+          <label for="cfgMainModel" data-i18n="main_model_label">Ana Model (GGUF)</label>
+          <div class="dir-model-row" style="margin-bottom:8px">
+            <select id="cfgMainModel"></select>
+            <button id="btnPickMainModel" class="btn sm" data-i18n="dir_btn_browse">Seç</button>
+          </div>
+          <div class="sec-head" style="margin-top:4px;margin-bottom:4px">
+            <span class="small-note muted" data-i18n="main_rec_models_title">Önerilen Ana Modeller</span>
+            <button id="btnOpenAllModelsFromSettings" type="button" class="link-btn" data-i18n="main_open_all_models">Tüm Modeller</button>
+          </div>
+          <div id="mainRecModels" class="dir-rec-list" style="margin-bottom:10px"></div>
           <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="Donanım (GPU VRAM / CPU) ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur" data-i18n-title="ui_0032" data-i18n="ui_0127">Donanım İçin Önerilen Ayarları Uygula</button>
           <label for="cfgEngineBackend" data-i18n="engine_backend_label">Motor Arka Ucu (Backend)</label>
           <select id="cfgEngineBackend">

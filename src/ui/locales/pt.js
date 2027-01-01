@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "Modelo diretor selecionado: {name}",
   "dir_toast_dl_queued": "Adicionado à fila de downloads: {name}",
   "dir_toast_rec_applied": "Ajustes recomendados aplicados.",
-  "upd_view_github": "Ver todas as alterações no GitHub ↗"
+  "upd_view_github": "Ver todas as alterações no GitHub ↗",
+  "tb_main_model_label": "Principal",
+  "tb_director_model_label": "Diretor",
+  "tb_director_pill_title": "Modelo Diretor CPU — clique para abrir ajustes",
+  "main_model_label": "Modelo Principal (GGUF)",
+  "main_rec_models_title": "Modelos principais recomendados",
+  "main_open_all_models": "Todos"
 };
 });

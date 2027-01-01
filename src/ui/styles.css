@@ -301,6 +301,12 @@ html, body {
   border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer;
 }
 .model-pill:hover { background: var(--surface-2); border-color: var(--border-hover); }
+.pill-role {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); flex-shrink: 0; padding-right: 6px; border-right: 1px solid var(--border);
+}
+.director-pill { max-width: 240px; }
+#directorPillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #modelPillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill-caret { color: var(--muted); display: inline-flex; align-items: center; }
 

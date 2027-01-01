@@ -908,6 +908,12 @@ return {
   "dir_toast_model_selected": "ディレクターモデル選択: {name}",
   "dir_toast_dl_queued": "ダウンロードに追加: {name}",
   "dir_toast_rec_applied": "推奨設定を適用しました。",
-  "upd_view_github": "GitHub で変更履歴をすべて見る ↗"
+  "upd_view_github": "GitHub で変更履歴をすべて見る ↗",
+  "tb_main_model_label": "メイン",
+  "tb_director_model_label": "ディレクター",
+  "tb_director_pill_title": "CPU ディレクター — クリックして設定を開く",
+  "main_model_label": "メインモデル (GGUF)",
+  "main_rec_models_title": "おすすめメインモデル",
+  "main_open_all_models": "すべて表示"
 };
 });
