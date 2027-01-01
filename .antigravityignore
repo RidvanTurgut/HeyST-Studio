@@ -1,0 +1,19 @@
+# Build çıktıları ve bağımlılıklar
+dist/
+bundled-engine/
+engine/
+node_modules/
+bin/
+_staging/
+
+# Çalışma zamanı verileri ve loglar
+data/
+models/
+backups/
+*.log
+*.tmp
+
+# Ajan bağlamı için gereksiz büyük, ikili veya arşiv dosyalar
+src/ui/assets/
+package-lock.json
+ROADMAP_ARCHIVE.md
