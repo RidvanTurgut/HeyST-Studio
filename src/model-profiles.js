@@ -80,7 +80,7 @@ function detectModelFamily(fileName) {
   return "default";
 }
 
-function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb, baseConfig, lang = "en" }) {
+function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb, effectiveBackend = "", baseConfig, lang = "en" }) {
   const def = baseConfig ? sanitizeConfig(baseConfig) : buildDefaultConfig();
   let actualSize = Number(fileSize || 0);
   let resolvedName = String(fileName || "");
@@ -108,12 +108,12 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
   };
   let note = "";
 
-  if (vramMb <= 0) {
+  if (effectiveBackend === "cpu" || vramMb <= 0) {
     runtime.gpuLayers = 0;
     runtime.ctxSize = 4096;
     runtime.kvCacheQuant = "q8_0";
     runtime.flashAttn = false;
-    note = tMain(lang, "prof_no_gpu");
+    note = effectiveBackend === "cpu" ? tMain(lang, "prof_cpu_mode") : tMain(lang, "prof_no_gpu");
   } else if (fileMb > 0) {
     const availForKvMb = vramMb - fileMb - 600;
     if (availForKvMb >= 4800) {
@@ -125,7 +125,7 @@ function computeRecommendedSettings({ filePath, fileSize, fileName, totalVramMb,
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;
       runtime.kvCacheQuant = "q8_0";
-      note = tMain(lang, "prof_balanced");
+      note = tMain(lang, effectiveBackend === "vulkan" ? "prof_vulkan_balanced" : "prof_balanced");
     } else if (availForKvMb >= 900) {
       runtime.gpuLayers = 99;
       runtime.ctxSize = 8192;

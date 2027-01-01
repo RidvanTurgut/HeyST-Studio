@@ -40,8 +40,8 @@
         "from": "bundled-engine",
         "to": "engine",
         "filter": [
-          "*.exe",
-          "*.dll"
+          "**/*.exe",
+          "**/*.dll"
         ]
       }
     ],

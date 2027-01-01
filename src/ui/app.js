@@ -653,6 +653,7 @@ function rerenderAllLocalizedUi() {
     renderAppState(appState);
     renderActiveModelProfile(appState);
   }
+  renderGpuFooter();
   renderPersonaPanel();
   renderLoreList();
   fillAppearanceForm();
@@ -1862,6 +1863,9 @@ function renderAppState(st) {
     $("modelPillText").textContent = T("model_none_selected", "Model seçilmedi");
   }
 
+  const isCpuActive = st.activeBackend === "cpu";
+  $("btnStopVram").textContent = isCpuActive ? T("stop_ram_btn") : T("ui_0068");
+  $("btnStopVram").title = isCpuActive ? T("stop_ram_title") : T("ui_0003");
   $("btnStopVram").classList.toggle("hidden", !st.llmRunning);
   $("btnSend").classList.toggle("hidden", Boolean(st.generating));
   $("btnAbort").classList.toggle("hidden", !st.generating);
@@ -1911,7 +1915,93 @@ function renderAppState(st) {
     fillAppearanceForm();
   }
   renderActiveModelProfile(st);
+  renderGpuFooter();
   updateContextMeter();
+}
+
+function formatBackendName(code) {
+  if (code === "cuda") return "NVIDIA CUDA";
+  if (code === "vulkan") return "Vulkan";
+  if (code === "cpu") return "CPU";
+  return String(code || "").toUpperCase();
+}
+
+function renderGpuFooter() {
+  const el = $("gpuFooter");
+  if (!el) return;
+  let text = T("gpu_footer_cpu");
+  if (appState && appState.llmRunning && appState.activeBackend === "cpu") {
+    text = gpuInfo && gpuInfo.detected ? `CPU · ${gpuInfo.name}` : T("gpu_footer_cpu");
+  } else if (gpuInfo && gpuInfo.detected) {
+    const backendTag = (
+      (appState && appState.activeBackend) ||
+      gpuInfo.recommendedBackend ||
+      ""
+    ).toUpperCase();
+    text = `${gpuInfo.name} · ${(gpuInfo.totalMb / 1024).toFixed(1)} GB${backendTag ? ` · ${backendTag}` : ""}`;
+  }
+  el.textContent = text;
+  el.title = text;
+}
+
+function syncEngineBackendUI() {
+  const sel = $("cfgEngineBackend");
+  const hint = $("engineBackendHint");
+  if (!sel) return;
+
+  const avail = (appState && appState.availableBackends) || { cuda: true, vulkan: false, cpu: true };
+  const baseLabels = {
+    auto: T("engine_backend_auto"),
+    cuda: T("engine_backend_cuda"),
+    vulkan: T("engine_backend_vulkan"),
+    cpu: T("engine_backend_cpu"),
+  };
+
+  for (const opt of sel.options) {
+    const val = opt.value;
+    if (val === "cuda" || val === "vulkan") {
+      const ok = Boolean(avail[val]);
+      opt.disabled = !ok;
+      opt.textContent = ok
+        ? baseLabels[val]
+        : `${baseLabels[val]} (${T("engine_backend_not_installed")})`;
+    } else {
+      opt.disabled = false;
+      opt.textContent = baseLabels[val] || opt.textContent;
+    }
+  }
+
+  const chosen = sel.value || "auto";
+  const isCpu = chosen === "cpu";
+  if ($("cfgNgl")) $("cfgNgl").disabled = isCpu;
+  if ($("cfgFlashAttn")) $("cfgFlashAttn").disabled = isCpu;
+
+  if (hint) {
+    if (chosen === "auto") {
+      const rec = (gpuInfo && gpuInfo.recommendedBackend) || "cpu";
+      if (rec === "cpu") {
+        hint.textContent = `${T("engine_hint_auto", { backend: formatBackendName(rec) })} ${T("engine_cpu_perf_warn")}`;
+        hint.classList.add("warn-hint");
+        hint.classList.remove("muted");
+      } else {
+        hint.textContent = T("engine_hint_auto", { backend: formatBackendName(rec) });
+        hint.classList.remove("warn-hint");
+        hint.classList.add("muted");
+      }
+    } else if (chosen === "cpu") {
+      hint.textContent = T("engine_hint_cpu");
+      hint.classList.add("warn-hint");
+      hint.classList.remove("muted");
+    } else if (chosen === "vulkan") {
+      hint.textContent = T("engine_hint_vulkan");
+      hint.classList.remove("warn-hint");
+      hint.classList.add("muted");
+    } else if (chosen === "cuda") {
+      hint.textContent = T("engine_hint_cuda");
+      hint.classList.remove("warn-hint");
+      hint.classList.add("muted");
+    }
+  }
 }
 
 function renderActiveModelProfile(st) {
@@ -2125,6 +2215,10 @@ function fillSettingsForm(cfg) {
   $("cfgTopP").value = cfg.sampling.topP;
   $("cfgSysPrompt").value = cfg.sampling.systemPrompt || "";
 
+  if ($("cfgEngineBackend")) {
+    $("cfgEngineBackend").value = cfg.runtime.engineBackend || "auto";
+    syncEngineBackendUI();
+  }
   $("cfgCtx").value = cfg.runtime.ctxSize;
   $("cfgNgl").value = cfg.runtime.gpuLayers;
   $("cfgThreads").value = cfg.runtime.threads;
@@ -2161,6 +2255,7 @@ function readSettingsForm() {
       systemPrompt: $("cfgSysPrompt").value,
     },
     runtime: {
+      engineBackend: $("cfgEngineBackend") ? $("cfgEngineBackend").value : "auto",
       ctxSize: Number($("cfgCtx").value),
       gpuLayers: Number($("cfgNgl").value),
       threads: Number($("cfgThreads").value),
@@ -6624,8 +6719,13 @@ function bindEvents() {
   if ($("cfgDryMult")) $("cfgDryMult").oninput = () => { $("valDryMult").textContent = Number($("cfgDryMult").value).toFixed(2); };
   if ($("cfgDryBase")) $("cfgDryBase").oninput = () => { $("valDryBase").textContent = Number($("cfgDryBase").value).toFixed(2); };
 
+  if ($("cfgEngineBackend")) {
+    $("cfgEngineBackend").onchange = () => syncEngineBackendUI();
+  }
+
   $("btnApplyRtxRecommended").onclick = async () => {
-    const rec = await window.heyst.recommendModelSettings();
+    const reqBackend = $("cfgEngineBackend") ? $("cfgEngineBackend").value : "auto";
+    const rec = await window.heyst.recommendModelSettings({ engineBackend: reqBackend });
     if (!rec || !rec.ok) {
       return showToast("err", T("js_0025"));
     }
@@ -6634,6 +6734,7 @@ function bindEvents() {
     $("cfgThreads").value = rec.runtime.threads;
     $("cfgKv").value = rec.runtime.kvCacheQuant;
     $("cfgFlashAttn").checked = Boolean(rec.runtime.flashAttn);
+    syncEngineBackendUI();
     if ($("cfgChatTemplate")) {
       $("cfgChatTemplate").value = rec.runtime.chatTemplate || "";
       if ($("cfgCustomTemplateWrap")) {
@@ -6688,6 +6789,12 @@ function bindEvents() {
     });
   }
   $("btnSaveSettings").onclick = async () => {
+    const prevBackendCfg =
+      (appState && appState.config && appState.config.runtime && appState.config.runtime.engineBackend) ||
+      "auto";
+    const prevActiveBackend = (appState && appState.activeBackend) || "";
+    const wasActive = Boolean(appState && (appState.llmRunning || appState.phase === "loading"));
+
     const form = readSettingsForm();
     if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {
       await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
@@ -6697,6 +6804,25 @@ function bindEvents() {
     renderAppState(nextState);
     await refreshLocalModels();
     renderMessages(false);
+
+    const nextBackendCfg = (form.runtime && form.runtime.engineBackend) || "auto";
+    const nextEffective =
+      nextBackendCfg === "auto"
+        ? (gpuInfo && gpuInfo.recommendedBackend) || "cpu"
+        : nextBackendCfg;
+    const backendChanged =
+      prevBackendCfg !== nextBackendCfg ||
+      (Boolean(prevActiveBackend) && prevActiveBackend !== nextEffective);
+
+    if (backendChanged && wasActive) {
+      await window.heyst.stopModel();
+      if (nextState.modelExists) {
+        showToast("ok", T("toast_backend_reloading"), 3500);
+        await window.heyst.startModel();
+      }
+      return;
+    }
+
     showToast(
       "ok",
       nextState.activeModelHasProfile
@@ -6707,6 +6833,7 @@ function bindEvents() {
   };
 
   $("btnApplyReload").onclick = async () => {
+    const wasActive = Boolean(appState && (appState.llmRunning || appState.phase === "loading"));
     const form = readSettingsForm();
     if (activePersona && form.general.userName && form.general.userName !== activePersona.name) {
       await window.heyst.savePersona({ ...activePersona, name: form.general.userName });
@@ -6716,6 +6843,9 @@ function bindEvents() {
     renderAppState(nextState);
     await refreshLocalModels();
     showToast("ok", T("toast_settings_profile_reloading"), 2800);
+    if (wasActive) {
+      await window.heyst.stopModel();
+    }
     await window.heyst.startModel();
   };
 
@@ -7054,9 +7184,6 @@ function bindUpdaterUi() {
   await refreshCharactersAndChats(null, null);
 
   gpuInfo = gpu;
-  if (gpu && gpu.detected) {
-    $("gpuFooter").textContent = `${gpu.name} · ${(gpu.totalMb / 1024).toFixed(1)} GB VRAM`;
-  } else {
-    $("gpuFooter").textContent = T("js_0171");
-  }
+  renderGpuFooter();
+  syncEngineBackendUI();
 })();

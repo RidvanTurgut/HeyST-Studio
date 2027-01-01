@@ -77,6 +77,7 @@ function buildDefaultConfig() {
     recentCharacterIds: [],
     activePersonaId: "",
     runtime: {
+      engineBackend: "auto", // "auto" | "cuda" | "vulkan" | "cpu"
       ctxSize: 8192,
       gpuLayers: 99,
       threads: estimatePhysicalCores(),
@@ -171,6 +172,10 @@ function sanitizeConfig(raw) {
   const kv = kvAllowed.has(String(r.kvCacheQuant ?? def.runtime.kvCacheQuant))
     ? String(r.kvCacheQuant ?? def.runtime.kvCacheQuant)
     : def.runtime.kvCacheQuant;
+  const backendAllowed = new Set(["auto", "cuda", "vulkan", "cpu"]);
+  const engineBackend = backendAllowed.has(String(r.engineBackend || def.runtime.engineBackend))
+    ? String(r.engineBackend || def.runtime.engineBackend)
+    : def.runtime.engineBackend;
 
   const modeAllowed = new Set(["off", "both", "incoming", "manual"]);
   const providerAllowed = new Set(["google", "libre", "deepl", "local"]);
@@ -221,6 +226,7 @@ function sanitizeConfig(raw) {
     recentCharacterIds,
     activePersonaId: String(src.activePersonaId || "").trim(),
     runtime: {
+      engineBackend,
       ctxSize: clampInt(r.ctxSize, def.runtime.ctxSize, 512, 131072),
       gpuLayers: clampInt(r.gpuLayers, def.runtime.gpuLayers, 0, 500),
       threads: clampInt(r.threads, def.runtime.threads, 1, 128),

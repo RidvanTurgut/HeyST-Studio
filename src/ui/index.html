@@ -127,7 +127,7 @@
       </div>
 
       <div class="sidebar-footer">
-        <div id="gpuFooter" class="gpu-footer">RTX kontrol ediliyor...</div>
+        <div id="gpuFooter" class="gpu-footer">Donanım kontrol ediliyor...</div>
       </div>
     </aside>
 
@@ -555,7 +555,15 @@
             </div>
             <div id="activeProfileNote" class="profile-note muted">Model bazlı ayarlar dosya imzasıyla otomatik hatırlanır.</div>
           </div>
-          <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="RTX VRAM ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur" data-i18n-title="ui_0032" data-i18n="ui_0127">RTX İçin Önerilen Ayarları Uygula</button>
+          <button id="btnApplyRtxRecommended" class="btn sm full" style="margin-bottom:10px" title="Donanım (GPU VRAM / CPU) ve model boyutuna göre en uygun motor ve örnekleme ayarlarını doldur" data-i18n-title="ui_0032" data-i18n="ui_0127">Donanım İçin Önerilen Ayarları Uygula</button>
+          <label for="cfgEngineBackend" data-i18n="engine_backend_label">Motor Arka Ucu (Backend)</label>
+          <select id="cfgEngineBackend">
+            <option value="auto" data-i18n="engine_backend_auto">Otomatik (Önerilen)</option>
+            <option value="cuda" data-i18n="engine_backend_cuda">NVIDIA CUDA (RTX / GTX)</option>
+            <option value="vulkan" data-i18n="engine_backend_vulkan">Vulkan (AMD / Intel / NVIDIA)</option>
+            <option value="cpu" data-i18n="engine_backend_cpu">CPU (Ekran Kartsız — RAM)</option>
+          </select>
+          <div id="engineBackendHint" class="small-note muted" style="margin:4px 0 10px"></div>
           <div class="two-col">
             <div>
               <label data-i18n="ui_0128">Bağlam (-c)</label>

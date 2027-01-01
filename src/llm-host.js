@@ -88,7 +88,7 @@ function tailFile(filePath, maxLines = 100) {
 
 function diagnoseLlmError(rawError, logTail = "", lang = "en") {
   const hay = (String(rawError || "") + "\n" + String(logTail || "")).toLowerCase();
-  if (/out of memory|cudamalloc failed|failed to allocate|ggml_backend_cuda_buffer_type_alloc_buffer|not enough memory|vram/.test(hay)) {
+  if (/out of memory|cudamalloc failed|failed to allocate|ggml_backend_cuda_buffer_type_alloc_buffer|vk::outofdevicememoryerror|ggml_vulkan.*alloc|vulkan.*out of memory|failed to allocate vulkan|not enough memory|vram/.test(hay)) {
     return {
       code: "vram_oom",
       message: tMain(lang, "llm_vram_oom"),
@@ -666,11 +666,12 @@ function buildNormalizedMessages({
 }
 
 class LlmHost extends EventEmitter {
-  constructor(paths, initialConfig, profileStore = null) {
+  constructor(paths, initialConfig, profileStore = null, getGpuInfoFn = null) {
     super();
     this.paths = paths;
     this.config = initialConfig;
     this.profileStore = profileStore;
+    this.getGpuInfoFn = typeof getGpuInfoFn === "function" ? getGpuInfoFn : null;
     this._sigCache = { key: "", info: null };
 
     this.supervisor = null;
@@ -688,6 +689,8 @@ class LlmHost extends EventEmitter {
       llmRunning: false,
       llmPid: 0,
       activePort: initialConfig.general.llmPort,
+      activeBackend: "",
+      activeDeviceLabel: "",
       loadedModelPath: "",
       loadedModelName: "",
       jobGuardActive: false,
@@ -748,17 +751,91 @@ class LlmHost extends EventEmitter {
     }
   }
 
+  _getAvailableBackends() {
+    const b = (this.paths && this.paths.engineBackends) || {
+      cuda: (this.paths && this.paths.bundledEngineExe) || "",
+      vulkan: "",
+      cpu: (this.paths && this.paths.bundledEngineExe) || "",
+    };
+    return {
+      cuda: Boolean(b.cuda),
+      vulkan: Boolean(b.vulkan),
+      cpu: Boolean(b.cpu),
+    };
+  }
+
+  _resolveBackendPlan(gpuInfo) {
+    const lang = this._getUiLang();
+    const requested = (this.config && this.config.runtime && this.config.runtime.engineBackend) || "auto";
+    const b = (this.paths && this.paths.engineBackends) || {
+      cuda: (this.paths && this.paths.bundledEngineExe) || "",
+      vulkan: "",
+      cpu: (this.paths && this.paths.bundledEngineExe) || "",
+    };
+
+    let backend = requested;
+    if (backend === "auto") {
+      if (b.cuda && gpuInfo && gpuInfo.hasCudaDevice) {
+        backend = "cuda";
+      } else if (b.vulkan && gpuInfo && gpuInfo.hasVulkanDevice) {
+        backend = "vulkan";
+      } else if (b.cuda && !gpuInfo) {
+        backend = "cuda";
+      } else {
+        backend = "cpu";
+      }
+    }
+
+    let exe = "";
+    if (backend === "cuda") {
+      exe = b.cuda;
+      if (!exe || !isFile(exe)) {
+        return { ok: false, error: tMain(lang, "llm_backend_missing", { backend: "CUDA" }) };
+      }
+    } else if (backend === "vulkan") {
+      exe = b.vulkan;
+      if (!exe || !isFile(exe)) {
+        return { ok: false, error: tMain(lang, "llm_backend_missing", { backend: "Vulkan" }) };
+      }
+    } else {
+      backend = "cpu";
+      exe = b.cpu || b.vulkan || b.cuda;
+      if (!exe || !isFile(exe)) {
+        return { ok: false, error: tMain(lang, "llm_engine_missing") };
+      }
+    }
+
+    let deviceArg = "";
+    let deviceLabel = "";
+    if (backend === "cpu") {
+      deviceArg = "none";
+      deviceLabel = "CPU";
+    } else if (backend === "vulkan") {
+      deviceArg = (gpuInfo && gpuInfo.vulkanDevice && gpuInfo.vulkanDevice.id) || "";
+      deviceLabel = (gpuInfo && gpuInfo.vulkanDevice && gpuInfo.vulkanDevice.name) || "Vulkan";
+    } else {
+      if (isFile(path.join(path.dirname(exe), "ggml-vulkan.dll"))) {
+        deviceArg = (gpuInfo && gpuInfo.cudaDevice && gpuInfo.cudaDevice.id) || "CUDA0";
+      }
+      deviceLabel = (gpuInfo && gpuInfo.cudaDevice && gpuInfo.cudaDevice.name) || "CUDA";
+    }
+
+    return { ok: true, backend, exe, deviceArg, deviceLabel };
+  }
+
   getSnapshot() {
     const modelResolved = this.config.lastModelPath
       ? resolveStoredPath(this.config.lastModelPath, this.paths.appRoot)
       : "";
     const modelExists = isFile(modelResolved);
+    const availableBackends = this._getAvailableBackends();
     const profileMeta = modelExists
       ? this._getActiveModelProfileMeta(modelResolved)
       : { activeModelSignature: "", activeModelHasProfile: false, activeModelProfileUpdatedAt: 0 };
     return {
       config: this.config,
-      engineReady: Boolean(this.paths.bundledEngineExe),
+      engineReady: Boolean(availableBackends.cuda || availableBackends.vulkan || availableBackends.cpu),
+      availableBackends,
       modelExists,
       modelResolved,
       hasJobGuardBinary: Boolean(this.paths.jobGuardPath),
@@ -811,6 +888,8 @@ class LlmHost extends EventEmitter {
         if (!this.state.llmRunning && this.state.phase === "ready") {
           this.state.phase = "idle";
           this.state.statusText = "LLM kapali";
+          this.state.activeBackend = "";
+          this.state.activeDeviceLabel = "";
           this.state.loadedModelPath = "";
           this.state.loadedModelName = "";
         }
@@ -829,6 +908,8 @@ class LlmHost extends EventEmitter {
       this.supervisor = null;
       this.state.llmRunning = false;
       this.state.llmPid = 0;
+      this.state.activeBackend = "";
+      this.state.activeDeviceLabel = "";
       this.state.jobGuardActive = false;
       for (const [, fn] of this.pendingAcks) fn({ ok: false, error: "Gozetmen surec kapandi." });
       this.pendingAcks.clear();
@@ -891,7 +972,8 @@ class LlmHost extends EventEmitter {
       this._sigCache = { key: "", info: null };
     }
 
-    if (!this.paths.bundledEngineExe || !isFile(this.paths.bundledEngineExe)) {
+    const avail = this._getAvailableBackends();
+    if (!avail.cuda && !avail.vulkan && !avail.cpu) {
       const err = tMain(this._getUiLang(), "llm_engine_missing");
       this.state.phase = "error";
       this.state.statusText = tMain(this._getUiLang(), "llm_status_engine_missing");
@@ -917,9 +999,10 @@ class LlmHost extends EventEmitter {
     if (isSwitchingModel && this.profileStore) {
       const { info, profile } = this.profileStore.getForModelFile(modelResolved);
       if (profile) {
+        const preservedBackend = this.config.runtime.engineBackend || "auto";
         this.config = saveConfig(this.paths.configPath, this.paths.appRoot, {
           ...this.config,
-          runtime: { ...this.config.runtime, ...(profile.runtime || {}) },
+          runtime: { ...this.config.runtime, ...(profile.runtime || {}), engineBackend: preservedBackend },
           sampling: { ...this.config.sampling, ...(profile.sampling || {}) },
         });
         this.log(`Model profili yuklendi: ${path.basename(modelResolved)} (${info ? info.signature : "-"})`);
@@ -937,6 +1020,19 @@ class LlmHost extends EventEmitter {
     this._emitChange();
 
     try {
+      const gpuInfo = this.getGpuInfoFn ? await this.getGpuInfoFn().catch(() => null) : null;
+      const plan = this._resolveBackendPlan(gpuInfo);
+      if (!plan.ok) {
+        this.state.phase = "error";
+        this.state.statusText = tMain(this._getUiLang(), "llm_status_engine_missing");
+        this.state.errorDetail = plan.error;
+        this.state.errorCode = "backend_missing";
+        this.state.activeBackend = "";
+        this.state.activeDeviceLabel = "";
+        this._emitChange();
+        return { ok: false, error: plan.error };
+      }
+
       await this._sendSupervisor({ type: "ping" });
 
       if (this.state.llmRunning) {
@@ -948,17 +1044,18 @@ class LlmHost extends EventEmitter {
       this.state.activePort = port;
 
       const rt = this.config.runtime;
+      const effectiveNgl = plan.backend === "cpu" ? 0 : rt.gpuLayers;
       const args = [
         "-m", modelResolved,
         "--host", "127.0.0.1",
         "--port", String(port),
         "-c", String(rt.ctxSize),
-        "-ngl", String(rt.gpuLayers),
+        "-ngl", String(effectiveNgl),
         "-t", String(rt.threads),
         "-b", String(rt.batchSize),
       ];
 
-      if (rt.flashAttn) {
+      if (rt.flashAttn && plan.backend !== "cpu") {
         args.push("-fa", "on");
       }
       if (rt.kvCacheQuant) {
@@ -970,15 +1067,19 @@ class LlmHost extends EventEmitter {
         modelPath: modelResolved,
         dataDir: this.paths.dataDir,
       });
+      const hasDeviceFlag = extra.some((a) => a === "--device" || a === "-dev");
+      if (!hasDeviceFlag && plan.deviceArg) {
+        args.push("--device", plan.deviceArg);
+      }
       args.push(...tplArgs, ...extra);
 
-      this.log(`llama-server baslatiliyor: ${modelName} (port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn}, kv=${rt.kvCacheQuant || "f16"}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
+      this.log(`llama-server baslatiliyor: ${modelName} (backend=${plan.backend}, device=${plan.deviceArg || "default"}, ngl=${effectiveNgl}, port=${port}, ctx=${rt.ctxSize}, fa=${rt.flashAttn && plan.backend !== "cpu"}, kv=${rt.kvCacheQuant || "f16"}, jinja=${jinjaEnabled}, tpl=${tplLogLabel})`);
       const started = await this._sendSupervisor({
         type: "start-llm",
         payload: {
-          exe: this.paths.bundledEngineExe,
+          exe: plan.exe,
           args,
-          cwd: path.dirname(this.paths.bundledEngineExe),
+          cwd: path.dirname(plan.exe),
           logPath: this.paths.llamaLogPath,
         },
       });
@@ -998,13 +1099,15 @@ class LlmHost extends EventEmitter {
         if (await waitHealth(port)) {
           this.state.phase = "ready";
           this.state.statusText = tMain(this._getUiLang(), "llm_status_ready", { name: modelName });
+          this.state.activeBackend = plan.backend;
+          this.state.activeDeviceLabel = plan.deviceLabel;
           this.state.loadedModelPath = this.config.lastModelPath;
           this.state.loadedModelName = modelName;
           this.state.errorDetail = "";
           this.state.errorCode = "";
-          this.log(`Model hazir: ${modelName} (port=${port}, JobGuard=${this.state.jobGuardActive})`);
+          this.log(`Model hazir: ${modelName} (backend=${plan.backend}, port=${port}, JobGuard=${this.state.jobGuardActive})`);
           this._emitChange();
-          return { ok: true, port, modelName };
+          return { ok: true, port, modelName, backend: plan.backend };
         }
       }
 
@@ -1029,10 +1132,13 @@ class LlmHost extends EventEmitter {
     this.abortGeneration();
     this.startupToken++;
     await this._sendSupervisor({ type: "stop-llm" });
+    const wasCpu = this.state.activeBackend === "cpu";
     this.state.phase = "idle";
-    this.state.statusText = "LLM durduruldu (VRAM bosaltildi)";
+    this.state.statusText = wasCpu ? "LLM durduruldu (RAM bosaltildi)" : "LLM durduruldu (VRAM bosaltildi)";
     this.state.errorDetail = "";
     this.state.errorCode = "";
+    this.state.activeBackend = "";
+    this.state.activeDeviceLabel = "";
     this.state.loadedModelPath = "";
     this.state.loadedModelName = "";
     this.log("LLM durduruldu.");

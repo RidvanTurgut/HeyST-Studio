@@ -42,7 +42,7 @@ jobs:
             /out:bin\Uninstall.exe src\native\heyst-uninstall.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Fetch latest RTX CUDA llama-server + DLLs
+      - name: Fetch latest CUDA, Vulkan and CPU llama-server + DLLs
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -78,43 +78,76 @@ jobs:
             )
           }
 
+          function Copy-VcRuntime($destDir) {
+            foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+              $dest = Join-Path $destDir $dll
+              $sys = Join-Path "C:\Windows\System32" $dll
+              if (-not (Test-Path $dest) -and (Test-Path $sys)) {
+                Copy-Item -Path $sys -Destination $dest -Force
+              }
+            }
+          }
+
+          function Stage-BackendArchive($asset, $extractDir, $destDir, $label) {
+            if (-not $asset) { throw "$label arsivi bulunamadi." }
+            New-Item -ItemType Directory -Force -Path $extractDir, $destDir | Out-Null
+            $archivePath = "_dl\$($asset.name)"
+            Write-Host "Indiriliyor ($label): $($asset.name)"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archivePath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
+            tar.exe -xf $archivePath -C $extractDir
+            if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed ($label, exit $LASTEXITCODE): $archivePath" }
+            $serverExe = Get-ChildItem -Path $extractDir -Recurse -Filter "llama-server.exe" | Select-Object -First 1
+            if (-not $serverExe) { throw "$label arsivinde llama-server.exe bulunamadi." }
+            Copy-Item -Path $serverExe.FullName -Destination $destDir -Force
+            Get-ChildItem -Path $extractDir -Recurse -Filter "*.dll" | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination $destDir -Force
+            }
+            Copy-VcRuntime $destDir
+          }
+
           $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15" -Headers $headers
           $ordered = @($releases | Where-Object { -not $_.draft -and -not $_.prerelease }) +
                      @($releases | Where-Object { -not $_.draft -and $_.prerelease })
 
           $chosenRel = $null
-          $mainAsset = $null
+          $cudaAsset = $null
           $cudartAsset = $null
-          $chosenVer = ""
+          $vulkanAsset = $null
+          $cpuAsset = $null
 
           foreach ($rel in ($ordered | Select-Object -First 10)) {
             $assets = Get-FullAssets $rel
-            $cands = @()
+            $cudaCands = @()
+            $vulkanCands = @()
+            $cpuCands = @()
+
             foreach ($a in $assets) {
               $n = $a.name.ToLowerInvariant()
               if (-not ($n.EndsWith(".zip") -or $n.EndsWith(".tar.gz"))) { continue }
-              if ($n.StartsWith("cudart")) { continue }
               if (-not $n.Contains("win")) { continue }
-              if ($n -match "arm64|win32|x86_32|debug|vulkan|sycl|hip|rocm|kompute|opencl|-cpu-") { continue }
-              if ($n -match "(?:cuda[-_]?|cublas[-_]?|[-_]cu)([0-9]+(?:\.[0-9]+)*)") {
+              if ($n -match "arm64|win32|x86_32|debug") { continue }
+
+              if (-not $n.StartsWith("cudart") -and $n -notmatch "vulkan|sycl|hip|rocm|kompute|opencl|-cpu-" -and $n -match "(?:cuda[-_]?|cublas[-_]?|[-_]cu)([0-9]+(?:\.[0-9]+)*)") {
                 $ver = $Matches[1]
                 $t = Parse-Ver $ver
-                $cands += [PSCustomObject]@{
-                  Asset = $a
-                  Ver   = $ver
-                  Major = $t[0]
-                  Minor = $t[1]
-                  IsZip = $n.EndsWith(".zip")
+                $cudaCands += [PSCustomObject]@{
+                  Asset = $a; Ver = $ver; Major = $t[0]; Minor = $t[1]; IsZip = $n.EndsWith(".zip")
                 }
+              } elseif ($n -match "bin-win-vulkan-x64|win-vulkan-x64") {
+                $vulkanCands += [PSCustomObject]@{ Asset = $a; IsZip = $n.EndsWith(".zip") }
+              } elseif ($n -match "bin-win-cpu-x64|win-cpu-x64") {
+                $cpuCands += [PSCustomObject]@{ Asset = $a; IsZip = $n.EndsWith(".zip") }
               }
             }
-            if ($cands.Count -gt 0) {
-              $cuda12 = @($cands | Where-Object { $_.Major -eq 12 })
-              $pool = if ($cuda12.Count -gt 0) { $cuda12 } else { $cands }
-              $best = $pool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Major";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1
+
+            if ($cudaCands.Count -gt 0 -and $vulkanCands.Count -gt 0 -and $cpuCands.Count -gt 0) {
+              $cuda12 = @($cudaCands | Where-Object { $_.Major -eq 12 })
+              $pool = if ($cuda12.Count -gt 0) { $cuda12 } else { $cudaCands }
+              $bestCuda = $pool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Major";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1
               $chosenRel = $rel
-              $mainAsset = $best.Asset
-              $chosenVer = $best.Ver
+              $cudaAsset = $bestCuda.Asset
+              $vulkanAsset = ($vulkanCands | Sort-Object -Property @{Expression="IsZip";Descending=$true} | Select-Object -First 1).Asset
+              $cpuAsset = ($cpuCands | Sort-Object -Property @{Expression="IsZip";Descending=$true} | Select-Object -First 1).Asset
 
               $cudartCands = @()
               foreach ($ca in $assets) {
@@ -127,76 +160,66 @@ jobs:
                   $cver = $Matches[1]
                   $ct = Parse-Ver $cver
                   $cudartCands += [PSCustomObject]@{
-                    Asset = $ca
-                    Ver   = $cver
-                    Major = $ct[0]
-                    Minor = $ct[1]
-                    IsZip = $cn.EndsWith(".zip")
+                    Asset = $ca; Ver = $cver; Major = $ct[0]; Minor = $ct[1]; IsZip = $cn.EndsWith(".zip")
                   }
                 }
               }
-              $sameMajorCudart = @($cudartCands | Where-Object { $_.Major -eq $best.Major })
+              $sameMajorCudart = @($cudartCands | Where-Object { $_.Major -eq $bestCuda.Major })
               if ($sameMajorCudart.Count -gt 0) {
-                $exactCudart = @($sameMajorCudart | Where-Object { $_.Minor -eq $best.Minor })
+                $exactCudart = @($sameMajorCudart | Where-Object { $_.Minor -eq $bestCuda.Minor })
                 $cPool = if ($exactCudart.Count -gt 0) { $exactCudart } else { $sameMajorCudart }
-                $bestCudart = $cPool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1
-                $cudartAsset = $bestCudart.Asset
+                $cudartAsset = ($cPool | Sort-Object -Property @{Expression="IsZip";Descending=$true}, @{Expression="Minor";Descending=$true} | Select-Object -First 1).Asset
               } else {
-                Write-Host "Not: CUDA $($best.Major).x ile uyumlu ayri cudart paketi bulunamadi (farkli major surume dusulmedi)."
+                Write-Host "Not: CUDA $($bestCuda.Major).x ile uyumlu ayri cudart paketi bulunamadi (farkli major surume dusulmedi)."
               }
               break
             }
           }
 
-          if (-not $mainAsset) { throw "Uygun llama.cpp Windows CUDA paketi bulunamadi." }
+          if (-not $chosenRel) { throw "Uygun llama.cpp Windows CUDA/Vulkan/CPU paket uclusu bulunamadi." }
 
-          Write-Host "Secilen llama.cpp: $($chosenRel.tag_name) | $($mainAsset.name)"
-          if ($cudartAsset) { Write-Host "Secilen cudart: $($cudartAsset.name)" }
+          Write-Host "Secilen llama.cpp: $($chosenRel.tag_name)"
+          if (Test-Path "bundled-engine") { Remove-Item -Recurse -Force "bundled-engine" }
+          New-Item -ItemType Directory -Force -Path _dl, bundled-engine\cuda, bundled-engine\vulkan, bundled-engine\cpu | Out-Null
 
-          New-Item -ItemType Directory -Force -Path _dl\main, _dl\cudart, bundled-engine | Out-Null
-          $mainPath = "_dl\$($mainAsset.name)"
-          Invoke-WebRequest -Uri $mainAsset.browser_download_url -OutFile $mainPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
-          tar.exe -xf $mainPath -C _dl\main
-          if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed (exit $LASTEXITCODE): $mainPath" }
-
-          $serverExe = Get-ChildItem -Path _dl\main -Recurse -Filter "llama-server.exe" | Select-Object -First 1
-          if (-not $serverExe) { throw "Arsivde llama-server.exe bulunamadi." }
-          Copy-Item -Path $serverExe.FullName -Destination bundled-engine\ -Force
-          Get-ChildItem -Path _dl\main -Recurse -Filter "*.dll" | ForEach-Object {
-            Copy-Item -Path $_.FullName -Destination bundled-engine\ -Force
-          }
-
+          Stage-BackendArchive $cudaAsset "_dl\cuda" "bundled-engine\cuda" "CUDA"
           if ($cudartAsset) {
             $cudartPath = "_dl\$($cudartAsset.name)"
+            Write-Host "Indiriliyor (cudart): $($cudartAsset.name)"
             Invoke-WebRequest -Uri $cudartAsset.browser_download_url -OutFile $cudartPath -Headers @{ "User-Agent" = "HeyST-Studio-Build" }
+            New-Item -ItemType Directory -Force -Path _dl\cudart | Out-Null
             tar.exe -xf $cudartPath -C _dl\cudart
-            if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed (exit $LASTEXITCODE): $cudartPath" }
+            if ($LASTEXITCODE -ne 0) { throw "tar.exe extraction failed (cudart, exit $LASTEXITCODE): $cudartPath" }
             Get-ChildItem -Path _dl\cudart -Recurse -Filter "*.dll" | ForEach-Object {
-              Copy-Item -Path $_.FullName -Destination bundled-engine\ -Force
+              Copy-Item -Path $_.FullName -Destination "bundled-engine\cuda" -Force
             }
           }
 
-          # Hedef PC'de VC++ Redistributable kurulumu gerekmemesi icin temel runtime DLL'lerini ekle
-          foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
-            $dest = Join-Path "bundled-engine" $dll
-            $sys = Join-Path "C:\Windows\System32" $dll
-            if (-not (Test-Path $dest) -and (Test-Path $sys)) {
-              Copy-Item -Path $sys -Destination $dest -Force
-            }
-          }
+          Stage-BackendArchive $vulkanAsset "_dl\vulkan" "bundled-engine\vulkan" "Vulkan"
+          Stage-BackendArchive $cpuAsset "_dl\cpu" "bundled-engine\cpu" "CPU"
 
-          if (-not (Test-Path "bundled-engine\llama-server.exe")) {
-            throw "bundled-engine dogrulamasi basarisiz: llama-server.exe eksik."
-          }
-          $cudaDlls = @(Get-ChildItem -Path "bundled-engine" -Filter "*.dll" | Where-Object {
+          # Dogrulamalar
+          $cudaDlls = @(Get-ChildItem -Path "bundled-engine\cuda" -Filter "*.dll" | Where-Object {
             $_.Name -match "^(cudart64_.*\.dll|cublas64_.*\.dll|ggml-cuda\.dll)$"
           })
-          if ($cudaDlls.Count -eq 0) {
-            throw "bundled-engine dogrulamasi basarisiz: CUDA DLL (cudart64_/cublas64_/ggml-cuda) bulunamadi."
+          if (-not (Test-Path "bundled-engine\cuda\llama-server.exe") -or $cudaDlls.Count -eq 0) {
+            throw "bundled-engine\cuda dogrulamasi basarisiz."
+          }
+          if (-not (Test-Path "bundled-engine\vulkan\llama-server.exe") -or -not (Test-Path "bundled-engine\vulkan\ggml-vulkan.dll")) {
+            throw "bundled-engine\vulkan dogrulamasi basarisiz (ggml-vulkan.dll eksik)."
+          }
+          $cpuDlls = @(Get-ChildItem -Path "bundled-engine\cpu" -Filter "ggml-cpu-*.dll")
+          if (-not (Test-Path "bundled-engine\cpu\llama-server.exe") -or $cpuDlls.Count -eq 0) {
+            throw "bundled-engine\cpu dogrulamasi basarisiz."
+          }
+          if ((Test-Path "bundled-engine\cpu\ggml-cuda.dll") -or (Test-Path "bundled-engine\cpu\ggml-vulkan.dll")) {
+            throw "bundled-engine\cpu icinde GPU DLL bulunmamali."
           }
 
-          $count = (Get-ChildItem -Path bundled-engine).Count
-          Write-Host "bundled-engine hazir ($count dosya, $($cudaDlls.Count) CUDA DLL)."
+          $cudaCount = (Get-ChildItem -Path bundled-engine\cuda).Count
+          $vulkanCount = (Get-ChildItem -Path bundled-engine\vulkan).Count
+          $cpuCount = (Get-ChildItem -Path bundled-engine\cpu).Count
+          Write-Host "bundled-engine hazir (cuda=$cudaCount, vulkan=$vulkanCount, cpu=$cpuCount dosya)."
           Remove-Item -Recurse -Force _dl
 
       - name: Install build dependencies

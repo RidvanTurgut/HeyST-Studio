@@ -99,8 +99,21 @@ let llm = null;
 let downloader = null;
 let translator = null;
 let gpuInfoCache = null;
+let gpuInfoPromise = null;
 let isQuitting = false;
 let quitPromise = null;
+
+function ensureGpuInfo() {
+  if (gpuInfoCache) return Promise.resolve(gpuInfoCache);
+  if (!gpuInfoPromise) {
+    gpuInfoPromise = getGpuInfo(paths.engineBackends).then((info) => {
+      gpuInfoCache = info;
+      gpuInfoPromise = null;
+      return info;
+    });
+  }
+  return gpuInfoPromise;
+}
 
 function getAppIconPath() {
   return path.join(__dirname, "ui", "assets", "icon.png");
@@ -224,7 +237,7 @@ function refreshTrayMenu(snap) {
       },
     },
     {
-      label: tMain(lang, "tray_stop_vram"),
+      label: tMain(lang, st.activeBackend === "cpu" ? "tray_stop_ram" : "tray_stop_vram"),
       enabled: st.llmRunning,
       click: () => llm.stopModel(),
     },
@@ -1562,10 +1575,7 @@ function cleanupOldOverrideMedia(oldOv) {
   }));
 
   // GPU, Modeller & HF
-  ipcMain.handle("gpu:get-info", guard(async () => {
-    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
-    return gpuInfoCache;
-  }));
+  ipcMain.handle("gpu:get-info", guard(async () => ensureGpuInfo()));
 
   ipcMain.handle("models:list-local", guard(() => {
     const dir = resolveStoredPath(llm.config.general.modelsDir, paths.appRoot, "models");
@@ -1591,17 +1601,17 @@ function cleanupOldOverrideMedia(oldOv) {
   }));
 
   ipcMain.handle("models:recommended", guard(async () => {
-    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
-    return getRecommendedModels(gpuInfoCache.totalMb);
+    const gpu = await ensureGpuInfo();
+    return getRecommendedModels(gpu.totalMb);
   }));
 
   ipcMain.handle("models:download-recommended", guard(async (opts) => {
     try {
       const itemId = String((opts && opts.itemId) || "").trim();
-      if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+      const gpu = await ensureGpuInfo();
       const resolved = await resolveRecommendedDownload(
         itemId,
-        gpuInfoCache.totalMb,
+        gpu.totalMb,
         listRepoGgufFiles,
         getUiLang()
       );
@@ -1628,15 +1638,15 @@ function cleanupOldOverrideMedia(oldOv) {
 
   // Model Profilleri & Tek Tik RTX Onerisi
   ipcMain.handle("profile:get-current", guard(async () => {
-    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
+    const gpu = await ensureGpuInfo();
     const modelResolved = llm.config.lastModelPath
       ? resolveStoredPath(llm.config.lastModelPath, paths.appRoot)
       : "";
     if (!modelResolved || !isFile(modelResolved)) {
-      return { ok: true, modelExists: false, info: null, profile: null, gpu: gpuInfoCache };
+      return { ok: true, modelExists: false, info: null, profile: null, gpu };
     }
     const { info, profile } = profileStore.getForModelFile(modelResolved);
-    return { ok: true, modelExists: true, info, profile, gpu: gpuInfoCache };
+    return { ok: true, modelExists: true, info, profile, gpu };
   }));
 
   ipcMain.handle("profile:list", guard(() => profileStore.listProfiles()));
@@ -1673,14 +1683,24 @@ function cleanupOldOverrideMedia(oldOv) {
     return { ok: true, deleted, state: snap };
   }));
 
-  ipcMain.handle("profile:recommend-settings", guard(async (overridePath) => {
-    if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
-    const rawPath = overridePath || llm.config.lastModelPath || "";
+  ipcMain.handle("profile:recommend-settings", guard(async (optsOrPath) => {
+    const gpu = await ensureGpuInfo();
+    const opts = optsOrPath && typeof optsOrPath === "object" ? optsOrPath : { modelPath: optsOrPath };
+    const rawPath = opts.modelPath || llm.config.lastModelPath || "";
     const modelResolved = rawPath ? resolveStoredPath(rawPath, paths.appRoot) : "";
+    const reqBackend = String(opts.engineBackend || (llm.config.runtime && llm.config.runtime.engineBackend) || "auto");
+    const effectiveBackend = reqBackend === "auto" ? (gpu.recommendedBackend || "cpu") : reqBackend;
+    let targetVramMb = 0;
+    if (effectiveBackend === "cuda") {
+      targetVramMb = (gpu.cudaDevice && gpu.cudaDevice.totalMb) || (gpu.vendor === "nvidia" ? gpu.totalMb : 0);
+    } else if (effectiveBackend === "vulkan") {
+      targetVramMb = (gpu.vulkanDevice && gpu.vulkanDevice.totalMb) || gpu.totalMb;
+    }
     const rec = computeRecommendedSettings({
       filePath: modelResolved && isFile(modelResolved) ? modelResolved : "",
       fileName: modelResolved ? path.basename(modelResolved) : "",
-      totalVramMb: gpuInfoCache.totalMb,
+      totalVramMb: targetVramMb,
+      effectiveBackend,
       baseConfig: llm.config,
       lang: getUiLang(),
     });
@@ -1776,8 +1796,8 @@ function cleanupOldOverrideMedia(oldOv) {
 
   ipcMain.handle("hf:list-files", guard(async (repoId) => {
     try {
-      if (!gpuInfoCache) gpuInfoCache = await getGpuInfo();
-      return { ok: true, files: await listRepoGgufFiles(repoId, gpuInfoCache.totalMb) };
+      const gpu = await ensureGpuInfo();
+      return { ok: true, files: await listRepoGgufFiles(repoId, gpu.totalMb) };
     } catch (err) {
       return { ok: false, error: String(err.message || err), files: [] };
     }
@@ -1931,7 +1951,7 @@ app.whenReady().then(() => {
   store.cleanupLegacyNarrator();
   store.cleanupLegacyPackCopies();
   profileStore = new ModelProfileStore(paths.modelProfilesPath);
-  llm = new LlmHost(paths, initialConfig, profileStore);
+  llm = new LlmHost(paths, initialConfig, profileStore, ensureGpuInfo);
   translator = new TranslatorService(paths, (m) => llm.log(m), () => getUiLang());
 
   // Ilk acilista aktif persona yoksa varsayilan personayi sec

@@ -17,33 +17,169 @@ function findNvidiaSmi() {
   return "nvidia-smi";
 }
 
-function getGpuInfo() {
+function detectGpuVendor(name) {
+  const n = String(name || "");
+  if (/nvidia|geforce|rtx|gtx|quadro|tesla/i.test(n)) return "nvidia";
+  if (/amd|radeon|rx\s*\d/i.test(n)) return "amd";
+  if (/intel|arc\b|uhd|iris/i.test(n)) return "intel";
+  return "other";
+}
+
+function isSoftwareRenderer(name) {
+  return /swiftshader|llvmpipe|microsoft basic render|warp/i.test(String(name || ""));
+}
+
+function isLikelyDiscreteGpu(name) {
+  return /rtx|gtx|quadro|tesla|radeon\s+rx|radeon\s+pro|arc\s+[ab]\d|firepro/i.test(String(name || ""));
+}
+
+function parseLlamaDeviceList(output, expectedPrefix = "") {
+  const out = [];
+  const prefixUpper = String(expectedPrefix || "").trim().toUpperCase();
+  const re = /^\s*((?:CUDA|Vulkan)\d+)\s*:\s*(.+?)\s*\((\d+)\s*Mi?B(?:,\s*(\d+)\s*Mi?B\s*free)?\)/i;
+  for (const rawLine of String(output || "").split(/\r?\n/)) {
+    const m = re.exec(rawLine);
+    if (!m) continue;
+    const id = m[1];
+    if (prefixUpper && !id.toUpperCase().startsWith(prefixUpper)) continue;
+    const name = m[2].trim();
+    if (!name || isSoftwareRenderer(name)) continue;
+    const totalMb = Number.parseInt(m[3], 10) || 0;
+    const freeMb = m[4] ? Number.parseInt(m[4], 10) || 0 : totalMb;
+    const backend = id.toUpperCase().startsWith("CUDA") ? "cuda" : "vulkan";
+    out.push({
+      backend,
+      id,
+      name,
+      vendor: detectGpuVendor(name),
+      totalMb,
+      freeMb,
+    });
+  }
+  return out;
+}
+
+function probeLlamaDevices(exePath, expectedPrefix = "") {
   return new Promise((resolve) => {
-    if (process.platform !== "win32") {
-      return resolve({ detected: false, name: "", totalMb: 0, freeMb: 0 });
-    }
+    if (!exePath || !isFile(exePath)) return resolve([]);
+    execFile(
+      exePath,
+      ["--list-devices"],
+      { cwd: path.dirname(exePath), windowsHide: true, timeout: 4500 },
+      (err, stdout, stderr) => {
+        if (err && !stdout && !stderr) return resolve([]);
+        const combined = `${String(stdout || "")}\n${String(stderr || "")}`;
+        resolve(parseLlamaDeviceList(combined, expectedPrefix));
+      }
+    );
+  });
+}
+
+function probeNvidiaSmiDevices() {
+  return new Promise((resolve) => {
     execFile(
       findNvidiaSmi(),
       ["--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
       { windowsHide: true, timeout: 3000 },
       (err, stdout) => {
-        if (err || !stdout) {
-          return resolve({ detected: false, name: "", totalMb: 0, freeMb: 0 });
-        }
-        const firstLine = String(stdout).trim().split(/\r?\n/)[0] || "";
-        const parts = firstLine.split(",").map((p) => p.trim());
-        const name = parts[0] || "";
-        const totalMb = Number.parseInt(parts[1], 10) || 0;
-        const freeMb = Number.parseInt(parts[2], 10) || 0;
-        resolve({
-          detected: Boolean(name && totalMb > 0),
-          name,
-          totalMb,
-          freeMb,
+        if (err || !stdout) return resolve([]);
+        const lines = String(stdout).trim().split(/\r?\n/).filter(Boolean);
+        const devices = [];
+        lines.forEach((line, idx) => {
+          const parts = line.split(",").map((p) => p.trim());
+          const name = parts[0] || "";
+          const totalMb = Number.parseInt(parts[1], 10) || 0;
+          const freeMb = Number.parseInt(parts[2], 10) || 0;
+          if (!name || totalMb <= 0) return;
+          devices.push({
+            backend: "cuda",
+            id: `CUDA${idx}`,
+            name,
+            vendor: detectGpuVendor(name),
+            totalMb,
+            freeMb,
+          });
         });
+        resolve(devices);
       }
     );
   });
+}
+
+function pickBestDevice(devices) {
+  if (!Array.isArray(devices) || devices.length === 0) return null;
+  const sorted = [...devices].sort((a, b) => {
+    const aDisc = isLikelyDiscreteGpu(a.name) && a.totalMb >= 2048 ? 1 : 0;
+    const bDisc = isLikelyDiscreteGpu(b.name) && b.totalMb >= 2048 ? 1 : 0;
+    if (aDisc !== bDisc) return bDisc - aDisc;
+    return (b.totalMb || 0) - (a.totalMb || 0);
+  });
+  return sorted[0];
+}
+
+async function getGpuInfo(engineBackends = null) {
+  const b = engineBackends || {};
+  const availableBackends = {
+    cuda: Boolean(b.cuda),
+    vulkan: Boolean(b.vulkan),
+    cpu: Boolean(b.cpu),
+  };
+
+  if (process.platform !== "win32") {
+    return {
+      detected: false,
+      name: "",
+      vendor: "none",
+      totalMb: 0,
+      freeMb: 0,
+      recommendedBackend: "cpu",
+      primaryDeviceId: "",
+      cudaDevice: null,
+      vulkanDevice: null,
+      devices: [],
+      availableBackends,
+      hasCudaDevice: false,
+      hasVulkanDevice: false,
+    };
+  }
+
+  const [smiDevices, vulkanDevices] = await Promise.all([
+    probeNvidiaSmiDevices(),
+    b.vulkan ? probeLlamaDevices(b.vulkan, "Vulkan") : Promise.resolve([]),
+  ]);
+
+  let cudaDevices = smiDevices;
+  if (cudaDevices.length === 0 && b.cuda) {
+    cudaDevices = await probeLlamaDevices(b.cuda, "CUDA");
+  }
+
+  const bestCuda = pickBestDevice(cudaDevices);
+  const bestVulkan = pickBestDevice(vulkanDevices);
+
+  let recommendedBackend = "cpu";
+  if (availableBackends.cuda && bestCuda) {
+    recommendedBackend = "cuda";
+  } else if (availableBackends.vulkan && bestVulkan) {
+    recommendedBackend = "vulkan";
+  }
+
+  const primary = recommendedBackend === "cuda" ? bestCuda : (bestVulkan || bestCuda || null);
+
+  return {
+    detected: Boolean(primary && primary.totalMb > 0),
+    name: primary ? primary.name : "",
+    vendor: primary ? primary.vendor : "none",
+    totalMb: primary ? primary.totalMb : 0,
+    freeMb: primary ? primary.freeMb : 0,
+    recommendedBackend,
+    primaryDeviceId: primary ? primary.id : "",
+    cudaDevice: bestCuda,
+    vulkanDevice: bestVulkan,
+    devices: [...cudaDevices, ...vulkanDevices],
+    availableBackends,
+    hasCudaDevice: Boolean(bestCuda),
+    hasVulkanDevice: Boolean(bestVulkan),
+  };
 }
 
 function computeVramFit(fileBytes, totalVramMb, lang = "en") {
@@ -555,6 +691,8 @@ class ModelDownloader {
 
 module.exports = {
   getGpuInfo,
+  parseLlamaDeviceList,
+  pickBestDevice,
   computeVramFit,
   listLocalModels,
   searchHuggingFace,

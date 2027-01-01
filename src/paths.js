@@ -42,21 +42,68 @@ function resolveJobGuardPath(appRoot, isPackaged) {
   return "";
 }
 
-function resolveBundledEngineExe(appRoot, isPackaged) {
-  const candidates = isPackaged
-    ? [
-        path.join(appRoot, "engine", "llama-server.exe"),
-        path.join(process.resourcesPath || appRoot, "engine", "llama-server.exe"),
-      ]
-    : [
-        path.join(appRoot, "engine", "llama-server.exe"),
-        path.join(appRoot, "bundled-engine", "llama-server.exe"),
-      ];
-
+function findFirstFile(candidates) {
   for (const p of candidates) {
     if (isFile(p)) return p;
   }
   return "";
+}
+
+function hasSiblingFile(exePath, fileName) {
+  return Boolean(exePath) && isFile(path.join(path.dirname(exePath), fileName));
+}
+
+function resolveEngineBackends(appRoot, isPackaged) {
+  const roots = isPackaged
+    ? [
+        path.join(appRoot, "engine"),
+        path.join(process.resourcesPath || appRoot, "engine"),
+      ]
+    : [
+        path.join(appRoot, "engine"),
+        path.join(appRoot, "bundled-engine"),
+      ];
+
+  let cuda = findFirstFile(roots.map((r) => path.join(r, "cuda", "llama-server.exe")));
+  if (!cuda) {
+    for (const r of roots) {
+      const legacy = path.join(r, "llama-server.exe");
+      if (isFile(legacy) && hasSiblingFile(legacy, "ggml-cuda.dll")) {
+        cuda = legacy;
+        break;
+      }
+    }
+  }
+
+  let vulkan = findFirstFile(roots.map((r) => path.join(r, "vulkan", "llama-server.exe")));
+  if (!vulkan) {
+    for (const r of roots) {
+      const legacy = path.join(r, "llama-server.exe");
+      if (isFile(legacy) && hasSiblingFile(legacy, "ggml-vulkan.dll")) {
+        vulkan = legacy;
+        break;
+      }
+    }
+  }
+
+  const dedicatedCpuExe = findFirstFile(roots.map((r) => path.join(r, "cpu", "llama-server.exe")));
+  const cpu =
+    dedicatedCpuExe ||
+    vulkan ||
+    cuda ||
+    findFirstFile(roots.map((r) => path.join(r, "llama-server.exe")));
+
+  return {
+    cuda,
+    vulkan,
+    cpu,
+    dedicatedCpu: Boolean(dedicatedCpuExe),
+  };
+}
+
+function resolveBundledEngineExe(appRoot, isPackaged) {
+  const b = resolveEngineBackends(appRoot, isPackaged);
+  return b.cuda || b.vulkan || b.cpu || "";
 }
 
 function createPaths(app) {
@@ -97,6 +144,7 @@ function createPaths(app) {
     stagingDir: path.join(appRoot, "_staging"),
     supervisorPath: resolveSupervisorPath(),
     jobGuardPath: resolveJobGuardPath(appRoot, isPackaged),
+    engineBackends: resolveEngineBackends(appRoot, isPackaged),
     bundledEngineExe: resolveBundledEngineExe(appRoot, isPackaged),
     indexHtmlPath: path.join(__dirname, "ui", "index.html"),
     logsHtmlPath: path.join(__dirname, "ui", "logs.html"),
@@ -145,6 +193,7 @@ module.exports = {
   createPaths,
   ensureRuntimeDirs,
   applyNotContentIndexed,
+  resolveEngineBackends,
   isFile,
   isDir,
 };
