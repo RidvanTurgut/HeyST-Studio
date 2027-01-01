@@ -854,7 +854,7 @@ return {
   "tray_stop_ram": "LLM 중지 (RAM 비우기)",
   "toast_backend_reloading": "백엔드가 변경되었습니다: 메모리를 비우고 새 백엔드로 다시 불러오는 중...",
   "engine_cpu_perf_warn": "⚠ CPU 모드는 GPU보다 훨씬 느립니다(특히 7B+ 모델). 더 부드러운 속도를 위해 3B–4B 같은 작은 모델을 권장합니다.",
-  "group_parallel_label": "동시 병렬 응답 (단일 모델)",
+  "group_parallel_label": "동시 병렬 응답",
   "group_parallel_hint": "선택한 캐릭터들이 메시지에 동시에 병렬로 반응합니다 (추가 VRAM 없음). 해당 턴에서는 서로의 답장을 보지 못하므로 티키타카 대화는 꺼두세요.",
   "backend_pill_title": "엔진 백엔드 — 클릭하여 변경",
   "stop_mem_btn": "메모리 비우기",

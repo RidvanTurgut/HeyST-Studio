@@ -212,12 +212,37 @@ class DirectorService {
     return picked.slice(0, 2);
   }
 
+  _findMentionedIds(text, participants) {
+    const hay = normalizeMatchText(text);
+    if (!hay) return new Set();
+    const matched = new Set();
+    const escapeRx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const p of participants) {
+      const fullName = normalizeMatchText(p.name || "").trim();
+      const firstName = fullName.split(/\s+/)[0] || "";
+      const candidates = [];
+      if (fullName && fullName.length >= 2) candidates.push(fullName);
+      if (firstName && firstName.length >= 3 && firstName !== fullName) candidates.push(firstName);
+      for (const term of candidates) {
+        const re = new RegExp(`(?:^|[^a-z0-9])${escapeRx(term)}(?:$|[^a-z0-9])`, "i");
+        if (re.test(hay)) {
+          matched.add(p.id);
+          break;
+        }
+      }
+    }
+    return matched;
+  }
+
   async routeGroupSpeakers({
     participants = [],
     recentMessages = [],
     repliesMode = "smart",
     userName = "User",
     scenario = "",
+    lastSpeakerId = "",
+    lastSpeakerStreak = 0,
+    latestUserText = "",
   } = {}) {
     const cfg = this._getConfig();
     if (!this.isReady() || cfg.routeGroupSpeakers === false || this._bgBusy) {
@@ -248,19 +273,52 @@ class DirectorService {
       return { ok: false, fallback: true };
     }
 
+    // Son konusani ve bekleyen karakterleri belirle
+    let lastSpeaker = lastSpeakerId ? list.find((p) => p.id === lastSpeakerId) || null : null;
+    if (!lastSpeaker) {
+      for (let i = recent.length - 1; i >= 0; i--) {
+        const m = recent[i];
+        if (!m || m.role !== "assistant" || !m.speakerName) continue;
+        const normSp = normalizeMatchText(m.speakerName).trim();
+        lastSpeaker = list.find((p) => normalizeMatchText(p.name).trim() === normSp) || null;
+        if (lastSpeaker) break;
+      }
+    }
+    const waitingSpeakers = lastSpeaker ? list.filter((p) => p.id !== lastSpeaker.id) : [];
+
+    let userTextForMention = String(latestUserText || "").trim();
+    if (!userTextForMention) {
+      const lastUserMsg = [...recent].reverse().find((m) => m && m.role === "user" && m.content);
+      userTextForMention = lastUserMsg ? String(lastUserMsg.content) : "";
+    }
+    const explicitlyMentionedIds = this._findMentionedIds(userTextForMention, list);
+
     const countRule =
       repliesMode === "one"
         ? "Select EXACTLY 1 character name who should reply next."
         : repliesMode === "all"
         ? "Order ALL listed character names by who should speak first."
-        : "Select 1 character if the message targets one person, or up to 2 most relevant characters otherwise.";
+        : explicitlyMentionedIds.size === 1
+        ? "The user directly addressed 1 character; select that character."
+        : "Select 2 characters in speaking order (first who reacts first, second who responds next).";
+
+    const jsonExample =
+      repliesMode === "one" || (repliesMode === "smart" && explicitlyMentionedIds.size === 1)
+        ? 'Respond ONLY with JSON like {"speakers":["Name1"]}.'
+        : 'Respond ONLY with JSON like {"speakers":["Name1","Name2"]}.';
+
+    const rotationNote =
+      lastSpeaker && waitingSpeakers.length > 0
+        ? `Last speaker: ${lastSpeaker.name}\nOther characters waiting to speak: ${waitingSpeakers.map((p) => p.name).join(", ")}\nUnless the user's latest message directly addresses ${lastSpeaker.name}, strongly prefer selecting a DIFFERENT character from the waiting characters first so the conversation flows naturally between everyone.`
+        : "";
 
     const userPrompt = [
       `Characters:\n${rosterLines.join("\n")}`,
       scenario ? `Scene: ${clipText(scenario, 160)}` : "",
+      rotationNote,
       `Recent Messages:\n${msgLines.join("\n")}`,
       countRule,
-      'Respond ONLY with JSON like {"speakers":["Name1"]}.',
+      jsonExample,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -271,17 +329,69 @@ class DirectorService {
           {
             role: "system",
             content:
-              "You are a fast roleplay turn router. Choose who speaks next strictly from the listed characters. Output valid JSON only.",
+              "You are a fast roleplay turn router. Choose who speaks next strictly from the listed characters. Avoid repeating the last speaker first unless directly addressed. Output valid JSON only.",
           },
           { role: "user", content: userPrompt },
         ],
         { maxTokens: 80, temperature: 0.15, timeoutMs: 4500 }
       );
-      const speakerIds = this._parseSpeakerIds(raw, list, repliesMode);
+      let speakerIds = this._parseSpeakerIds(raw, list, repliesMode);
       if (speakerIds.length === 0) {
         return { ok: false, fallback: true };
       }
-      return { ok: true, speakerIds, source: "director" };
+
+      // Tekel (anti-monopoly) korumasi: kullanici son konusana adiyla seslenmediyse beklemedeki karakter one gecsin
+      let guardApplied = false;
+      if (
+        lastSpeaker &&
+        waitingSpeakers.length > 0 &&
+        !explicitlyMentionedIds.has(lastSpeaker.id)
+      ) {
+        const lastIdx = list.findIndex((p) => p.id === lastSpeaker.id);
+        const nextWaiting = list[(lastIdx + 1) % list.length] || waitingSpeakers[0];
+        if (
+          repliesMode === "smart" &&
+          speakerIds.length === 1 &&
+          speakerIds[0] === lastSpeaker.id
+        ) {
+          speakerIds = [nextWaiting.id];
+          guardApplied = true;
+        } else if (
+          repliesMode === "one" &&
+          speakerIds[0] === lastSpeaker.id &&
+          Number(lastSpeakerStreak) >= 1
+        ) {
+          speakerIds = [nextWaiting.id];
+          guardApplied = true;
+        }
+      }
+
+      // smart modda ortaya konusulduysa (isim gecmediyse) en az 2 kisinin yanit vermesini garanti et
+      if (repliesMode === "smart" && list.length >= 2) {
+        if (explicitlyMentionedIds.size >= 2) {
+          for (const mid of explicitlyMentionedIds) {
+            if (!speakerIds.includes(mid)) speakerIds.push(mid);
+          }
+        } else if (explicitlyMentionedIds.size === 0 && speakerIds.length === 1) {
+          const secondCandidate =
+            waitingSpeakers.find((p) => !speakerIds.includes(p.id)) ||
+            list.find((p) => !speakerIds.includes(p.id));
+          if (secondCandidate) {
+            speakerIds.push(secondCandidate.id);
+            guardApplied = true;
+          }
+        }
+      }
+
+      if (this.llmHost) {
+        const pickedNames = speakerIds
+          .map((id) => (list.find((p) => p.id === id) || {}).name || id)
+          .join(", ");
+        this.llmHost.log(
+          `Director routeGroupSpeakers -> [${pickedNames}] (mode=${repliesMode}, last=${lastSpeaker ? lastSpeaker.name : "-"}, streak=${lastSpeakerStreak}, guard=${guardApplied})`
+        );
+      }
+      return { ok: true, speakerIds, source: "director", guardApplied };
     } catch (err) {
       if (this.llmHost) {
         this.llmHost.log(`Director routeGroupSpeakers fallback: ${err.message || err}`);

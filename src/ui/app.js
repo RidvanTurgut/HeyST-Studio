@@ -2980,13 +2980,28 @@ function pickGroupSpeakerForMessage(userOrigText, userTranslatedText = "", advan
     }
   }
 
-  // 2) Konu / ilgi puanlama (natural modda)
+  // 2) Konu / ilgi puanlama (natural modda, son konusana tekel cezasi ile)
   if (mode === "natural" && hayNorm) {
     const words = hayNorm
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length >= 3 && !GROUP_STOPWORDS.has(w));
     const uniqueWords = [...new Set(words)];
     if (uniqueWords.length > 0) {
+      let lastAiCharacterId = "";
+      let lastAiStreak = 0;
+      for (let i = (activeChat.messages || []).length - 1; i >= 0; i--) {
+        const m = activeChat.messages[i];
+        if (!m || m.role !== "assistant" || !m.characterId) continue;
+        if (!lastAiCharacterId) {
+          lastAiCharacterId = m.characterId;
+          lastAiStreak = 1;
+        } else if (m.characterId === lastAiCharacterId) {
+          lastAiStreak += 1;
+        } else {
+          break;
+        }
+      }
+
       const scores = new Map();
       for (const p of parts) {
         const lastAiMsg = [...(activeChat.messages || [])]
@@ -3008,10 +3023,13 @@ function pickGroupSpeakerForMessage(userOrigText, userTranslatedText = "", advan
             pts += 1;
           }
         }
+        if (p.id === lastAiCharacterId) {
+          pts -= lastAiStreak >= 2 ? 3 : 1.5;
+        }
         scores.set(p.id, pts);
       }
       const maxPts = Math.max(...scores.values());
-      if (maxPts > 0) {
+      if (maxPts >= 1) {
         const winners = parts.filter((p) => scores.get(p.id) === maxPts);
         if (winners.length === 1) {
           const chosen = winners[0];
@@ -5225,7 +5243,21 @@ async function sendUserMessage() {
       const gs = activeChat.groupSettings || {};
       const repliesMode = gs.repliesPerTurn || "smart";
       let routedByDirector = null;
-      if (isDirectorReadyFor("routeGroupSpeakers")) {
+      if (grpMode === "natural" && isDirectorReadyFor("routeGroupSpeakers")) {
+        let lastSpeakerId = "";
+        let lastSpeakerStreak = 0;
+        for (let i = (activeChat.messages || []).length - 1; i >= 0; i--) {
+          const m = activeChat.messages[i];
+          if (!m || m.role !== "assistant" || !m.characterId) continue;
+          if (!lastSpeakerId) {
+            lastSpeakerId = m.characterId;
+            lastSpeakerStreak = 1;
+          } else if (m.characterId === lastSpeakerId) {
+            lastSpeakerStreak += 1;
+          } else {
+            break;
+          }
+        }
         const recentHistory = [
           ...buildHistoryPayload(false),
           {
@@ -5240,6 +5272,9 @@ async function sendUserMessage() {
           repliesMode,
           userName: (activePersona && activePersona.name) || (appState.config && appState.config.general && appState.config.general.userName) || "User",
           scenario: gs.scenario || "",
+          lastSpeakerId,
+          lastSpeakerStreak,
+          latestUserText: `${text} ${userSwipe.translated || ""}`.trim(),
         });
         if (dirRoute && dirRoute.ok && Array.isArray(dirRoute.speakerIds) && dirRoute.speakerIds.length > 0) {
           routedByDirector = dirRoute.speakerIds;

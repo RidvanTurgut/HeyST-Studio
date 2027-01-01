@@ -854,7 +854,7 @@ return {
   "tray_stop_ram": "Ferma LLM (Libera RAM)",
   "toast_backend_reloading": "Motore cambiato: liberazione della memoria e ricaricamento con il nuovo motore...",
   "engine_cpu_perf_warn": "⚠ La modalità CPU è molto più lenta della GPU (soprattutto con modelli 7B+). Per maggiore fluidità si consigliano modelli più piccoli (3B–4B).",
-  "group_parallel_label": "Risposte parallele simultanee (Modello singolo)",
+  "group_parallel_label": "Risposte parallele simultanee",
   "group_parallel_hint": "I personaggi selezionati reagiscono contemporaneamente al tuo messaggio (senza VRAM aggiuntiva). Non vedranno le risposte degli altri in quel turno; disattiva per il botta e risposta.",
   "backend_pill_title": "Motore (Backend) — clicca per cambiare",
   "stop_mem_btn": "Libera memoria",

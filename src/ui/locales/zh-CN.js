@@ -854,7 +854,7 @@ return {
   "tray_stop_ram": "停止 LLM（释放内存）",
   "toast_backend_reloading": "后端已切换：正在释放内存并使用新后端重新加载...",
   "engine_cpu_perf_warn": "⚠ CPU 模式比 GPU 慢得多（尤其是 7B+ 模型）。建议使用 3B–4B 等较小模型以获得更流畅的速度。",
-  "group_parallel_label": "同时并行回复（单模型）",
+  "group_parallel_label": "同时并行回复",
   "group_parallel_hint": "所选角色会同时并行回应你的消息（不占用额外显存）。他们在该回合看不到彼此的回复；如需互相接话请保持关闭。",
   "backend_pill_title": "引擎后端 — 点击更改",
   "stop_mem_btn": "释放内存",

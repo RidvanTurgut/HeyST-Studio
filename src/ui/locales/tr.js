@@ -854,7 +854,7 @@ return {
   "tray_stop_ram": "LLM Durdur (RAM Boşalt)",
   "toast_backend_reloading": "Motor değiştirildi: bellek boşaltılıyor ve yeni motorla yeniden yükleniyor...",
   "engine_cpu_perf_warn": "⚠ CPU modu ekran kartına göre çok daha yavaştır (özellikle 7B+ modellerde). Daha akıcı hız için 3B–4B gibi küçük modeller önerilir.",
-  "group_parallel_label": "Aynı Anda Paralel Yanıt (Tek Model)",
+  "group_parallel_label": "Aynı Anda Paralel Yanıt",
   "group_parallel_hint": "Seçili karakterler mesajına aynı anda eşzamanlı tepki verir (ek VRAM harcamaz). Birbirlerinin o turdaki yanıtlarını görmezler; karşılıklı atışma için kapalı bırakın.",
   "backend_pill_title": "Motor Arka Ucu — değiştirmek için tıklayın",
   "stop_mem_btn": "Belleği Boşalt",

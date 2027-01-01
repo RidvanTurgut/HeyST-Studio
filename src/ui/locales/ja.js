@@ -854,7 +854,7 @@ return {
   "tray_stop_ram": "LLM 停止（RAM 解放）",
   "toast_backend_reloading": "バックエンドを変更しました：メモリを解放し、新しいバックエンドで再読み込みしています...",
   "engine_cpu_perf_warn": "⚠ CPU モードは GPU より大幅に遅くなります（特に 7B+ モデル）。快適な速度には 3B–4B 程度の小型モデルを推奨します。",
-  "group_parallel_label": "同時並列返信（単一モデル）",
+  "group_parallel_label": "同時並列返信",
   "group_parallel_hint": "選択したキャラクターがメッセージに同時に並列反応します（追加 VRAM 不要）。そのターン内ではお互いの返信を見ないため、掛け合いをする場合はオフにしてください。",
   "backend_pill_title": "エンジンバックエンド — クリックして変更",
   "stop_mem_btn": "メモリ解放",
